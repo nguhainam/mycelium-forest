@@ -1,0 +1,688 @@
+// The forest: a cut through the ground. Sky and the Mother Tree on top (day and night follow the clock), the forest
+// floor with the mailbox (what needs me), the notice board (my notes) and the Mac's hut, and below the soil each
+// mushroom's chamber, joined by mycelium threads on which pulses travel when the mushrooms work. Everything is drawn
+// in code as pixel art; text stays real text. Tapping anything opens a window (a dialog) with the details.
+'use strict';
+
+const WORLD_SCALE = 3; // screen pixels per world pixel for the big background
+const CHAMBER = { w: 64, h: 40 }; // a chamber in world pixels
+const REDUCED_MOTION = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+// ------------------------------------------------------------------ small pixel helpers
+
+function rng(seedText) {
+  let h = 2166136261;
+  for (const ch of seedText) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
+  return () => {
+    h += 0x6d2b79f5;
+    let t = h;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+const dither = (x, y, amount) => amount * 16 > BAYER[(y & 3) * 4 + (x & 3)];
+
+function px(g, x, y, c, w = 1, h = 1) { g.fillStyle = c; g.fillRect(x | 0, y | 0, w, h); }
+
+/** A tiny 3 × 5 pixel font for the glyphs in bubbles. */
+const GLYPHS = {
+  '!': ['.#.', '.#.', '.#.', '...', '.#.'],
+  z: ['###', '..#', '.#.', '#..', '###'],
+  '?': ['##.', '..#', '.#.', '...', '.#.'],
+  x: ['#.#', '#.#', '.#.', '#.#', '#.#'],
+  v: ['...', '..#', '..#', '#.#', '.#.'],
+  '.': ['...', '...', '...', '...', '#.#'],
+};
+function glyph(g, ch, x, y, c) {
+  const rows = GLYPHS[ch];
+  if (!rows) return;
+  rows.forEach((r, j) => [...r].forEach((p, i) => { if (p === '#') px(g, x + i, y + j, c); }));
+}
+
+function timeOfDay(d = new Date()) {
+  // "?time=night" (or dawn, day, dusk) shows that time of day, to preview it.
+  const forced = new URLSearchParams(location.search).get('time');
+  if (SKIES[forced]) return forced;
+  const h = d.getHours() + d.getMinutes() / 60;
+  if (h >= 21 || h < 5.5) return 'night';
+  if (h < 7.5) return 'dawn';
+  if (h >= 18.5) return 'dusk';
+  return 'day';
+}
+
+const SKIES = {
+  day: { top: '#7fc4e0', bottom: '#d6eef0', hill: '#6f9a58', hill2: '#557a45', glow: null },
+  dawn: { top: '#7b8fc9', bottom: '#f6c48f', hill: '#6b7f55', hill2: '#4f6142', glow: '#ffd9a0' },
+  dusk: { top: '#4b3f7a', bottom: '#f09a5e', hill: '#4c5a3f', hill2: '#3a4532', glow: '#ffb070' },
+  night: { top: '#0d1530', bottom: '#27365c', hill: '#1d2a26', hill2: '#15201c', glow: null },
+};
+
+function mix(a, b, t) {
+  const pa = [1, 3, 5].map((i) => parseInt(a.slice(i, i + 2), 16));
+  const pb = [1, 3, 5].map((i) => parseInt(b.slice(i, i + 2), 16));
+  return `#${pa.map((v, i) => Math.round(v + (pb[i] - v) * t).toString(16).padStart(2, '0')).join('')}`;
+}
+
+// ------------------------------------------------------------------ the props in each chamber
+
+const PROPS = {
+  'honey-fungus'(g, f, t) {
+    // A desk with letters, and the knot where all threads meet.
+    px(g, 6, f - 7, '#6b4a2f', 14, 2); px(g, 7, f - 5, '#4a3020', 2, 5); px(g, 17, f - 5, '#4a3020', 2, 5);
+    for (let i = 0; i < 3; i++) px(g, 8 + i * 3, f - 9 - (i % 2), '#f3ead6', 3, 2);
+    px(g, 9, f - 9, '#c8352b');
+    for (let i = 0; i < 6; i++) px(g, 48 + Math.round(Math.sin(i) * 2), f - 2 - i * 2, '#efe6cf', 2, 2);
+    px(g, 46, f - 3, '#efe6cf', 6, 3);
+    if (t % 16 < 8) px(g, 49, f - 14, '#fff6c8');
+  },
+  'turkey-tail'(g, f, t, s) {
+    // An anvil and a hammer that swings while it builds.
+    px(g, 6, f - 6, '#55555f', 11, 3); px(g, 9, f - 3, '#3c3c44', 5, 3); px(g, 4, f - 6, '#55555f', 2, 1);
+    px(g, 7, f - 7, '#7a7a86', 8, 1);
+    const up = s.working && t % 4 < 2;
+    px(g, 44, f - (up ? 16 : 11), '#8a6a4a', 2, 9);
+    px(g, 41, f - (up ? 18 : 13), '#6a6a74', 8, 3);
+    px(g, 50, f - 5, '#a8724a', 8, 5); px(g, 51, f - 4, '#c69a62', 6, 1);
+    if (up) px(g, 12, f - 9, '#ffd27a');
+  },
+  oyster(g, f) {
+    // The worm jar (bugs caught) and a magnifying glass.
+    px(g, 6, f - 12, '#9ec9d6', 10, 1); px(g, 6, f - 11, '#cfe7ee', 1, 11); px(g, 15, f - 11, '#cfe7ee', 1, 11);
+    px(g, 6, f - 1, '#cfe7ee', 10, 1); px(g, 5, f - 13, '#8a6a4a', 12, 2);
+    for (const [x, y] of [[8, 4], [11, 7], [9, 9], [12, 3]]) px(g, x, f - y, '#e88a9a', 3, 1);
+    px(g, 46, f - 10, '#c9b27a', 6, 1); px(g, 45, f - 9, '#c9b27a', 1, 5); px(g, 52, f - 9, '#c9b27a', 1, 5);
+    px(g, 46, f - 4, '#c9b27a', 6, 1); px(g, 46, f - 9, '#bfe3f0', 6, 5); px(g, 51, f - 3, '#6b4a2f', 2, 3);
+  },
+  'hat-thrower'(g, f, t) {
+    // A stopwatch on the wall and a lamp it aims its hat at (the real Pilobolus shoots at light).
+    px(g, 8, 10, '#d9d2c0', 7, 7); px(g, 10, 8, '#d9d2c0', 3, 2); px(g, 9, 11, '#fffaf0', 5, 5);
+    px(g, 11, 12, '#2a1a12', 1, 3); px(g, 11, 13, '#2a1a12', 2, 1);
+    px(g, 50, 6, '#f2c14e', 3, 3); if (t % 10 < 5) px(g, 49, 5, '#fff1b8', 5, 1);
+    px(g, 46, f - 6, '#6b4a2f', 10, 6);
+  },
+  'lions-mane'(g, f) {
+    // A bookshelf and a telescope pointing up at the surface.
+    px(g, 4, f - 18, '#5a3c26', 12, 18); px(g, 5, f - 17, '#2e1f15', 10, 16);
+    const books = ['#c8352b', '#56718a', '#d99a35', '#4a6b2f', '#efe6cf'];
+    for (let r = 0; r < 3; r++) for (let i = 0; i < 4; i++) px(g, 5 + i * 2 + (r % 2), f - 16 + r * 6, books[(i + r) % 5], 2, 5);
+    for (let i = 0; i < 9; i++) px(g, 44 + i, f - 8 - i, '#b08a4a', 3, 2);
+    px(g, 46, f - 7, '#4a3020', 1, 7); px(g, 50, f - 7, '#4a3020', 1, 7);
+  },
+  'fly-agaric'(g, f) {
+    // The map table with a route on it.
+    px(g, 40, f - 8, '#6b4a2f', 20, 2); px(g, 42, f - 6, '#4a3020', 2, 6); px(g, 56, f - 6, '#4a3020', 2, 6);
+    px(g, 41, f - 11, '#efe1bf', 18, 3);
+    for (let i = 0; i < 8; i++) if (i % 2 === 0) px(g, 43 + i * 2, f - 10 - (i % 4 === 0 ? 1 : 0), '#c8352b');
+    px(g, 57, f - 14, '#c8352b', 1, 4); px(g, 56, f - 14, '#c8352b', 1, 1);
+    px(g, 6, f - 3, '#a8724a', 7, 3); px(g, 7, f - 5, '#efe1bf', 5, 2);
+  },
+  store(g, f) {
+    // The task board: cards pinned to a board.
+    px(g, 14, f - 30, '#8a6a4a', 36, 22); px(g, 15, f - 29, '#b38b5a', 34, 20);
+    const cols = ['#f3ead6', '#fff1d6', '#e6f0dc', '#e0eef4'];
+    for (let i = 0; i < 8; i++) px(g, 17 + (i % 4) * 8, f - 27 + Math.floor(i / 4) * 9, cols[i % 4], 6, 7);
+    for (let i = 0; i < 8; i++) px(g, 19 + (i % 4) * 8, f - 27 + Math.floor(i / 4) * 9, '#c8352b');
+    px(g, 20, f - 8, '#4a3020', 2, 8); px(g, 42, f - 8, '#4a3020', 2, 8);
+  },
+  archive(g, f, t) {
+    // The journal of the day: an open book on a stump, and a candle.
+    px(g, 18, f - 8, '#7a5536', 28, 8); px(g, 19, f - 9, '#a8794e', 26, 2);
+    px(g, 21, f - 14, '#f3ead6', 10, 5); px(g, 33, f - 14, '#f3ead6', 10, 5); px(g, 31, f - 14, '#8a6a4a', 2, 5);
+    for (let i = 0; i < 3; i++) { px(g, 22, f - 13 + i * 2, '#9a8a70', 8, 1); px(g, 34, f - 13 + i * 2, '#9a8a70', 7, 1); }
+    px(g, 50, f - 10, '#f3ead6', 3, 10); px(g, 51, f - 12 - (t % 6 < 3 ? 1 : 0), '#ffb347', 1, 2);
+  },
+};
+
+// ------------------------------------------------------------------ a chamber
+
+const CAVE_CACHE = new Map();
+
+function caveLayer(id, lit) {
+  const key = `${id}|${lit}`;
+  if (CAVE_CACHE.has(key)) return CAVE_CACHE.get(key);
+  const c = document.createElement('canvas');
+  c.width = CHAMBER.w;
+  c.height = CHAMBER.h;
+  const g = c.getContext('2d');
+  const r = rng(id);
+  const wob = Array.from({ length: 8 }, () => r() * 6.28);
+  const floor = 34;
+  const lx = 14 + Math.floor(r() * 6);
+  for (let y = 0; y < CHAMBER.h; y++) {
+    for (let x = 0; x < CHAMBER.w; x++) {
+      const a = Math.atan2(y - 20, x - 32);
+      const edge = 1 + 0.07 * Math.sin(a * 3 + wob[0]) + 0.05 * Math.sin(a * 5 + wob[1]) + 0.04 * Math.sin(a * 9 + wob[2]);
+      const d = ((x - 31.5) / 31) ** 2 + ((y - 19.5) / 19.5) ** 2;
+      if (d > edge) continue;
+      let col = '#2e2017';
+      if (d > edge * 0.86) col = '#20150e';
+      if (y >= floor) col = y === floor ? '#5a3d27' : '#47301f';
+      if (lit && y < floor) {
+        const ld = Math.hypot(x - lx, (y - 9) * 1.2);
+        if (ld < 22 && dither(x, y, 1 - ld / 22)) col = '#3d2a1c';
+        if (ld < 12 && dither(x, y, 1 - ld / 12)) col = '#55391f';
+      }
+      if (!lit && d < edge * 0.86 && y < floor && dither(x, y, 0.5)) col = '#251912';
+      px(g, x, y, col);
+    }
+  }
+  // Specks on the walls.
+  for (let i = 0; i < 18; i++) {
+    const x = Math.floor(r() * 60) + 2;
+    const y = Math.floor(r() * 30) + 3;
+    if (g.getImageData(x, y, 1, 1).data[3]) px(g, x, y, r() > 0.5 ? '#3b2a1e' : '#1f150e');
+  }
+  // The lantern, hanging from the roof.
+  let top = 0;
+  while (top < 20 && !g.getImageData(lx, top, 1, 1).data[3]) top++;
+  for (let y = top; y < 6; y++) px(g, lx, y, '#6b5a4a');
+  px(g, lx - 1, 6, '#6b4a2f', 3, 1);
+  px(g, lx - 1, 7, lit ? '#ffd76e' : '#5a4a3a', 3, 3);
+  px(g, lx - 1, 10, '#6b4a2f', 3, 1);
+  const out = { canvas: c, floor, lantern: lx };
+  CAVE_CACHE.set(key, out);
+  return out;
+}
+
+const EMOTES = {
+  needs_me: { glyph: '!', color: '#c8352b' },
+  blocked: { glyph: '?', color: '#6d6a64' },
+  tests_failed: { glyph: 'x', color: '#c8352b' },
+  report: { glyph: 'v', color: '#3f6b2a' },
+  pr_merged: { glyph: 'v', color: '#3f6b2a' },
+  working: { glyph: '.', color: '#1f5f7a' },
+  mac_busy: { glyph: '.', color: '#1f5f7a' },
+};
+
+function chamberMood(key) {
+  if (key === 'none') return { lit: false, asleep: true };
+  if (['idle', 'mac_free', 'quiet'].includes(key)) return { lit: true, asleep: true };
+  if (['blocked', 'tests_failed'].includes(key)) return { lit: true, worried: true };
+  if (['working', 'mac_busy'].includes(key)) return { lit: true, working: true };
+  if (key === 'needs_me') return { lit: true, needs: true };
+  return { lit: true };
+}
+
+function drawChamber(canvas, room, t) {
+  const g = canvas.getContext('2d');
+  g.imageSmoothingEnabled = false;
+  g.clearRect(0, 0, CHAMBER.w, CHAMBER.h);
+  const mood = chamberMood(room.stateKey);
+  const cave = caveLayer(room.id, mood.lit);
+  g.drawImage(cave.canvas, 0, 0);
+  const f = cave.floor;
+  const prop = PROPS[room.props];
+  if (prop) prop(g, f, t, mood);
+  if (!room.character) return;
+  const phase = (t + room.seed) % 40;
+  const pose = {
+    asleep: mood.asleep,
+    blink: !mood.asleep && phase === 0,
+    bob: (mood.working || mood.needs) && t % 4 < 2 && !REDUCED_MOTION,
+    worried: mood.worried,
+    armsUp: mood.working && t % 4 < 2,
+    hatOff: room.character === 'hat-thrower' && mood.working && t % 12 < 6,
+  };
+  const x = 20;
+  const y = f - 24;
+  g.drawImage(characterCanvas(room.character, pose), x, y);
+  if (pose.hatOff) {
+    const hy = y + 2 - (t % 12) * 2;
+    px(g, x + 8, hy, '#1d1a1f', 8, 5);
+  }
+  // A thought bubble with the mood.
+  const emote = mood.asleep ? { glyph: 'z', color: '#6d5f4f' } : EMOTES[room.stateKey];
+  if (emote && !(mood.asleep && room.stateKey === 'none')) {
+    const bob = mood.needs && t % 6 < 3 && !REDUCED_MOTION ? 1 : 0;
+    const bx = x + 20;
+    const by = y - 2 - bob - (mood.asleep ? (t % 8 < 4 ? 1 : 0) : 0);
+    px(g, bx, by, '#fffaf0', 7, 8); px(g, bx + 1, by - 1, '#fffaf0', 5, 1); px(g, bx + 1, by + 8, '#fffaf0', 5, 1);
+    px(g, bx - 1, by + 1, '#fffaf0', 1, 6); px(g, bx + 7, by + 1, '#fffaf0', 1, 6);
+    px(g, bx - 1, by + 9, '#fffaf0', 2, 1);
+    glyph(g, emote.glyph, bx + 2, by + 2, emote.color);
+  }
+}
+
+// ------------------------------------------------------------------ objects on the forest floor
+
+const OBJECTS = {
+  mailbox: { w: 14, h: 20, draw(g, s, t) {
+    px(g, 6, 9, '#6b4a2f', 2, 11);
+    px(g, 1, 3, '#3f5b78', 12, 7); px(g, 2, 2, '#4f6f8f', 10, 1); px(g, 1, 9, '#2f4560', 12, 1);
+    px(g, 3, 5, '#2a3a50', 4, 3);
+    if (s.count) {
+      const wave = t % 6 < 3 && !REDUCED_MOTION ? 1 : 0;
+      px(g, 12, 0 + wave, '#6b4a2f', 1, 6); px(g, 9, 0 + wave, '#c8352b', 3, 2);
+      px(g, 4, 4, '#f3ead6', 3, 2);
+    } else {
+      px(g, 12, 5, '#6b4a2f', 1, 4); px(g, 12, 8, '#c8352b', 3, 1);
+    }
+  } },
+  board: { w: 22, h: 20, draw(g, s) {
+    px(g, 3, 10, '#5a3c26', 2, 10); px(g, 17, 10, '#5a3c26', 2, 10);
+    px(g, 0, 1, '#7a5536', 22, 12); px(g, 1, 2, '#a8794e', 20, 10);
+    const n = Math.min(s.count || 0, 5);
+    for (let i = 0; i < 5; i++) px(g, 2 + i * 4, 3 + (i % 2), i < n ? '#f3ead6' : '#8a6a4a', 3, i < n ? 5 : 1);
+    if (s.waiting) px(g, 18, 3, '#ffd76e', 2, 2);
+  } },
+  hut: { w: 26, h: 20, draw(g, s, t) {
+    for (let i = 0; i < 9; i++) px(g, 3 + i, 8 - i, '#8f2219', 20 - i * 2, 1);
+    px(g, 4, 8, '#a8794e', 18, 12); px(g, 4, 19, '#7a5536', 18, 1);
+    px(g, 15, 12, '#5a3c26', 4, 8);
+    const busy = s.busy;
+    px(g, 7, 11, busy ? (t % 4 < 2 ? '#ffe08a' : '#ffd060') : '#2e2a3a', 5, 4);
+    px(g, 9, 11, '#5a3c26', 1, 4); px(g, 7, 13, '#5a3c26', 5, 1);
+    if (busy && !REDUCED_MOTION) { px(g, 20, 1 - (t % 6), '#c8c0b0', 2, 2); }
+    if (!busy) glyph(g, 'z', 20, 0, '#efe6cf');
+  } },
+};
+
+function objectCanvas(kind) {
+  const o = OBJECTS[kind];
+  const c = el('canvas', { width: String(o.w), height: String(o.h), 'aria-hidden': 'true', class: 'obj-art' });
+  c.style.width = `${o.w * WORLD_SCALE}px`;
+  c.style.height = `${o.h * WORLD_SCALE}px`;
+  return c;
+}
+
+// ------------------------------------------------------------------ the world
+
+const World = {
+  rooms: [],
+  objects: [],
+  threads: [],
+  pulses: [],
+  activity: {},
+  t: 0,
+  bgStatic: null,
+  timer: null,
+  data: null,
+};
+
+function stateKeyFor(id, data, now) {
+  const { key } = agentStateKey(id, data.events, now);
+  const needs = collectNeeds(data).some((n) => (n.from || 'honey-fungus') === id);
+  return needs ? 'needs_me' : key;
+}
+
+/** Builds the chambers and floor objects from the data, then starts drawing. */
+function buildWorld(data) {
+  World.data = data;
+  const now = Date.now();
+  const list = $('chambers');
+  list.replaceChildren();
+  World.rooms = [];
+  const ids = new Set(data.events.map((e) => e.agent));
+  for (const s of Object.keys(data.roster.sessions || {})) ids.add(s);
+  const shown = [];
+  for (const a of AGENTS) {
+    if (a.many) {
+      const several = [...ids].filter((i) => i.startsWith(`${a.id}-`)).sort();
+      shown.push(...(several.length ? several : [`${a.id}-1`]));
+    } else {
+      shown.push(a.id);
+    }
+  }
+  const order = ['lions-mane', 'honey-fungus', 'fly-agaric', 'turkey-tail', 'oyster', 'hat-thrower'];
+  shown.sort((a, b) => order.indexOf(agentInfo(a).id) - order.indexOf(agentInfo(b).id) || (a < b ? -1 : 1));
+  World.activity = {};
+  for (const id of shown) {
+    const info = agentInfo(id);
+    const key = stateKeyFor(id, data, now);
+    const st = STATES[key] || STATES.working;
+    const mine = data.events.filter((e) => e.agent === id);
+    const last = mine[mine.length - 1];
+    World.activity[id] = mine.filter((e) => now - e.date < 6 * 3600000).length;
+    const canvas = el('canvas', { width: String(CHAMBER.w), height: String(CHAMBER.h), 'aria-hidden': 'true' });
+    const say = last ? last.text : 'Not started yet.';
+    const btn = el('button', {
+      type: 'button',
+      class: `chamber ${info.id === 'honey-fungus' ? 'hub' : ''}`,
+      'data-agent': id,
+      'aria-label': `${agentLabel(id)}, ${info.role}: ${st.word}. ${say}`,
+    }, canvas,
+    el('span', { class: 'plate' }, el('span', { class: 'name', text: agentLabel(id) }),
+      el('span', { class: `chip ${st.cls}`, text: `${st.icon} ${st.word}` })),
+    el('span', { class: 'say', text: say }));
+    btn.addEventListener('click', () => openAgent(id, btn));
+    list.append(btn);
+    World.rooms.push({ id, character: info.sprite, props: info.id, stateKey: key, canvas, el: btn, seed: Math.floor(rng(id)() * 40) });
+  }
+  // The deep rooms: the task board and the day's journal.
+  const deep = $('deep');
+  deep.replaceChildren();
+  for (const [id, label, open, sub] of [
+    ['store', 'Task board', () => openPanel('tasks'), `${data.cards.filter((c) => c.state !== 'done').length} open`],
+    ['archive', 'Journal', () => openPanel('today'), `${eventsOfLastDay(data).length} entries`],
+  ]) {
+    const canvas = el('canvas', { width: String(CHAMBER.w), height: String(CHAMBER.h), 'aria-hidden': 'true' });
+    const btn = el('button', { type: 'button', class: 'chamber room', 'aria-label': `${label}: ${sub}` }, canvas,
+      el('span', { class: 'plate' }, el('span', { class: 'name', text: label }), el('span', { class: 'chip st-rest', text: sub })));
+    btn.addEventListener('click', () => { World.opener = btn; open(); });
+    deep.append(btn);
+    World.rooms.push({ id, character: null, props: id, stateKey: 'report', canvas, el: btn, seed: 0 });
+  }
+  buildFloor(data);
+  layoutWorld();
+  start();
+}
+
+function eventsOfLastDay(data) {
+  if (!data.events.length) return [];
+  const lastDay = data.events[data.events.length - 1].time.slice(0, 10);
+  return data.events.filter((e) => e.time.startsWith(lastDay));
+}
+
+function macState(data) {
+  const macs = data.events.filter((e) => e.kind === 'mac_busy' || e.kind === 'mac_free');
+  const last = macs[macs.length - 1];
+  if (last && last.kind === 'mac_busy') return { busy: true, word: `Busy: ${agentLabel(last.agent)}`, text: last.text, last };
+  return { busy: false, word: last ? 'Free' : 'No news', text: last ? last.text : 'No agent has used the Mac yet.', last };
+}
+
+function buildFloor(data) {
+  const needs = collectNeeds(data).length;
+  const waiting = data.notes.filter((n) => n.state === 'open').length;
+  const mac = macState(data);
+  World.objects = [];
+  const spec = [
+    ['obj-letters', 'mailbox', 'Letters', needs ? `! ${needs}` : 'empty', needs ? 'st-needs' : 'st-rest', { count: needs }, () => openPanel('letters')],
+    ['obj-mac', 'hut', 'The Mac', mac.busy ? '▶ busy' : '◡ free', mac.busy ? 'st-work' : 'st-rest', { busy: mac.busy }, () => openPanel('mac')],
+    ['obj-notes', 'board', 'Notes', waiting ? `⏳ ${waiting}` : `${data.notes.length}`, waiting ? 'st-work' : 'st-rest', { count: data.notes.length, waiting }, () => openPanel('notes')],
+  ];
+  for (const [id, kind, label, sub, cls, state, open] of spec) {
+    const box = $(id);
+    const canvas = objectCanvas(kind);
+    box.replaceChildren(canvas, el('span', { class: 'plate small' }, el('span', { class: 'name', text: label }),
+      el('span', { class: `chip ${cls}`, text: sub })));
+    box.setAttribute('aria-label', `${label}: ${sub}`);
+    box.onclick = () => { World.opener = box; open(); };
+    World.objects.push({ kind, canvas, state });
+  }
+  $('hud-letters').hidden = !needs;
+  $('hud-letters').textContent = `✉ ${needs}`;
+  $('hud-letters').setAttribute('aria-label', `${needs} letters need you`);
+}
+
+/** Sizes chambers to whole-pixel scales and redraws the background to fit. */
+function layoutWorld() {
+  for (const r of World.rooms) {
+    const scale = Math.max(2, Math.min(5, Math.floor((r.el.clientWidth - 8) / CHAMBER.w)));
+    r.canvas.style.width = `${CHAMBER.w * scale}px`;
+    r.canvas.style.height = `${CHAMBER.h * scale}px`;
+  }
+  requestAnimationFrame(drawBackgroundStatic);
+}
+
+function drawBackgroundStatic() {
+  const world = $('world');
+  const bg = $('bg');
+  const W = Math.ceil(world.clientWidth / WORLD_SCALE);
+  const H = Math.ceil(world.scrollHeight / WORLD_SCALE);
+  bg.width = W;
+  bg.height = H;
+  bg.style.width = `${W * WORLD_SCALE}px`;
+  bg.style.height = `${H * WORLD_SCALE}px`;
+  const c = document.createElement('canvas');
+  c.width = W;
+  c.height = H;
+  const g = c.getContext('2d');
+  const tod = timeOfDay();
+  const sky = SKIES[tod];
+  const wr = world.getBoundingClientRect();
+  const surface = $('surface').getBoundingClientRect();
+  const groundY = Math.round((surface.bottom - wr.top) / WORLD_SCALE);
+  const r = rng('forest');
+
+  // Sky in bands, with dithered edges between them.
+  for (let y = 0; y < groundY; y++) {
+    const tt = y / groundY;
+    for (let x = 0; x < W; x++) {
+      const band = Math.floor(tt * 7) / 7;
+      const next = Math.min(1, band + 1 / 7);
+      px(g, x, y, mix(sky.top, sky.bottom, dither(x, y, (tt - band) * 7) ? next : band));
+    }
+  }
+  if (tod === 'night' || tod === 'dusk') {
+    for (let i = 0; i < W / 4; i++) px(g, Math.floor(r() * W), Math.floor(r() * groundY * 0.7), r() > 0.8 ? '#fff6d8' : '#9fb0d8');
+  }
+  // Sun or moon.
+  const sx = Math.round(W * 0.82);
+  const sy = Math.round(groundY * 0.22);
+  const sun = tod === 'night' ? '#efe8d0' : tod === 'day' ? '#fff3b0' : '#ffd08a';
+  for (let y = -5; y <= 5; y++) for (let x = -5; x <= 5; x++) if (x * x + y * y <= 25) px(g, sx + x, sy + y, sun);
+  if (tod === 'night') for (let y = -5; y <= 5; y++) for (let x = -5; x <= 5; x++) if ((x - 2) ** 2 + (y + 1) ** 2 <= 16) px(g, sx + x, sy + y, sky.top);
+  // Hills with little pines.
+  for (let x = 0; x < W; x++) {
+    const h1 = Math.round(groundY - 14 - 6 * Math.sin(x / 23) - 4 * Math.sin(x / 9 + 1));
+    for (let y = h1; y < groundY; y++) px(g, x, y, sky.hill);
+    const h2 = Math.round(groundY - 7 - 3 * Math.sin(x / 15 + 2));
+    for (let y = h2; y < groundY; y++) px(g, x, y, sky.hill2);
+  }
+  for (let i = 0; i < W / 14; i++) {
+    const x = Math.floor(r() * W);
+    const base = Math.round(groundY - 7 - 3 * Math.sin(x / 15 + 2));
+    for (let j = 0; j < 7; j++) px(g, x - Math.floor(j / 2), base - 7 + j, sky.hill2, 1 + Math.floor(j / 2) * 2, 1);
+  }
+  // The Mother Tree (the owner), with roots going down into the soil.
+  const tree = $('tree').getBoundingClientRect();
+  const tx = Math.round((tree.left + tree.width / 2 - wr.left) / WORLD_SCALE);
+  const leaf = tod === 'night' ? ['#1f3a2a', '#2c4d36', '#3b6244'] : ['#3d6b2f', '#4f8a3a', '#6fae4a'];
+  px(g, tx - 3, groundY - 26, '#5a3c26', 7, 26);
+  px(g, tx - 1, groundY - 26, '#7a5536', 2, 26);
+  for (const [dx, dy, rr] of [[0, -40, 15], [-13, -32, 11], [13, -33, 11], [-6, -48, 10], [7, -47, 10]]) {
+    for (let y = -rr; y <= rr; y++) {
+      for (let x = -rr; x <= rr; x++) {
+        const d = (x * x + y * y) / (rr * rr);
+        if (d > 1) continue;
+        const shade = y < -rr / 3 ? 2 : y < rr / 3 ? 1 : 0;
+        px(g, tx + dx + x, groundY + dy + y, leaf[dither(x, y, 0.3) && shade > 0 ? shade - 1 : shade]);
+      }
+    }
+  }
+  for (let i = 0; i < 12; i++) px(g, tx - 14 + Math.floor(r() * 28), groundY - 54 + Math.floor(r() * 26), tod === 'night' ? '#4a6a50' : '#c8352b');
+  // Grass.
+  for (let x = 0; x < W; x++) {
+    px(g, x, groundY - 1, '#5f9a3e');
+    px(g, x, groundY, '#4a7a30', 1, 2);
+    if (r() > 0.7) px(g, x, groundY - 2 - Math.floor(r() * 2), '#6fae4a');
+  }
+  // Soil: darker the deeper, with stones.
+  const deep = H - groundY;
+  const soil = ['#6b4a2f', '#5e4029', '#513723', '#442e1e', '#382619', '#2c1e14'];
+  for (let y = groundY + 2; y < H; y++) {
+    const tt = (y - groundY) / deep;
+    const band = Math.min(soil.length - 1, Math.floor(tt * soil.length));
+    for (let x = 0; x < W; x++) {
+      const next = Math.min(soil.length - 1, band + 1);
+      px(g, x, y, soil[dither(x, y, tt * soil.length - band) ? next : band]);
+    }
+  }
+  for (let i = 0; i < (W * deep) / 300; i++) {
+    const x = Math.floor(r() * W);
+    const y = groundY + 4 + Math.floor(r() * deep);
+    const w = 1 + Math.floor(r() * 3);
+    px(g, x, y, r() > 0.5 ? '#7a5a3e' : '#2a1c13', w, Math.max(1, w - 1));
+  }
+  // Roots of the Mother Tree.
+  for (let k = 0; k < 5; k++) {
+    let x = tx + (k - 2) * 2;
+    for (let y = groundY + 2; y < groundY + 14 + k * 4; y++) {
+      x += Math.round((k - 2) * 0.5 + (r() - 0.5));
+      px(g, x, y, '#3a2618', 2, 1);
+    }
+  }
+  // Mycelium threads: from the tree's roots to the hub, and from the hub to every chamber.
+  World.threads = [];
+  const centre = (node) => {
+    const b = node.getBoundingClientRect();
+    return { x: Math.round((b.left + b.width / 2 - wr.left) / WORLD_SCALE), y: Math.round((b.top + b.height * 0.45 - wr.top) / WORLD_SCALE) };
+  };
+  const hubRoom = World.rooms.find((rm) => rm.props === 'honey-fungus');
+  if (hubRoom) {
+    const hub = centre(hubRoom.el);
+    World.threads.push({ id: 'honey-fungus', pts: curve({ x: tx, y: groundY + 8 }, hub, 0) });
+    for (const rm of World.rooms) {
+      if (rm === hubRoom) continue;
+      World.threads.push({ id: rm.id, pts: curve(hub, centre(rm.el), rm.props === 'store' || rm.props === 'archive' ? 6 : 14) });
+    }
+    for (const o of ['obj-letters', 'obj-notes', 'obj-mac']) {
+      const b = $(o).getBoundingClientRect();
+      World.threads.push({ id: o, pts: curve(hub, { x: Math.round((b.left + b.width / 2 - wr.left) / WORLD_SCALE), y: groundY + 3 }, 8) });
+    }
+  }
+  for (const th of World.threads) {
+    const busy = (World.activity[th.id] || 0) > 0 || th.id === 'honey-fungus';
+    for (const p of th.pts) {
+      px(g, p.x, p.y, busy ? '#efe6cf' : '#b8a888');
+      if (busy) px(g, p.x + 1, p.y, '#d8ccb0');
+    }
+  }
+  World.bgStatic = c;
+  World.groundY = groundY;
+  World.tod = tod;
+  World.fireflies = Array.from({ length: tod === 'night' ? 14 : 0 }, () => ({ x: r() * W, y: groundY - 4 - r() * 30, p: r() * 6.28 }));
+  World.spores = Array.from({ length: Math.floor(W / 20) }, () => ({ x: r() * W, y: groundY + 6 + r() * (deep - 10), p: r() * 6.28 }));
+  drawBackground();
+}
+
+function curve(a, b, bend) {
+  const pts = [];
+  const mx = (a.x + b.x) / 2 + bend;
+  const my = (a.y + b.y) / 2 - bend / 2;
+  const n = Math.max(8, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y)));
+  let last = null;
+  for (let i = 0; i <= n; i++) {
+    const t = i / n;
+    const x = Math.round((1 - t) ** 2 * a.x + 2 * (1 - t) * t * mx + t * t * b.x);
+    const y = Math.round((1 - t) ** 2 * a.y + 2 * (1 - t) * t * my + t * t * b.y);
+    if (!last || last.x !== x || last.y !== y) pts.push(last = { x, y });
+  }
+  return pts;
+}
+
+function drawBackground() {
+  const bg = $('bg');
+  const g = bg.getContext('2d');
+  if (!World.bgStatic) return;
+  g.drawImage(World.bgStatic, 0, 0);
+  const t = World.t;
+  // Pulses: travel the threads of mushrooms that were busy in the last six hours.
+  for (const th of World.threads) {
+    const n = World.activity[th.id] || (th.id === 'honey-fungus' ? 1 : 0);
+    if (!n) continue;
+    const len = th.pts.length;
+    for (let k = 0; k < Math.min(3, n); k++) {
+      const i = Math.floor((t * 2 + k * (len / 3) + th.pts.length * 7) % len);
+      const p = th.pts[len - 1 - i];
+      px(g, p.x - 1, p.y - 1, '#fff6c8', 3, 3);
+      px(g, p.x, p.y, '#ffffff');
+    }
+  }
+  for (const f of World.fireflies) {
+    const on = Math.sin(t / 3 + f.p) > 0.2;
+    if (on) px(g, Math.round(f.x + Math.sin(t / 7 + f.p) * 3), Math.round(f.y + Math.cos(t / 5 + f.p) * 2), '#f6f08a');
+  }
+  for (const s of World.spores) px(g, Math.round(s.x + Math.sin(t / 9 + s.p) * 2), Math.round(s.y - (t / 4 + s.p * 10) % 12), '#8a7458');
+}
+
+function frame() {
+  World.t += 1;
+  for (const r of World.rooms) drawChamber(r.canvas, r, World.t);
+  for (const o of World.objects) {
+    const g = o.canvas.getContext('2d');
+    g.clearRect(0, 0, o.canvas.width, o.canvas.height);
+    OBJECTS[o.kind].draw(g, o.state, World.t);
+  }
+  drawBackground();
+}
+
+function start() {
+  clearInterval(World.timer);
+  frame();
+  if (!REDUCED_MOTION) World.timer = setInterval(() => { if (!document.hidden) frame(); }, 160);
+}
+
+let resizeTimer = null;
+window.addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(layoutWorld, 150); });
+// The sky follows the clock: redraw it every ten minutes.
+setInterval(() => { if (World.data && timeOfDay() !== World.tod) drawBackgroundStatic(); }, 600000);
+
+// ------------------------------------------------------------------ windows (dialogs)
+
+const PANELS = {
+  letters: { title: 'Letters: what needs you', node: 'needs-list', art: 'mailbox' },
+  notes: { title: 'Notes to the mushrooms', node: 'notes', art: 'board' },
+  today: { title: 'Journal: what happened', node: 'timeline', art: null },
+  tasks: { title: 'Task board: what is waiting', node: 'board', art: null },
+  settings: { title: 'Connect to your Mycelium', node: 'setup', art: null },
+};
+
+function openDialog(title, portrait, content) {
+  const dlg = $('dlg');
+  $('dlg-title').textContent = title;
+  const pic = $('dlg-pic');
+  pic.replaceChildren();
+  if (portrait) pic.append(portrait);
+  pic.hidden = !portrait;
+  const body = $('dlg-body');
+  // Panels kept in the store are moved in, and back out on close.
+  for (const n of [...body.children]) if (n.dataset.home) $(n.dataset.home).append(n); else n.remove();
+  body.append(content);
+  dlg.hidden = false;
+  document.body.classList.add('dlg-open');
+  $('dlg-close').focus();
+  body.scrollTop = 0;
+}
+
+function closeDialog() {
+  const dlg = $('dlg');
+  if (dlg.hidden) return;
+  dlg.hidden = true;
+  document.body.classList.remove('dlg-open');
+  const body = $('dlg-body');
+  for (const n of [...body.children]) if (n.dataset.home) $(n.dataset.home).append(n); else n.remove();
+  if (World.opener && document.contains(World.opener)) World.opener.focus();
+}
+
+function openPanel(name) {
+  if (name === 'mac') return openMac();
+  const p = PANELS[name];
+  const node = $(p.node);
+  node.dataset.home = 'store';
+  const wrap = node.closest('.store-item') || node;
+  wrap.dataset.home = 'store';
+  openDialog(p.title, p.art ? objectPortrait(p.art) : null, wrap);
+}
+
+function objectPortrait(kind) {
+  const o = OBJECTS[kind];
+  const c = el('canvas', { width: String(o.w), height: String(o.h), class: 'portrait', 'aria-hidden': 'true' });
+  o.draw(c.getContext('2d'), { count: 1, waiting: 0, busy: false }, 0);
+  return c;
+}
+
+function openMac() {
+  const data = World.data;
+  const mac = macState(data);
+  const box = el('div', { class: 'mac-panel' });
+  box.append(el('p', {}, el('span', { class: `badge ${mac.busy ? 'st-work' : 'st-rest'}`, text: mac.busy ? '▶ Busy' : '◡ Free' }),
+    ' ', mac.busy ? `${agentLabel(mac.last.agent)} is using it.` : 'No agent holds it now.'));
+  if (mac.last) box.append(el('p', { class: 'last' }, rich(mac.text), el('span', { class: 'when', text: ` · ${ago(mac.last.date)}` })));
+  box.append(el('p', { class: 'fine', text: 'The Mac builds and tests pixel. One heavy job at a time (a build, a test run or a measurement); a mushroom borrowing it asks you once in the Claude app.' }));
+  openDialog('The Mac', objectPortrait('hut'), box);
+}
+
+function openAgent(id, opener) {
+  World.opener = opener;
+  const portrait = el('canvas', { width: String(CHAR_W), height: String(CHAR_H), class: 'portrait', 'aria-hidden': 'true' });
+  drawSprite(portrait, agentInfo(id).sprite);
+  openDialog(`${agentLabel(id)} · ${agentInfo(id).role}`, portrait, agentPanel(id, World.data));
+}
+
+$('dlg-close').addEventListener('click', closeDialog);
+$('dlg').addEventListener('click', (ev) => { if (ev.target === $('dlg')) closeDialog(); });
+document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') closeDialog(); });

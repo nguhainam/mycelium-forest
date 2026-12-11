@@ -450,7 +450,7 @@ function textBox(placeholder) {
 }
 
 function optionLetters(options) {
-  return [...(options || '').matchAll(/(?:^|\n)\s*([A-Z])\.\s/g)].map((m) => m[1]);
+  return [...new Set([...(options || '').matchAll(/(?:^|[\s(])([A-H])\.\s/g)].map((m) => m[1]))];
 }
 
 function answerForm(item, target, notes) {
@@ -588,20 +588,27 @@ function renderNotes(data) {
 
 // ------------------------------------------------------------------ rendering
 
-function renderNeeds(data) {
-  const list = $('needs-list');
-  list.replaceChildren();
+/** Every open question for the owner: the brief's "Needs you", then spore prints from the brief's day on. A question
+ *  already answered by a note that Honey fungus handled is left out. */
+function collectNeeds(data) {
   const items = [];
   if (data.brief) items.push(...data.brief.needs);
-  // Items in spore prints from the brief's day on, unless the brief already carries the same question.
   const briefDay = data.brief ? data.brief.date : '';
   const seen = new Set(items.map((i) => i.question));
   for (const p of data.prints) {
     if (!p.needs.length || p.path.slice(7, 17) < briefDay) continue;
     for (const n of p.needs) if (!seen.has(n.question)) { seen.add(n.question); items.push({ ...n, from: p.agent }); }
   }
+  const answered = new Set((data.notes || []).filter((n) => n.fields.kind === 'answer' && n.state === 'closed').map((n) => n.fields.question));
+  return items.filter((i) => !answered.has(i.question));
+}
+
+function renderNeeds(data) {
+  const list = $('needs-list');
+  list.replaceChildren();
+  const items = collectNeeds(data);
   if (!items.length) {
-    list.append(el('p', { class: 'empty', text: 'Nothing needs you right now.' }));
+    list.append(el('p', { class: 'empty', text: 'The mailbox is empty: nothing needs you right now.' }));
     return;
   }
   for (const it of items) {
@@ -627,72 +634,65 @@ function renderNeeds(data) {
   }
 }
 
-function agentState(id, events, now) {
+function agentStateKey(id, events, now) {
   const mine = events.filter((e) => e.agent === id);
   const last = mine[mine.length - 1];
-  if (!last) return { state: STATES.none, last: null };
+  if (!last) return { key: 'none', last: null };
   const openNeeds = last.kind === 'needs_me' || (last.needs_me && last.kind !== 'report');
   let key = STATES[last.kind] ? last.kind : 'working';
   if (openNeeds) key = 'needs_me';
   const hours = (now - last.date) / 3600000;
   if (hours > QUIET_HOURS && !['needs_me', 'blocked', 'tests_failed'].includes(key)) key = 'quiet';
-  return { state: STATES[key], last };
+  return { key, last };
 }
 
-function renderAgents(data) {
-  const box = $('agents');
-  box.replaceChildren();
+/** The window for one mushroom: what it is doing, its model, its task, its last report, and the buttons to talk. */
+function agentPanel(id, data) {
+  const info = agentInfo(id);
   const now = Date.now();
-  const ids = new Set(data.events.map((e) => e.agent));
-  const shown = [];
-  for (const a of AGENTS) {
-    if (a.many) {
-      const several = [...ids].filter((i) => i.startsWith(`${a.id}-`)).sort();
-      shown.push(...(several.length ? several : [`${a.id}-1`]));
-    } else {
-      shown.push(a.id);
-    }
+  const key = stateKeyFor(id, data, now);
+  const state = STATES[key] || STATES.working;
+  const { last } = agentStateKey(id, data.events, now);
+  const body = el('div', { class: 'agent-panel' });
+  body.append(el('p', {}, el('span', { class: `badge ${state.cls}`, text: `${state.icon} ${state.word}` }),
+    last ? el('span', { class: 'where', text: last.where === 'mac' ? ' · on the Mac' : ' · in the cloud' }) : null));
+  if (last) {
+    const line = el('p', { class: 'speech' }, rich(last.text), ' ');
+    if (last.link) line.append(safeLink(last.link, '↗'));
+    line.append(el('span', { class: 'when', text: ` · ${ago(last.date)}` }));
+    body.append(line);
+  } else {
+    body.append(el('p', { class: 'speech' }, 'Not started yet. Press Start to give me a job.'));
   }
-  for (const id of shown) {
-    const info = agentInfo(id);
-    const { state, last } = agentState(id, data.events, now);
-    const card = el('article', { class: `agent ${state.cls}` });
-    card.append(el('div', { class: 'plot' }, sprite(info.sprite)));
-    const body = el('div', { class: 'body' });
-    body.append(el('h3', { text: agentLabel(id) }), el('p', { class: 'role', text: info.role }));
-    body.append(el('p', {}, el('span', { class: `badge ${state.cls}`, text: `${state.icon} ${state.word}` }),
-      last ? el('span', { class: 'where', text: last.where === 'mac' ? ' · on the Mac' : ' · in the cloud' }) : null));
-    const base = info.id;
-    const session = (data.roster.sessions || {})[id];
-    const modelLine = el('p', { class: 'model' }, el('strong', { text: 'Model: ' }),
-      modelName(data.roster.models[base]), base === 'lions-mane' ? ' (analysis: Haiku 5.5, fixed)' : '');
-    if (session) modelLine.append(' · ', safeLink(session.url, 'its session ↗'));
-    body.append(modelLine);
-    if (last) {
-      const line = el('p', { class: 'last' }, rich(last.text), ' ');
-      if (last.link) line.append(safeLink(last.link, '↗'));
-      line.append(el('span', { class: 'when', text: ` · ${ago(last.date)}` }));
-      body.append(line);
-    }
-    const task = data.cards.find((c) => c.state === 'taken' && c.takenBy === id) ||
-      data.cards.find((c) => c.state === 'open' && c.for === id);
-    if (task) {
-      body.append(el('p', { class: 'task' }, el('strong', { text: task.state === 'taken' ? 'On: ' : 'Next: ' }),
-        safeLink(repoFileUrl(task.path), task.id)));
-    }
-    const print = [...data.prints].reverse().find((p) => p.agent === id);
-    if (print) {
-      const d = el('details', { class: 'print' }, el('summary', { text: `Last report: ${print.task} · ${ago(print.end)}` }));
-      for (const label of ['Done', 'Checked', 'Next', 'Disk']) {
-        if (print.parts[label]) d.append(el('p', { class: 'pre' }, el('strong', { text: `${label}: ` }), rich(print.parts[label])));
-      }
-      d.append(el('p', { class: 'source' }, safeLink(repoFileUrl(print.path), 'Open the report')));
-      body.append(d);
-    }
-    if (data.connected) body.append(agentActions(id, data));
-    card.append(body);
-    box.append(card);
+  const base = info.id;
+  const session = (data.roster.sessions || {})[id];
+  const modelLine = el('p', { class: 'model' }, el('strong', { text: 'Model: ' }),
+    modelName(data.roster.models[base]), base === 'lions-mane' ? ' (analysis: Haiku 5.5, fixed)' : '');
+  if (session) modelLine.append(' · ', safeLink(session.url, 'its session ↗'));
+  body.append(modelLine);
+  const task = data.cards.find((c) => c.state === 'taken' && c.takenBy === id) ||
+    data.cards.find((c) => c.state === 'open' && (c.for === id || c.for === base));
+  if (task) {
+    body.append(el('p', { class: 'task' }, el('strong', { text: task.state === 'taken' ? 'On: ' : 'Next: ' }),
+      safeLink(repoFileUrl(task.path), task.id)));
   }
+  const mine = collectNeeds(data).filter((n) => (n.from || 'honey-fungus') === id);
+  if (mine.length) {
+    const b = el('button', { type: 'button', class: 'small', text: `! ${mine.length} question${mine.length > 1 ? 's' : ''} for you` });
+    b.addEventListener('click', () => openPanel('letters'));
+    body.append(el('p', {}, b));
+  }
+  const print = [...data.prints].reverse().find((p) => p.agent === id);
+  if (print) {
+    const d = el('details', { class: 'print' }, el('summary', { text: `Last report: ${print.task} · ${ago(print.end)}` }));
+    for (const label of ['Done', 'Checked', 'Next', 'Disk']) {
+      if (print.parts[label]) d.append(el('p', { class: 'pre' }, el('strong', { text: `${label}: ` }), rich(print.parts[label])));
+    }
+    d.append(el('p', { class: 'source' }, safeLink(repoFileUrl(print.path), 'Open the report')));
+    body.append(d);
+  }
+  if (data.connected) body.append(agentActions(id, data));
+  return body;
 }
 
 function renderTimeline(data) {
@@ -744,19 +744,29 @@ function renderBoard(data) {
 
 // ------------------------------------------------------------------ the page
 
+let bannerTimer = null;
 function showBanner(text, kind = 'info') {
   const b = $('banner');
   b.textContent = text;
   b.className = `banner ${kind}`;
   b.hidden = !text;
+  clearTimeout(bannerTimer);
+  if (text && kind !== 'error') bannerTimer = setTimeout(() => { b.hidden = true; }, 9000);
 }
 
 function setSetup(open) {
-  $('setup').hidden = !open;
+  if (open) openPanel('settings'); else closeDialog();
+}
+
+function dayLine() {
+  const d = new Date();
+  const part = { night: 'night', dawn: 'early morning', day: 'day', dusk: 'evening' }[timeOfDay(d)];
+  return `${d.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'short' })} · ${clock(d)} · ${part}`;
 }
 
 async function run(keepBanner = false) {
   drawSprite($('logo'), 'fly-agaric');
+  $('subtitle').textContent = dayLine();
   if (!keepBanner) showBanner('');
   $('repo-name').textContent = `${CONFIG.owner}/${CONFIG.repo}`;
   const demo = new URLSearchParams(location.search).has('demo');
@@ -768,15 +778,15 @@ async function run(keepBanner = false) {
   } else if (token) {
     source = new GitHubSource(token);
   } else {
-    setSetup(true);
     const empty = { brief: null, prints: [], events: [], cards: [], roster: { models: {}, sessions: {} }, notes: [],
       notesError: 'Connect first (Settings ⚙).' };
     renderNeeds(empty);
-    renderAgents(empty);
     renderNotes(empty);
     renderTimeline(empty);
     renderBoard(empty);
-    $('foot').textContent = 'Not connected yet.';
+    buildWorld(empty);
+    setSetup(true);
+    $('foot').textContent = 'Not connected yet: the forest is asleep.';
     return;
   }
   $('foot').textContent = 'Loading…';
@@ -785,10 +795,10 @@ async function run(keepBanner = false) {
     data.connected = true;
     sendNote = (title, body) => source.sendNote(title, body);
     renderNeeds(data);
-    renderAgents(data);
     renderNotes(data);
     renderTimeline(data);
     renderBoard(data);
+    buildWorld(data);
     const where = demo ? 'the sample data' : `${CONFIG.owner}/${CONFIG.repo} (${CONFIG.branch})`;
     $('foot').textContent = `Read from ${where} at ${clock(new Date())}. Events of the last ${CONFIG.days} days ` +
       'with events. Nothing is stored outside this browser.';
@@ -817,7 +827,9 @@ $('forget').addEventListener('click', () => {
   setSetup(true);
 });
 
-$('settings').addEventListener('click', () => setSetup($('setup').hidden));
+$('settings').addEventListener('click', () => { World.opener = $('settings'); openPanel('settings'); });
+$('hud-letters').addEventListener('click', () => { World.opener = $('hud-letters'); openPanel('letters'); });
 $('refresh').addEventListener('click', () => run());
 
-run();
+// world.js loads after this file; start once every script has run.
+document.addEventListener('DOMContentLoaded', () => run());
