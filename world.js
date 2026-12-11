@@ -80,44 +80,44 @@ const PROPS = {
   },
   'turkey-tail'(g, f, t, s) {
     // An anvil and a hammer that swings while it builds.
-    px(g, 6, f - 6, '#55555f', 11, 3); px(g, 9, f - 3, '#3c3c44', 5, 3); px(g, 4, f - 6, '#55555f', 2, 1);
-    px(g, 7, f - 7, '#7a7a86', 8, 1);
+    px(g, 9, f - 6, '#55555f', 11, 3); px(g, 12, f - 3, '#3c3c44', 5, 3); px(g, 7, f - 6, '#55555f', 2, 1);
+    px(g, 10, f - 7, '#7a7a86', 8, 1);
     const up = s.working && t % 4 < 2;
     px(g, 44, f - (up ? 16 : 11), '#8a6a4a', 2, 9);
     px(g, 41, f - (up ? 18 : 13), '#6a6a74', 8, 3);
     px(g, 50, f - 5, '#a8724a', 8, 5); px(g, 51, f - 4, '#c69a62', 6, 1);
-    if (up) px(g, 12, f - 9, '#ffd27a');
+    if (up) px(g, 15, f - 9, '#ffd27a');
   },
   oyster(g, f) {
     // The worm jar (bugs caught) and a magnifying glass.
-    px(g, 6, f - 12, '#9ec9d6', 10, 1); px(g, 6, f - 11, '#cfe7ee', 1, 11); px(g, 15, f - 11, '#cfe7ee', 1, 11);
-    px(g, 6, f - 1, '#cfe7ee', 10, 1); px(g, 5, f - 13, '#8a6a4a', 12, 2);
-    for (const [x, y] of [[8, 4], [11, 7], [9, 9], [12, 3]]) px(g, x, f - y, '#e88a9a', 3, 1);
+    px(g, 10, f - 12, '#9ec9d6', 10, 1); px(g, 10, f - 11, '#cfe7ee', 1, 11); px(g, 19, f - 11, '#cfe7ee', 1, 11);
+    px(g, 10, f - 1, '#cfe7ee', 10, 1); px(g, 9, f - 13, '#8a6a4a', 12, 2);
+    for (const [x, y] of [[12, 4], [15, 7], [13, 9], [16, 3]]) px(g, x, f - y, '#e88a9a', 3, 1);
     px(g, 46, f - 10, '#c9b27a', 6, 1); px(g, 45, f - 9, '#c9b27a', 1, 5); px(g, 52, f - 9, '#c9b27a', 1, 5);
     px(g, 46, f - 4, '#c9b27a', 6, 1); px(g, 46, f - 9, '#bfe3f0', 6, 5); px(g, 51, f - 3, '#6b4a2f', 2, 3);
   },
   'hat-thrower'(g, f, t) {
     // A stopwatch on the wall and a lamp it aims its hat at (the real Pilobolus shoots at light).
-    px(g, 8, 10, '#d9d2c0', 7, 7); px(g, 10, 8, '#d9d2c0', 3, 2); px(g, 9, 11, '#fffaf0', 5, 5);
-    px(g, 11, 12, '#2a1a12', 1, 3); px(g, 11, 13, '#2a1a12', 2, 1);
-    px(g, 50, 6, '#f2c14e', 3, 3); if (t % 10 < 5) px(g, 49, 5, '#fff1b8', 5, 1);
-    px(g, 46, f - 6, '#6b4a2f', 10, 6);
+    px(g, 11, 13, '#d9d2c0', 7, 7); px(g, 13, 11, '#d9d2c0', 3, 2); px(g, 12, 14, '#fffaf0', 5, 5);
+    px(g, 14, 15, '#2a1a12', 1, 3); px(g, 14, 16, '#2a1a12', 2, 1);
+    px(g, 51, 14, '#f2c14e', 3, 3); if (t % 10 < 5) px(g, 50, 13, '#fff1b8', 5, 1);
+    px(g, 45, f - 6, '#6b4a2f', 10, 6);
   },
   'lions-mane'(g, f) {
     // A bookshelf and a telescope pointing up at the surface.
-    px(g, 4, f - 18, '#5a3c26', 12, 18); px(g, 5, f - 17, '#2e1f15', 10, 16);
+    px(g, 9, f - 18, '#5a3c26', 12, 18); px(g, 10, f - 17, '#2e1f15', 10, 16);
     const books = ['#c8352b', '#56718a', '#d99a35', '#4a6b2f', '#efe6cf'];
-    for (let r = 0; r < 3; r++) for (let i = 0; i < 4; i++) px(g, 5 + i * 2 + (r % 2), f - 16 + r * 6, books[(i + r) % 5], 2, 5);
+    for (let r = 0; r < 3; r++) for (let i = 0; i < 4; i++) px(g, 10 + i * 2 + (r % 2), f - 16 + r * 6, books[(i + r) % 5], 2, 5);
     for (let i = 0; i < 9; i++) px(g, 44 + i, f - 8 - i, '#b08a4a', 3, 2);
     px(g, 46, f - 7, '#4a3020', 1, 7); px(g, 50, f - 7, '#4a3020', 1, 7);
   },
   'fly-agaric'(g, f) {
     // The map table with a route on it.
-    px(g, 40, f - 8, '#6b4a2f', 20, 2); px(g, 42, f - 6, '#4a3020', 2, 6); px(g, 56, f - 6, '#4a3020', 2, 6);
-    px(g, 41, f - 11, '#efe1bf', 18, 3);
-    for (let i = 0; i < 8; i++) if (i % 2 === 0) px(g, 43 + i * 2, f - 10 - (i % 4 === 0 ? 1 : 0), '#c8352b');
-    px(g, 57, f - 14, '#c8352b', 1, 4); px(g, 56, f - 14, '#c8352b', 1, 1);
-    px(g, 6, f - 3, '#a8724a', 7, 3); px(g, 7, f - 5, '#efe1bf', 5, 2);
+    px(g, 42, f - 8, '#6b4a2f', 14, 2); px(g, 43, f - 6, '#4a3020', 2, 6); px(g, 53, f - 6, '#4a3020', 2, 6);
+    px(g, 43, f - 11, '#efe1bf', 12, 3);
+    for (let i = 0; i < 6; i++) if (i % 2 === 0) px(g, 45 + i * 2, f - 10 - (i % 4 === 0 ? 1 : 0), '#c8352b');
+    px(g, 53, f - 14, '#c8352b', 1, 4); px(g, 52, f - 14, '#c8352b', 1, 1);
+    px(g, 9, f - 3, '#a8724a', 7, 3); px(g, 10, f - 5, '#efe1bf', 5, 2);
   },
   store(g, f) {
     // The task board: cards pinned to a board.
@@ -147,6 +147,11 @@ function caveLayer(id, lit) {
   c.width = CHAMBER.w;
   c.height = CHAMBER.h;
   const g = c.getContext('2d');
+  // The inside of the cave: everything drawn in the chamber is clipped to it.
+  const mask = document.createElement('canvas');
+  mask.width = CHAMBER.w;
+  mask.height = CHAMBER.h;
+  const m = mask.getContext('2d');
   const r = rng(id);
   const wob = Array.from({ length: 8 }, () => r() * 6.28);
   const floor = 34;
@@ -155,8 +160,11 @@ function caveLayer(id, lit) {
     for (let x = 0; x < CHAMBER.w; x++) {
       const a = Math.atan2(y - 20, x - 32);
       const edge = 1 + 0.07 * Math.sin(a * 3 + wob[0]) + 0.05 * Math.sin(a * 5 + wob[1]) + 0.04 * Math.sin(a * 9 + wob[2]);
-      const d = ((x - 31.5) / 31) ** 2 + ((y - 19.5) / 19.5) ** 2;
+      // Rounder at the top, flatter at the bottom, so the floor has room.
+      const dy = Math.abs(y - 19.5) / 19.5;
+      const d = ((x - 31.5) / 31) ** 2 + (y > 19.5 ? dy ** 5 : dy ** 2);
       if (d > edge) continue;
+      if (d <= edge * 0.86 || y >= floor) px(m, x, y, '#000');
       let col = '#2e2017';
       if (d > edge * 0.86) col = '#20150e';
       if (y >= floor) col = y === floor ? '#5a3d27' : '#47301f';
@@ -182,7 +190,7 @@ function caveLayer(id, lit) {
   px(g, lx - 1, 6, '#6b4a2f', 3, 1);
   px(g, lx - 1, 7, lit ? '#ffd76e' : '#5a4a3a', 3, 3);
   px(g, lx - 1, 10, '#6b4a2f', 3, 1);
-  const out = { canvas: c, floor, lantern: lx };
+  const out = { canvas: c, mask, floor, lantern: lx };
   CAVE_CACHE.set(key, out);
   return out;
 }
@@ -206,13 +214,32 @@ function chamberMood(key) {
   return { lit: true };
 }
 
+let LAYER = null;
+
 function drawChamber(canvas, room, t) {
-  const g = canvas.getContext('2d');
-  g.imageSmoothingEnabled = false;
-  g.clearRect(0, 0, CHAMBER.w, CHAMBER.h);
+  const out = canvas.getContext('2d');
+  out.imageSmoothingEnabled = false;
+  out.clearRect(0, 0, CHAMBER.w, CHAMBER.h);
   const mood = chamberMood(room.stateKey);
   const cave = caveLayer(room.id, mood.lit);
-  g.drawImage(cave.canvas, 0, 0);
+  out.drawImage(cave.canvas, 0, 0);
+  // Props and the character go on their own layer, then are clipped to the cave.
+  if (!LAYER) {
+    LAYER = document.createElement('canvas');
+    LAYER.width = CHAMBER.w;
+    LAYER.height = CHAMBER.h;
+  }
+  const g = LAYER.getContext('2d');
+  g.imageSmoothingEnabled = false;
+  g.clearRect(0, 0, CHAMBER.w, CHAMBER.h);
+  drawInside(g, room, t, mood, cave);
+  g.globalCompositeOperation = 'destination-in';
+  g.drawImage(cave.mask, 0, 0);
+  g.globalCompositeOperation = 'source-over';
+  out.drawImage(LAYER, 0, 0);
+}
+
+function drawInside(g, room, t, mood, cave) {
   const f = cave.floor;
   const prop = PROPS[room.props];
   if (prop) prop(g, f, t, mood);
@@ -515,23 +542,53 @@ function drawBackgroundStatic() {
       px(g, x, y, '#3a2618', 2, 1);
     }
   }
-  // Mycelium threads: from the tree's roots to the hub, and from the hub to every chamber.
+  // Mycelium threads, routed only through the gaps between chambers so they never cross a name or a line of text:
+  // a trunk from the Mother Tree into the hub, the surface objects joining the trunk in the strip of soil under the
+  // surface, and from the hub sideways, down the gaps between columns, along the gap above each chamber's row, and
+  // into the chamber's roof. Threads to the same side share their path, like the branches of one root.
   World.threads = [];
-  const centre = (node) => {
-    const b = node.getBoundingClientRect();
-    return { x: Math.round((b.left + b.width / 2 - wr.left) / WORLD_SCALE), y: Math.round((b.top + b.height * 0.45 - wr.top) / WORLD_SCALE) };
-  };
+  const W_ = (v) => Math.round((v - wr.left) / WORLD_SCALE);
+  const H_ = (v) => Math.round((v - wr.top) / WORLD_SCALE);
   const hubRoom = World.rooms.find((rm) => rm.props === 'honey-fungus');
   if (hubRoom) {
-    const hub = centre(hubRoom.el);
-    World.threads.push({ id: 'honey-fungus', pts: curve({ x: tx, y: groundY + 8 }, hub, 0) });
+    const hubCell = hubRoom.el.getBoundingClientRect();
+    const hubPic = hubRoom.canvas.getBoundingClientRect();
+    const hub = { x: W_(hubPic.left + hubPic.width / 2), y: H_(hubPic.top + hubPic.height / 2) };
+    const plates = [...document.querySelectorAll('#surface .plate')].map((n) => n.getBoundingClientRect());
+    const plateBottom = Math.max(...plates.map((q) => q.bottom));
+    const firstTop = Math.min(...World.rooms.map((rm) => rm.el.getBoundingClientRect().top));
+    const band = H_((plateBottom + firstTop) / 2);
+    const treePlate = $('tree').querySelector('.plate').getBoundingClientRect();
+    World.threads.push({ id: 'honey-fungus', pts: path([{ x: tx, y: H_(treePlate.bottom) + 1 }, { x: tx, y: band }, { x: hub.x, y: band }, hub]) });
+    for (const o of ['obj-letters', 'obj-mac', 'obj-notes']) {
+      const q = $(o).querySelector('.plate').getBoundingClientRect();
+      const ox = W_(q.left + q.width / 2);
+      World.threads.push({ id: o, pts: path([{ x: ox, y: H_(q.bottom) + 1 }, { x: ox, y: band }, { x: tx, y: band }]) });
+    }
+    // The lane down each side of the hub: the gap to its neighbour in the same row, or the page's edge.
+    const lane = (side) => {
+      const next = World.rooms
+        .map((rm) => rm.el.getBoundingClientRect())
+        .filter((q) => Math.abs(q.top - hubCell.top) < 4 && (side < 0 ? q.right <= hubCell.left : q.left >= hubCell.right))
+        .sort((p1, p2) => (side < 0 ? p2.right - p1.right : p1.left - p2.left))[0];
+      if (next) return W_(side < 0 ? (next.right + hubCell.left) / 2 : (hubCell.right + next.left) / 2);
+      return side < 0 ? Math.max(1, W_(hubCell.left) - 2) : Math.min(W_(wr.right) - 2, W_(hubCell.right) + 1);
+    };
     for (const rm of World.rooms) {
       if (rm === hubRoom) continue;
-      World.threads.push({ id: rm.id, pts: curve(hub, centre(rm.el), rm.props === 'store' || rm.props === 'archive' ? 6 : 14) });
-    }
-    for (const o of ['obj-letters', 'obj-notes', 'obj-mac']) {
-      const b = $(o).getBoundingClientRect();
-      World.threads.push({ id: o, pts: curve(hub, { x: Math.round((b.left + b.width / 2 - wr.left) / WORLD_SCALE), y: groundY + 3 }, 8) });
+      const cell = rm.el.getBoundingClientRect();
+      const pic = rm.canvas.getBoundingClientRect();
+      const c = { x: W_(pic.left + pic.width / 2), y: H_(pic.top + pic.height / 2) };
+      let pts;
+      if (Math.abs(cell.top - hubCell.top) < 4) {
+        pts = [hub, c]; // the same row: straight across the gap between them
+      } else {
+        const side = c.x > hub.x + 4 ? 1 : -1;
+        const x = lane(side);
+        const y = H_(cell.top) - 3;
+        pts = [hub, { x, y: hub.y }, { x, y }, { x: c.x, y }, c];
+      }
+      World.threads.push({ id: rm.id, pts: path(pts) });
     }
   }
   for (const th of World.threads) {
@@ -549,17 +606,30 @@ function drawBackgroundStatic() {
   drawBackground();
 }
 
-function curve(a, b, bend) {
+/** The pixels of a line through the corner points, with each corner cut by two pixels so it bends like a root. */
+function path(corners) {
   const pts = [];
-  const mx = (a.x + b.x) / 2 + bend;
-  const my = (a.y + b.y) / 2 - bend / 2;
-  const n = Math.max(8, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y)));
-  let last = null;
-  for (let i = 0; i <= n; i++) {
-    const t = i / n;
-    const x = Math.round((1 - t) ** 2 * a.x + 2 * (1 - t) * t * mx + t * t * b.x);
-    const y = Math.round((1 - t) ** 2 * a.y + 2 * (1 - t) * t * my + t * t * b.y);
-    if (!last || last.x !== x || last.y !== y) pts.push(last = { x, y });
+  const add = (x, y) => {
+    const last = pts[pts.length - 1];
+    if (!last || last.x !== x || last.y !== y) pts.push({ x, y });
+  };
+  const line = (a, b) => {
+    const n = Math.max(Math.abs(b.x - a.x), Math.abs(b.y - a.y));
+    for (let i = 0; i <= n; i++) add(Math.round(a.x + ((b.x - a.x) * i) / (n || 1)), Math.round(a.y + ((b.y - a.y) * i) / (n || 1)));
+  };
+  const toward = (a, b, d) => {
+    const len = Math.max(Math.abs(b.x - a.x), Math.abs(b.y - a.y)) || 1;
+    const k = Math.min(d, len / 2) / len;
+    return { x: Math.round(a.x + (b.x - a.x) * k), y: Math.round(a.y + (b.y - a.y) * k) };
+  };
+  let from = corners[0];
+  for (let i = 1; i < corners.length; i++) {
+    const c = corners[i];
+    if (i < corners.length - 1) {
+      line(from, toward(c, from, 2));
+      from = toward(c, corners[i + 1], 2);
+      line(pts[pts.length - 1], from);
+    } else line(from, c);
   }
   return pts;
 }
