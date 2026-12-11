@@ -14,6 +14,22 @@
  },
  "notes": [
   {
+   "number": 4,
+   "title": "note: help with Fly agaric's question: Sample: add a ready-made top-down 3D camera to milesto",
+   "body": "<!-- A note from the Mycelium website. Honey fungus reads the fields below (agents/honey-fungus.md). -->\nkind: help\nagent: honey-fungus\nabout: fly-agaric\nquestion: Sample: add a ready-made top-down 3D camera to milestone 15?\nsource: prints/@DAY@/fly-agaric-proposals-sample.md\ntext: What would Godot do here?",
+   "state": "closed",
+   "url": "https://example.com/demo-note",
+   "created": "@DAY@T08:10:00Z",
+   "closed": "@DAY@T08:13:00Z",
+   "replies": [
+    {
+     "text": "**In plain words:** Sample: Fly agaric found that many people making 3D games start with a camera that looks down on the player from above and follows them. It asks whether milestone 15 should include one ready to use. Godot has no such camera built in: people add a Camera3D as a child of the player, or use an add-on.\n\n**The options:**\nA. Add it to 15.6: about a day's work; new 3D games get a working camera at once.\nB. Later: milestone 15 stays as planned; the camera can come with the 3D templates.\nC. Not at all: people build their own, as in Godot.\n\n**My advice:** B. Milestone 15 is already large, and a camera is easier to design once 3D Play works.\n\n**Ready answer:**\nchoice: B\ntext: Later, with the 3D templates. Please keep it in the proposals list.",
+     "date": "@DAY@T08:13:00Z",
+     "url": "https://example.com/demo-note"
+    }
+   ]
+  },
+  {
    "number": 3,
    "title": "note: model for Hat thrower: Sonnet 5.5",
    "body": "<!-- A note from the Mycelium website. Honey fungus reads the fields below (agents/honey-fungus.md). -->\nkind: model\nagent: hat-thrower\nmodel: claude-sonnet-5-5\ntext: ",

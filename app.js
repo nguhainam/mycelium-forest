@@ -482,7 +482,66 @@ function answerForm(item, target, notes) {
         fields: { kind: 'answer', agent: target, question: item.question, choice, source: item.source, text },
       };
     }));
-  box.append(mine ? el('details', {}, el('summary', { text: 'Change the answer' }), form) : form);
+  const holder = mine ? el('details', {}, el('summary', { text: 'Change the answer' }), form) : form;
+  box.append(holder);
+  /** Fills the form with a ready answer (from Honey fungus's help) for the owner to change or send. */
+  box.fill = (c, t) => {
+    choice = letters.includes(c) ? c : '';
+    for (const x of choices.children) x.setAttribute('aria-pressed', String(x.textContent === choice));
+    words.value = t || '';
+    if (holder.tagName === 'DETAILS') holder.open = true;
+    words.focus();
+  };
+  return box;
+}
+
+/** Honey fungus's ready answer at the end of a help reply: "choice: B" and "text: …" after "**Ready answer:**". */
+function readyAnswer(text) {
+  const at = text.search(/\*\*Ready answer:?\*\*:?/);
+  if (at < 0) return null;
+  const tail = text.slice(at);
+  const c = tail.match(/^\s*choice:\s*([A-H])?\s*$/m);
+  const t = tail.match(/^\s*text:[ \t]*([\s\S]*)$/m);
+  if (!c && !t) return null;
+  return { choice: c && c[1] ? c[1] : '', text: t ? t[1].trim() : '' };
+}
+
+/** Help with a letter: ask Honey fungus to explain it and suggest an answer; its replies show here, each with a
+ *  button that puts its ready answer into the letter's form. Nothing goes to the agent until the owner sends it. */
+function helpBox(item, target, notes, form) {
+  const box = el('div', { class: 'help' });
+  const asked = notes.filter((n) => n.fields.kind === 'help' && n.fields.question === item.question)
+    .sort((a, b) => (a.created < b.created ? -1 : 1));
+  for (const n of asked) {
+    const st = noteState(n);
+    box.append(el('p', { class: 'head' }, el('span', { class: `badge ${st.cls}`, text: `${st.icon} ${n.state === 'open' ? 'Honey fungus is reading it' : 'Helped'}` }),
+      el('span', { class: 'when', text: ` · asked ${ago(n.created)} ` }), safeLink(n.url, `#${n.number}`)));
+    if (n.fields.text) box.append(el('p', { class: 'mine pre' }, el('strong', { text: 'You: ' }), rich(n.fields.text)));
+    for (const r of n.replies) {
+      const { who, text } = replyAuthor(cleanReply(r.text));
+      const ready = readyAnswer(text);
+      const shown = ready ? text.slice(0, text.search(/\*\*Ready answer/)).trim() : text;
+      const reply = el('div', { class: 'reply' }, el('p', { class: 'who' }, sprite(agentInfo(who).sprite, 'small'),
+        el('strong', { text: agentLabel(who) }), el('span', { class: 'when', text: ` · ${ago(r.date)}` })),
+        el('p', { class: 'pre' }, rich(shown)));
+      if (ready) {
+        reply.append(el('p', { class: 'label', text: 'Ready answer' }),
+          el('p', { class: 'pre ready' }, ready.choice ? el('strong', { text: `${ready.choice}. ` }) : null, rich(ready.text)));
+        const use = el('button', { type: 'button', class: 'send', text: 'Use this answer' });
+        use.addEventListener('click', () => form.fill(ready.choice, ready.text));
+        reply.append(el('div', { class: 'row' }, use, el('span', { class: 'sent', text: 'It goes into the form below; change it if you like, then send.' })));
+      }
+      box.append(reply);
+    }
+  }
+  const words = textBox('What would you like to know? (optional)');
+  const ask = el('div', { class: 'form' }, words, sendButton('Ask Honey fungus', () => ({
+    title: `${NOTE_PREFIX}help with ${agentLabel(target)}'s question: ${item.question.slice(0, 50)}`,
+    fields: { kind: 'help', agent: 'honey-fungus', about: target, question: item.question, source: item.source, text: words.value.trim() },
+  })));
+  box.append(el('details', { class: 'ask' }, el('summary', { text: asked.length ? 'Ask Honey fungus again' : 'Not sure? Ask Honey fungus to explain it' }),
+    el('p', { class: 'hint', text: 'Honey fungus reads the question and what it is about, then replies here in plain words with its advice and a ready answer. Nothing is sent to the mushroom until you send the answer below.' }),
+    ask));
   return box;
 }
 
@@ -629,7 +688,10 @@ function renderNeeds(data) {
     if (it.parts.How) card.append(el('p', { class: 'how' }, el('strong', { text: 'Then: ' }), rich(it.parts.How)));
     const who = it.from ? `${agentLabel(it.from)}, ` : '';
     card.append(el('p', { class: 'source' }, `${who}from `, safeLink(repoFileUrl(it.source), it.source)));
-    card.append(answerForm(it, it.from || 'honey-fungus', data.notes || []));
+    const target = it.from || 'honey-fungus';
+    const form = answerForm(it, target, data.notes || []);
+    card.append(helpBox(it, target, data.notes || [], form));
+    card.append(form);
     list.append(card);
   }
 }
@@ -764,6 +826,8 @@ function dayLine() {
   return `${d.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'short' })} · ${clock(d)} · ${part}`;
 }
 
+let DEMO = null;
+
 async function run(keepBanner = false) {
   drawSprite($('logo'), 'fly-agaric');
   $('subtitle').textContent = dayLine();
@@ -773,8 +837,9 @@ async function run(keepBanner = false) {
   const token = localStorage.getItem(TOKEN_KEY);
   let source;
   if (demo) {
-    source = new DemoSource();
-    showBanner('Demo: made-up sample data, not your agents. Notes are not sent. Open the page without "?demo" to see yours.', 'demo');
+    // One sample source for the whole visit, so a note sent in the demo stays until the page is reloaded.
+    source = DEMO || (DEMO = new DemoSource());
+    if (!keepBanner) showBanner('Demo: made-up sample data, not your agents. Notes are not sent. Open the page without "?demo" to see yours.', 'demo');
   } else if (token) {
     source = new GitHubSource(token);
   } else {
