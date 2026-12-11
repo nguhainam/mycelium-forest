@@ -346,6 +346,9 @@ function stateKeyFor(id, data, now) {
   const needs = collectNeeds(data).some((n) => (n.from || 'honey-fungus') === id);
   if (needs) return 'needs_me';
   if (startedSilent(id, data, now)) return 'starting';
+  // Honey fungus hands work on and goes back to listening for notes; it does not wait for the mushroom it started.
+  if (id === 'honey-fungus' && !['blocked', 'tests_failed'].includes(key) && data.roster.sessions &&
+      data.roster.sessions['honey-fungus'] && honeyAwake(data).awake) return 'listening';
   // Its last word was a question, but every letter it sent is answered: it has not read the answer yet.
   return key === 'needs_me' ? 'answered' : key;
 }

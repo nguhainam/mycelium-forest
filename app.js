@@ -54,6 +54,7 @@ const STATES = {
   none: { icon: '·', word: 'Not started', cls: 'st-rest' },
   answered: { icon: '✓', word: 'Answered', cls: 'st-rest' },
   starting: { icon: '▶', word: 'Starting', cls: 'st-work' },
+  listening: { icon: '◡', word: 'Listening', cls: 'st-rest' },
 };
 const QUIET_HOURS = 12;
 
@@ -610,9 +611,47 @@ function optionLetters(options) {
   return [...new Set([...(options || '').matchAll(/(?:^|[\s(])([A-H])\.\s/g)].map((m) => m[1]))];
 }
 
-function answerForm(item, target, notes) {
+/** Every question the owner answered, with its answer note. One note can answer several questions at once
+ *  (question "all", D30): its text has one block per question, "### <question>", then "choice:" and "text:". */
+function answeredQuestions(notes, keepArchived = true) {
+  const map = new Map();
+  for (const n of notes || []) {
+    if (n.fields.kind !== 'answer' || (!keepArchived && isArchived(n))) continue;
+    if (n.fields.question === 'all') {
+      for (const b of bundleBlocks(n.fields.text || '')) map.set(b.question, { note: n, choice: b.choice });
+    } else {
+      map.set(n.fields.question, { note: n, choice: n.fields.choice });
+    }
+  }
+  return map;
+}
+
+/** The blocks of a bundle: "### <question>" then its lines; "choice: X" and "text: …" when there. */
+function bundleBlocks(text) {
+  const out = [];
+  for (const part of text.split(/^### /m).slice(1)) {
+    const nl = part.indexOf('\n');
+    const question = (nl < 0 ? part : part.slice(0, nl)).trim();
+    const rest = nl < 0 ? '' : part.slice(nl + 1);
+    const c = rest.match(/^\s*choice:\s*([A-H])?\s*$/m);
+    const t = rest.match(/^\s*text:[ \t]*([\s\S]*)$/m);
+    if (question) out.push({ question, choice: c && c[1] ? c[1] : '', text: t ? t[1].trim() : rest.trim() });
+  }
+  return out;
+}
+
+/** Does a bundle's heading name this letter? The same words, or the same number ("3." / "3)"). */
+function sameQuestion(heading, question) {
+  const norm = (x) => x.replace(/[*`]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
+  if (norm(heading) === norm(question)) return true;
+  const num = (x) => (x.match(/^\s*(\d+)[.)]/) || [])[1];
+  return Boolean(num(heading)) && num(heading) === num(question);
+}
+
+function answerForm(item, target, notes, inGroup = false) {
   const box = el('div', { class: 'answer' });
-  const mine = notes.find((n) => n.fields.kind === 'answer' && n.fields.question === item.question && !isArchived(n));
+  const had = answeredQuestions(notes, false).get(item.question);
+  const mine = had ? { ...had.note, fields: { ...had.note.fields, choice: had.choice } } : null;
   if (mine) {
     const st = noteState(mine);
     box.append(el('p', { class: 'answered' }, el('span', { class: `badge ${st.cls}`, text: `${st.icon} ${st.word}` }),
@@ -630,8 +669,9 @@ function answerForm(item, target, notes) {
     choices.append(b);
   }
   const words = textBox(letters.length ? 'Your words (optional)' : 'Your answer');
-  const form = el('div', { class: 'form' }, letters.length ? choices : null, words,
-    sendButton('Send answer', () => {
+  const form = el('div', { class: 'form' }, letters.length ? choices : null, words, inGroup
+    ? el('p', { class: 'fine', text: 'Your answers to all these questions go together with "Send all answers" below.' })
+    : sendButton('Send answer', () => {
       const text = words.value.trim();
       if (!choice && !text) throw new Error(letters.length ? 'Pick an option or write your answer.' : 'Write your answer.');
       const fields = { kind: 'answer', agent: target, question: item.question, choice, source: item.source, text };
@@ -655,6 +695,9 @@ function answerForm(item, target, notes) {
     if (holder.tagName === 'DETAILS') holder.open = true;
     words.focus();
   };
+  /** What the owner picked and wrote, for "Send all answers". */
+  box.read = () => ({ choice, text: words.value.trim() });
+  box.question = item.question;
   return box;
 }
 
@@ -907,6 +950,7 @@ function threadState(n, notes) {
 /** One reply from a mushroom; in a help conversation its ready answer can go into the letter's form. */
 function replyNode(r, form) {
   const { who, text } = replyAuthor(cleanReply(r.text));
+  if (form && form.group) return groupReplyNode(who, text, r, form);
   const ready = form ? readyAnswer(text) : null;
   const shown = ready ? text.slice(0, text.search(/\*\*Ready answer/)).trim() : text;
   const reply = el('div', { class: 'reply' }, el('p', { class: 'who' }, sprite(agentInfo(who).sprite, 'small'),
@@ -920,6 +964,33 @@ function replyNode(r, form) {
     reply.append(el('div', { class: 'row' }, use, el('span', { class: 'sent', text: 'It goes into the form below; change it if you like, then send.' })));
   }
   return reply;
+}
+
+/** Honey fungus's help with several questions at once: its whole reply, and one button that puts each ready answer
+ *  into its letter's form (D30). */
+function groupReplyNode(who, text, r, group) {
+  const reply = el('div', { class: 'reply' }, el('p', { class: 'who' }, sprite(agentInfo(who).sprite, 'small'),
+    el('strong', { text: agentLabel(who) }), el('span', { class: 'when', text: ` · ${ago(r.date)}` })),
+    renderMarkdown(text));
+  const found = bundleReady(text);
+  if (found.length) {
+    const status = el('span', { class: 'sent', text: 'Each goes into its letter below; change any, then send them all.' });
+    const use = el('button', { type: 'button', class: 'send', text: `Use these ${found.length} answers` });
+    use.addEventListener('click', () => { status.textContent = `${group.fillAll(found)} answers filled in below.`; });
+    reply.append(el('div', { class: 'row' }, use, status));
+  }
+  return reply;
+}
+
+/** The ready answers in a reply about several questions: one per "### <question>" section. */
+function bundleReady(text) {
+  const out = [];
+  for (const part of text.split(/^### /m).slice(1)) {
+    const nl = part.indexOf('\n');
+    const ready = readyAnswer(part);
+    if (nl > 0 && ready) out.push({ question: part.slice(0, nl).trim(), ...ready });
+  }
+  return out;
 }
 
 /** The whole conversation of a note: the first note, every follow-up, every reply, oldest first, and a Reply box. */
@@ -988,7 +1059,7 @@ function collectNeeds(data) {
   }
   // Answered (sent, even if the mushroom has not read it yet) or marked "No longer needed": no longer needs the owner.
   // The answer stays visible under My notes until the mushroom handles it; archiving it only tidies My notes.
-  const answered = new Set((data.notes || []).filter((n) => n.fields.kind === 'answer').map((n) => n.fields.question));
+  const answered = answeredQuestions(data.notes);
   return items.filter((i) => !answered.has(i.question));
 }
 
@@ -1000,30 +1071,102 @@ function renderNeeds(data) {
     list.append(el('p', { class: 'empty', text: 'The mailbox is empty: nothing needs you right now.' }));
     return;
   }
+  // One mushroom's question list (one spore print) stays together: explained together, answered together (D30).
+  const groups = new Map();
   for (const it of items) {
-    const card = el('article', { class: 'need' });
-    card.append(el('h3', {}, el('span', { class: 'badge st-needs', text: '! Needs you' }), ' ', rich(it.question)));
-    const dl = el('dl');
-    for (const label of ['What', 'Why']) {
-      if (it.parts[label]) dl.append(el('dt', { text: label }), el('dd', {}, rich(it.parts[label])));
-    }
-    card.append(dl);
-    if (it.parts.Background) {
-      card.append(el('details', {}, el('summary', { text: 'Background' }), el('p', { class: 'pre' }, rich(it.parts.Background))));
-    }
-    if (it.parts.Options) {
-      card.append(el('p', { class: 'label', text: 'Options' }), el('p', { class: 'pre options' }, rich(it.parts.Options)));
-    }
-    if (it.parts.Pick) card.append(el('p', { class: 'pick' }, el('strong', { text: 'Pick: ' }), rich(it.parts.Pick)));
-    if (it.parts.How) card.append(el('p', { class: 'how' }, el('strong', { text: 'Then: ' }), rich(it.parts.How)));
-    const who = it.from ? `${agentLabel(it.from)}, ` : '';
-    card.append(el('p', { class: 'source' }, `${who}from `, safeLink(repoFileUrl(it.source), it.source)));
-    const target = it.from || 'honey-fungus';
-    const form = answerForm(it, target, data.notes || []);
-    card.append(helpBox(it, target, data.notes || [], form));
-    card.append(form);
-    list.append(card);
+    const k = `${it.from || 'honey-fungus'}|${it.source}`;
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k).push(it);
   }
+  for (const group of groups.values()) {
+    if (group.length < 2) { list.append(needCard(group[0], data, false)); continue; }
+    list.append(needGroup(group, data));
+  }
+}
+
+/** Several questions from one mushroom's list: one "explain them all" for Honey fungus at the top, the letters, and
+ *  one "Send all answers" at the bottom, so the mushroom gets them in one message (D30). */
+function needGroup(group, data) {
+  const target = group[0].from || 'honey-fungus';
+  const source = group[0].source;
+  const notes = data.notes || [];
+  const box = el('section', { class: 'need-group' });
+  box.append(el('h3', { class: 'group-head' }, sprite(agentInfo(target).sprite, 'small'),
+    ` ${agentLabel(target)} asks ${group.length} questions`));
+  const forms = [];
+  const filler = {
+    group: true,
+    fillAll(found) {
+      let n = 0;
+      for (const f of found) {
+        const form = forms.find((x) => sameQuestion(f.question, x.question));
+        if (form) { form.fill(f.choice, f.text); n++; }
+      }
+      return n;
+    },
+  };
+  // Help with them all in one note.
+  const help = el('div', { class: 'help' });
+  const asked = notes.filter((n) => n.fields.kind === 'help' && n.fields.question === 'all' && n.fields.source === source)
+    .sort((a, b) => (a.created < b.created ? -1 : 1));
+  for (const n of asked) {
+    const st = threadState(n, notes);
+    help.append(el('p', { class: 'head' }, el('span', { class: `badge ${st.cls}`, text: `${st.icon} ${st.word === 'Handled' ? 'Helped' : 'Honey fungus is reading it'}` }),
+      el('span', { class: 'when', text: ` · asked ${ago(n.created)} ` }), safeLink(n.url, `#${n.number}`)));
+    help.append(conversation(n, notes, filler));
+  }
+  const words = textBox('What would you like to know? (optional)');
+  const ask = el('div', { class: 'form' }, words, sendButton(`Ask Honey fungus about all ${group.length}`, () => ({
+    title: `${NOTE_PREFIX}help with ${agentLabel(target)}'s ${group.length} questions`,
+    fields: { kind: 'help', agent: 'honey-fungus', about: target, question: 'all', source, text: words.value.trim() },
+  })));
+  help.append(el('details', { class: 'ask' },
+    el('summary', { text: asked.length ? 'Ask Honey fungus again' : `Not sure? Ask Honey fungus to explain all ${group.length} at once` }),
+    el('p', { class: 'hint', text: 'One note: Honey fungus explains every question in plain words, with its advice and a ready answer for each, in one reply here. Nothing goes to the mushroom until you send your answers.' }),
+    ask));
+  box.append(help);
+  for (const it of group) {
+    const card = needCard(it, data, true);
+    forms.push(card.form);
+    box.append(card);
+  }
+  const send = sendButton(`Send all answers to ${agentLabel(target)}`, () => {
+    const filled = forms.map((f) => ({ q: f.question, ...f.read() })).filter((a) => a.choice || a.text);
+    if (!filled.length) throw new Error('Pick an option or write words for at least one question.');
+    const text = filled.map((a) => `### ${a.q}\nchoice: ${a.choice}\ntext: ${a.text}`).join('\n\n');
+    const fields = { kind: 'answer', agent: target, question: 'all', choice: '', source, text };
+    const left = group.length - filled.length;
+    return { title: noteTitle(fields, `${filled.length} answers${left ? ` (${left} still open)` : ''}`), fields };
+  });
+  box.append(el('div', { class: 'send-all' }, el('p', { class: 'fine', text: 'Questions you leave empty stay in the mailbox for later.' }), send));
+  return box;
+}
+
+/** One letter: the question in the agent's words, help from Honey fungus, and the answer form. */
+function needCard(it, data, inGroup) {
+  const card = el('article', { class: 'need' });
+  card.append(el('h3', {}, el('span', { class: 'badge st-needs', text: '! Needs you' }), ' ', rich(it.question)));
+  const dl = el('dl');
+  for (const label of ['What', 'Why']) {
+    if (it.parts[label]) dl.append(el('dt', { text: label }), el('dd', {}, rich(it.parts[label])));
+  }
+  card.append(dl);
+  if (it.parts.Background) {
+    card.append(el('details', {}, el('summary', { text: 'Background' }), el('p', { class: 'pre' }, rich(it.parts.Background))));
+  }
+  if (it.parts.Options) {
+    card.append(el('p', { class: 'label', text: 'Options' }), el('p', { class: 'pre options' }, rich(it.parts.Options)));
+  }
+  if (it.parts.Pick) card.append(el('p', { class: 'pick' }, el('strong', { text: 'Pick: ' }), rich(it.parts.Pick)));
+  if (it.parts.How) card.append(el('p', { class: 'how' }, el('strong', { text: 'Then: ' }), rich(it.parts.How)));
+  const who = it.from ? `${agentLabel(it.from)}, ` : '';
+  card.append(el('p', { class: 'source' }, `${who}from `, safeLink(repoFileUrl(it.source), it.source)));
+  const target = it.from || 'honey-fungus';
+  const form = answerForm(it, target, data.notes || [], inGroup);
+  card.append(helpBox(it, target, data.notes || [], form));
+  card.append(form);
+  card.form = form;
+  return card;
 }
 
 /** When a mushroom's session started, if it has written nothing since: Honey fungus started it and it is still

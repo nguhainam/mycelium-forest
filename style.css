@@ -256,6 +256,11 @@ button, input, textarea, select { font: inherit; font-size: 16px; }
 
 /* Letters (what needs me). */
 .need { background: var(--card); border: 2px solid var(--wood-dark); padding: 12px 14px; }
+.need-group { display: flex; flex-direction: column; gap: 10px; padding: 10px; border: 2px dashed var(--wood-dark); }
+.need-group .group-head { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 1rem; }
+.need-group > .help { margin: 0; padding: 10px 12px; border: 0; background: var(--card); }
+.send-all { background: var(--card); padding: 10px 12px; border: 2px solid var(--wood-dark); }
+.send-all .fine { margin: 0 0 8px; }
 .need dl { margin: 8px 0; }
 .need dt { font-weight: 700; font-size: 0.85rem; }
 .need dd { margin: 0 0 6px; }
