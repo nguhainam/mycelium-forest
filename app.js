@@ -1046,6 +1046,20 @@ function goOnText(cardId, silent) {
 
 function goOnForm(id, data) {
   const c = goOnCard(id, data);
+  if (c.silent) {
+    // It never set up its mailbox, so a note would not reach it: the owner answers in its session (D41).
+    const session = (data.roster.sessions || {})[id] || {};
+    const line = `Yes, I'm asking you: do your start steps and your job ${c.id} as your start prompt says.`;
+    const copy = el('button', { type: 'button', class: 'small', text: 'Copy the line' });
+    copy.addEventListener('click', async () => {
+      try { await navigator.clipboard.writeText(line); copy.textContent = 'Copied ✓'; } catch { copy.textContent = 'Copy failed: select the line'; }
+    });
+    return [el('p', { class: 'fine' }, `${agentLabel(id)} was started for `, el('strong', { text: c.id }),
+      ' and has not reported yet: it may be asking you something in its session. A note would not reach it (it has not ' +
+      'started its mailbox yet), so open its session, read what it asks, and answer there; to let it go ahead, paste:'),
+    el('p', { class: 'pre', text: line }),
+    el('p', { class: 'row' }, copy, safeLink(session.url, `Open ${agentLabel(id)}'s session ↗`))];
+  }
   const why = c.silent ? ' was started for ' : ' holds ';
   const what = c.silent ? '. It ended without reporting, so this sends it a note to do its start steps and report. It arrives'
     : '. If its session stopped between steps, this sends it a note to go on. It arrives';

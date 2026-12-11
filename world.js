@@ -381,6 +381,8 @@ function stoppedBy(id, data) {
   return seen ? { text: seen.text, date: seen.date } : null;
 }
 
+const EXTRA_HOURS = 24; // how long a finished second or third mushroom of a kind stays in the forest
+
 /** Builds the chambers and floor objects from the data, then starts drawing. */
 function buildWorld(data) {
   World.data = data;
@@ -391,7 +393,13 @@ function buildWorld(data) {
   const shown = [];
   for (const a of AGENTS) {
     if (a.many) {
-      const several = [...ids].filter((i) => i.startsWith(`${a.id}-`)).sort();
+      // Number 1 always has its chamber. A second or third one only while it is in the roster, holds a card, or wrote
+      // an event in the last day, so finished helpers leave the forest instead of crowding it (D42).
+      const sessions = data.roster.sessions || {};
+      const recent = (i) => data.events.some((e) => e.agent === i && now - e.date < EXTRA_HOURS * 3600000);
+      const holds = (i) => data.cards.some((c) => c.state === 'taken' && c.takenBy === i);
+      const several = [...ids].filter((i) => i.startsWith(`${a.id}-`))
+        .filter((i) => i === `${a.id}-1` || sessions[i] || holds(i) || recent(i)).sort();
       shown.push(...(several.length ? several : [`${a.id}-1`]));
     } else {
       shown.push(a.id);
