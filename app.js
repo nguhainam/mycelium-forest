@@ -984,8 +984,8 @@ function collectNeeds(data) {
     for (const n of p.needs) if (!seen.has(n.question)) { seen.add(n.question); items.push({ ...n, from: p.agent }); }
   }
   // Answered (sent, even if the mushroom has not read it yet) or marked "No longer needed": no longer needs the owner.
-  // The answer stays visible under My notes until the mushroom handles it. An archived answer counts as not sent.
-  const answered = new Set((data.notes || []).filter((n) => n.fields.kind === 'answer' && !isArchived(n)).map((n) => n.fields.question));
+  // The answer stays visible under My notes until the mushroom handles it; archiving it only tidies My notes.
+  const answered = new Set((data.notes || []).filter((n) => n.fields.kind === 'answer').map((n) => n.fields.question));
   return items.filter((i) => !answered.has(i.question));
 }
 
