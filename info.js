@@ -33,6 +33,7 @@ const INFO_STATES = {
   idle: 'Nothing to do right now.',
   quiet: 'No news from it for 12 hours.',
   none: 'Never started yet.',
+  answered: 'You answered all its letters; it reads your answer next time it runs, then its status moves on.',
 };
 
 const INFO_BUBBLES = [

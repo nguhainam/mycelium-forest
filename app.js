@@ -52,6 +52,7 @@ const STATES = {
   working: { icon: '●', word: 'Working', cls: 'st-work' },
   quiet: { icon: '◡', word: 'Quiet', cls: 'st-rest' },
   none: { icon: '·', word: 'Not started', cls: 'st-rest' },
+  answered: { icon: '✓', word: 'Answered', cls: 'st-rest' },
 };
 const QUIET_HOURS = 12;
 

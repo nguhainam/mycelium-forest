@@ -344,7 +344,9 @@ const World = {
 function stateKeyFor(id, data, now) {
   const { key } = agentStateKey(id, data.events, now);
   const needs = collectNeeds(data).some((n) => (n.from || 'honey-fungus') === id);
-  return needs ? 'needs_me' : key;
+  if (needs) return 'needs_me';
+  // Its last word was a question, but every letter it sent is answered: it has not read the answer yet.
+  return key === 'needs_me' ? 'answered' : key;
 }
 
 /** Builds the chambers and floor objects from the data, then starts drawing. */
