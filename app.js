@@ -919,7 +919,7 @@ function startForm(id, data, cardId) {
   words.addEventListener('input', update);
   update();
   const taken = busy.map((c) => el('p', { class: 'fine' }, el('strong', { text: `${c.id}: ` }),
-    `${agentLabel(c.takenBy)} is on it (`, safeLink(sessions[c.takenBy].url, 'its session ↗'), '), so it is not offered here.'));
+    `${agentLabel(c.takenBy)} is on it (`, safeLink(sessions[c.takenBy].url, 'its session ↗'), '), so it is not offered here. If it stopped, use Go on in its window.'));
   const repos = info.repos.map((r) => `${CONFIG.owner}/${r}`);
   const steps = el('ol', { class: 'steps' },
     el('li', { text: 'Press the button: the prompt is copied and Claude opens a new session.' }),
@@ -970,6 +970,30 @@ function honeyPrompt() {
   ].join('\n');
 }
 
+/** The card a running mushroom holds: it has a session and a taken card, so a stopped turn can be told to go on. */
+function goOnCard(id, data) {
+  if (!(data.roster.sessions || {})[id]) return null;
+  return data.cards.find((c) => c.state === 'taken' && c.takenBy === id) || null;
+}
+
+/** The message that sends a mushroom that ended its turn back to work on its card. */
+function goOnText(cardId) {
+  return `Go on with your card ${cardId}: do the next step now and keep going through every step to its "Done when" ` +
+    'without ending your turn. Stop only for a question to the owner, a blocker, or the end of the card.';
+}
+
+function goOnForm(id, data) {
+  const c = goOnCard(id, data);
+  return [el('p', { class: 'fine' }, `${agentLabel(id)} holds `, el('strong', { text: c.id }),
+    '. If its session stopped between steps, this sends it a note to go on. It arrives in its mailbox within about a ' +
+    'minute; if the note shows ⚠ after 5 minutes, its session is asleep and the note shows how to wake it.'),
+  el('p', { class: 'pre', text: goOnText(c.id) }),
+  sendButton('Send "go on"', () => {
+    const fields = { kind: 'message', agent: id, text: goOnText(c.id) };
+    return { title: noteTitle(fields, `go on with ${c.id}`), fields };
+  })];
+}
+
 function agentActions(id, data) {
   const base = agentInfo(id).id;
   const current = data.roster.models[base];
@@ -979,6 +1003,7 @@ function agentActions(id, data) {
   let open = '';
   const forms = {
     Start: () => startForm(id, data),
+    ...(goOnCard(id, data) ? { 'Go on': () => goOnForm(id, data) } : {}),
     Message: () => {
       const words = textBox(`Your message to ${agentLabel(id)}`);
       return [words, sendButton('Send message', () => {
