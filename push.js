@@ -163,8 +163,21 @@ function senderLine() {
     return el('p', { class: 'fine' }, el('strong', { text: `⚠ The sender last checked in ${ago(new Date(Date.now() - age * 60000))}. ` }),
       'Honey fungus\'s session is probably asleep, so nothing is sent: open it and send "Check your mailbox".');
   }
-  return el('p', { class: 'fine' }, el('strong', { text: '✓ The sender is running' }),
-    ` (checked in ${ago(new Date(Date.now() - age * 60000))}).`);
+  const f = Push.sender.f;
+  return el('div', {}, el('p', { class: 'fine' }, el('strong', { text: '✓ The sender is running' }),
+    ` (checked in ${ago(new Date(Date.now() - age * 60000))}).`),
+  f.sent ? el('p', { class: 'fine', text: `Last sent: ${f.sent}.` }) : null,
+  f.error ? el('p', { class: 'fine warn-line', text: `⚠ Last problem: ${f.error}` }) : null);
+}
+
+/** After "Send a test": reads the sender's issue every 10 seconds for 90 seconds, so its answer shows here. */
+async function watchTest(source) {
+  for (let i = 0; i < 9; i++) {
+    await new Promise((r) => setTimeout(r, 10000));
+    if ($('dlg').hidden) return;
+    try { await loadDevices(source); } catch { return; }
+    renderAlerts();
+  }
 }
 
 function installBox() {
@@ -243,7 +256,10 @@ function renderAlerts() {
       quiet: quietOn.checked ? `${from.value}-${to.value}` : '', tz: TZ,
     })));
     const test = el('button', { type: 'button', class: 'small', text: 'Send a test' });
-    test.addEventListener('click', () => busy(test, () => saveDevice(source, d.number, { ...f, test: new Date().toISOString() })));
+    test.addEventListener('click', () => busy(test, async () => {
+      await saveDevice(source, d.number, { ...f, test: new Date().toISOString() });
+      watchTest(source);
+    }));
     const off = el('button', { type: 'button', class: 'small', text: 'Turn off here' });
     off.addEventListener('click', () => busy(off, async () => {
       const reg = await navigator.serviceWorker.ready;
@@ -252,7 +268,8 @@ function renderAlerts() {
       await saveDevice(source, d.number, { ...f, state: 'off', endpoint: '', p256dh: '', auth: '' });
     }));
     box.append(el('p', {}, el('strong', { text: `✓ On for "${f.name}".` }),
-      f.test ? ` Last test asked ${ago(new Date(f.test))}: it should arrive within a minute.` : ''),
+      f.test ? ` Last test asked ${ago(new Date(f.test))}: it should arrive within a minute (the sender looks every 20 seconds).` : ''),
+    el('p', { class: 'fine', text: 'Nothing arrives? On the Mac: System Settings → Notifications → Google Chrome → Allow notifications, and Focus off. On the phone: Settings → Apps → Chrome (or the Mycelium app) → Notifications on.' }),
     el('h4', { text: 'Tell me about' }), kinds,
     el('h4', { text: 'From' }), who,
     el('h4', { text: 'Quiet hours (Berlin time)' }), el('label', { class: 'check' }, quietOn, ' No notifications from '), from, ' to ', to,
