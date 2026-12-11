@@ -950,21 +950,32 @@ function startForm(id, data, cardId) {
     return info.many ? free() : want;
   };
   const waits = el('p', { class: 'fine waits' });
-  const startLabel = () => `Start ${agentLabel(who())}`;
+  // Already running (and not Honey fungus): the button gives it the job in its mailbox instead (D44).
+  const runs = () => !self && Boolean(sessions[who()]);
+  const startLabel = () => runs() ? `Give it to ${agentLabel(who())}` : `Start ${agentLabel(who())}`;
   const update = () => {
     prompt.value = self ? honeyPrompt() : startPrompt(who(), card(), words.value.trim());
     const c = card();
     waits.replaceChildren();
     if (c && c.parts['Wait for']) waits.append(el('strong', { text: 'Waits for: ' }), rich(c.parts['Wait for'].replace(/\s+/g, ' ')), ' Start it only once that is done.');
     const running = sessions[who()];
-    if (running && !self) waits.append(el('span', { class: 'warn' }, el('strong', { text: ` ${agentLabel(who())} is already running` }),
-      ' (', safeLink(running.url, 'its session ↗'), '): Honey fungus will not start a second one. Send it a message instead.'));
+    if (running && !self) waits.append(el('span', {}, el('strong', { text: ` ${agentLabel(who())} is already running` }),
+      ' (', safeLink(running.url, 'its session ↗'), '): the button puts this job in its mailbox, and it takes it within about a ' +
+      'minute, after the job it is on. The model stays the one its session runs.'));
     const b = send.querySelector('button');
     if (b && !b.classList.contains('armed') && !b.disabled) b.textContent = startLabel();
   };
   const send = sendButton(startLabel(), () => {
     const text = words.value.trim();
     if (job.value === 'new' && !text) throw new Error('Write what the job is.');
+    if (runs()) {
+      const words2 = job.value === 'new'
+        ? `A new job from the owner: ${text} Write it up as a task card for yourself first (from: owner), then do it.`
+        : `Do this card next: ${job.value} (tasks/${job.value}.md). Take it as your rules say, after the job you are on.` +
+          (text ? ` From the owner: ${text}` : '') + ' Then go back to what you were waiting for.';
+      const fields = { kind: 'message', agent: who(), text: words2 };
+      return { title: noteTitle(fields, `${agentLabel(who())}: do ${job.value === 'new' ? 'a new job' : job.value}`), fields };
+    }
     const fields = { kind: 'start', agent: who(), task: job.value, model: model.value, text };
     return { title: noteTitle(fields, `start ${agentLabel(who())} (${job.value === 'new' ? 'new job' : job.value}, ${modelName(model.value)})`), fields };
   });
