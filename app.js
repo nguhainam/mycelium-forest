@@ -53,6 +53,7 @@ const STATES = {
   quiet: { icon: '◡', word: 'Quiet', cls: 'st-rest' },
   none: { icon: '·', word: 'Not started', cls: 'st-rest' },
   answered: { icon: '✓', word: 'Answered', cls: 'st-rest' },
+  starting: { icon: '▶', word: 'Starting', cls: 'st-work' },
 };
 const QUIET_HOURS = 12;
 
@@ -577,6 +578,8 @@ function sendButton(label, collect) {
           ? `Sent as note #${r.number}. Honey fungus picks it up within about 30 seconds; the note shows "Handled" when it is done.`
           : `Sent as note #${r.number}, but Honey fungus is not listening right now: start it (Honey fungus → Start) and it reads the note first.`, 'info');
       btn.textContent = 'Sent ✓';
+      // What was sent no longer counts as typing, so the page redraws with news while this window stays open.
+      for (const t of document.querySelectorAll('#dlg textarea')) t.dataset.sent = t.value;
       status.textContent = r.demo ? '' : `Note #${r.number}`;
       run(true);
     } catch (err) {
@@ -1023,6 +1026,18 @@ function renderNeeds(data) {
   }
 }
 
+/** When a mushroom's session started, if it has written nothing since: Honey fungus started it and it is still
+ *  reading its card. Null otherwise. */
+function startedSilent(id, data, now) {
+  const session = (data.roster.sessions || {})[id];
+  if (!session || !session.started) return null;
+  const started = new Date(session.started.replace(/Z$/, ':00Z'));
+  if (Number.isNaN(started.getTime()) || (now - started) / 3600000 > QUIET_HOURS) return null;
+  const mine = data.events.filter((e) => e.agent === id);
+  const last = mine[mine.length - 1];
+  return last && last.date >= started ? null : started;
+}
+
 function agentStateKey(id, events, now) {
   const mine = events.filter((e) => e.agent === id);
   const last = mine[mine.length - 1];
@@ -1045,7 +1060,10 @@ function agentPanel(id, data) {
   const body = el('div', { class: 'agent-panel' });
   body.append(el('p', {}, el('span', { class: `badge ${state.cls}`, text: `${state.icon} ${state.word}` }),
     last ? el('span', { class: 'where', text: last.where === 'mac' ? ' · on the Mac' : ' · in the cloud' }) : null));
-  if (last) {
+  const fresh = startedSilent(id, data, now);
+  if (fresh) {
+    body.append(el('p', { class: 'speech' }, `Starting: my session began ${ago(fresh)}. I am reading my task card; my first report comes soon.`));
+  } else if (last) {
     const line = el('p', { class: 'speech' }, rich(last.text), ' ');
     if (last.link) line.append(safeLink(last.link, '↗'));
     line.append(el('span', { class: 'when', text: ` · ${ago(last.date)}` }));

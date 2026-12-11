@@ -142,7 +142,9 @@ function liveAfterLoad(data, source, demo) {
 /** Is the owner in the middle of writing something? Then the page waits before redrawing. */
 function busyTyping() {
   const open = [...document.querySelectorAll('#dlg:not([hidden]) textarea, #dlg:not([hidden]) select')];
-  return open.some((t) => t === document.activeElement || (t.tagName === 'TEXTAREA' && t.value.trim()));
+  // A read-only box (the start prompt) and words already sent are not typing.
+  return open.some((t) => t === document.activeElement ||
+    (t.tagName === 'TEXTAREA' && !t.readOnly && t.value.trim() && t.dataset.sent !== t.value));
 }
 
 async function check() {

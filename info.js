@@ -32,6 +32,7 @@ const INFO_STATES = {
   pr_merged: 'Its pull request was merged.',
   idle: 'Nothing to do right now.',
   quiet: 'No news from it for 12 hours.',
+  starting: 'Its session just started; it is reading its task card and reports soon.',
   none: 'Never started yet.',
   answered: 'You answered all its letters; it reads your answer next time it runs, then its status moves on.',
 };

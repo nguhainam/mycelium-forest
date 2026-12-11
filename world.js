@@ -345,6 +345,7 @@ function stateKeyFor(id, data, now) {
   const { key } = agentStateKey(id, data.events, now);
   const needs = collectNeeds(data).some((n) => (n.from || 'honey-fungus') === id);
   if (needs) return 'needs_me';
+  if (startedSilent(id, data, now)) return 'starting';
   // Its last word was a question, but every letter it sent is answered: it has not read the answer yet.
   return key === 'needs_me' ? 'answered' : key;
 }
@@ -378,7 +379,7 @@ function buildWorld(data) {
     const last = mine[mine.length - 1];
     World.activity[id] = mine.filter((e) => now - e.date < 6 * 3600000).length;
     const canvas = el('canvas', { width: String(CHAMBER.w), height: String(CHAMBER.h), 'aria-hidden': 'true' });
-    const say = last ? last.text : 'Not started yet.';
+    const say = key === 'starting' ? 'Starting: reading my task card.' : last ? last.text : 'Not started yet.';
     const btn = el('button', {
       type: 'button',
       class: `chamber ${info.id === 'honey-fungus' ? 'hub' : ''}`,
