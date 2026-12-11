@@ -12,9 +12,9 @@ const PALETTES = {
   'fly-agaric': { cap: '#c8352b', capShade: '#8f2219', spot: '#f6efe2', gill: '#eadfc4', body: '#f2e6cc', bodyShade: '#d6c4a0' },
   'honey-fungus': { cap: '#d99a35', capShade: '#a8701f', spot: '#7a4d14', gill: '#f0d9a6', body: '#f0dfb8', bodyShade: '#cdb27f' },
   'turkey-tail': { bands: ['#5b3a24', '#9a6a42', '#c9a46e', '#56718a', '#e6d6b8'], body: '#eddcbc', bodyShade: '#c8ad80' },
-  oyster: { cap: '#a5805c', capShade: '#74553b', gill: '#ecdfca', body: '#efe7da', bodyShade: '#c9b9a2', glasses: '#4b3527' },
+  oyster: { cap: '#a5805c', capShade: '#74553b', gill: '#ecdfca', body: '#efe7da', bodyShade: '#c9b9a2', glasses: '#7fbde3' },
   'hat-thrower': { body: '#cdeee6', bodyShade: '#93cfc2', shine: '#ffffff', hat: '#1d1a1f', hatShine: '#5c5866' },
-  'lions-mane': { mane: '#f6f1e4', maneShade: '#d9cfba', maneDeep: '#b5a88e', body: '#f6f1e6', bodyShade: '#d8cfbc' },
+  'lions-mane': { mane: '#f5ecd6', maneShade: '#dccaa4', maneDeep: '#bba47c', body: '#f3e9d4', bodyShade: '#d3c09c' },
 };
 
 /** A pixel buffer: colour strings or null, with a few shape helpers. */
@@ -165,33 +165,24 @@ const BUILD = {
     face(px, pal, { ...o, eyes: [9, 14], eyeY: 12 });
   },
   'lions-mane'(px, pal, o) {
-    body(px, pal, { ...o, top: 17, left: 8, width: 8 });
-    // A shaggy ball whose long spines hang down like a beard; the same on both sides.
-    const side = (x) => (x < 12 ? 11 - x : x - 12); // distance from the middle, so both halves match
-    const spine = (x, y, dx) => {
-      const stripe = y >= 14 && side(x) % 2 === 1; // stripes only below the face
-      if (dx > 0.6) return stripe ? pal.maneDeep : pal.maneShade;
-      return stripe ? pal.maneShade : pal.mane;
-    };
-    px.ellipse(12, 10, 9.5, 7.5, (x, y, dx) => spine(x, y, dx));
-    // The spines hang below the ball as a ragged fringe.
-    const hang = [4, 3, 5, 3, 4, 2, 3, 1]; // how far each column hangs, from the middle outwards
+    body(px, pal, o);
+    // A fluffy cap, shaded on the right; the same on both sides.
+    const side = (x) => (x < 12 ? 11 - x : x - 12); // distance from the middle
+    px.ellipse(12, 7, 10, 5.5, (x, y, dx) => (dx > 0.6 ? pal.maneShade : pal.mane));
+    // Its edge is a fringe of hanging spines, long and short in turn.
+    const hang = [3, 0, 4, 0, 3, 0, 4, 0, 3, 0];
     for (let d = 0; d < hang.length; d++) {
       for (const x of [11 - d, 12 + d]) {
-        for (let y = 15; y < 15 + hang[d]; y++) px.set(x, y, spine(x, y, (x + 0.5 - 12) / 9.5));
+        let y = 0;
+        while (y < 26 && px.get(x, y) !== pal.mane && px.get(x, y) !== pal.maneShade) y++;
+        while (y < 26 && (px.get(x, y) === pal.mane || px.get(x, y) === pal.maneShade)) y++;
+        // Stripes on the cap's lower edge, then darker spines below it with a deeper tip.
+        for (let k = -2; k < 0; k++) px.set(x, y + k, d % 2 || x > 17 ? pal.maneShade : pal.mane);
+        for (let k = 0; k < hang[d]; k++) px.set(x, y + k, k === hang[d] - 1 || x > 17 ? pal.maneDeep : pal.maneShade);
       }
     }
-    // Arms poke out from under the spines.
-    if (o.armsUp) {
-      px.rect(1, 11, 2, 2, pal.body); px.rect(21, 11, 2, 2, pal.body);
-    } else {
-      px.rect(3, 18, 2, 2, pal.body); px.rect(19, 18, 2, 2, pal.body);
-    }
-    // An opening in the spines for the face.
-    px.ellipse(12, 10.5, 6.5, 4.5, pal.maneShade); // a soft ring around the face
-    px.ellipse(12, 10.5, 5.5, 3.5, pal.body);
     px.outline(INK);
-    face(px, pal, { ...o, eyes: [9, 14], eyeY: 9 });
+    face(px, pal, { ...o, eyes: [9, 14], eyeY: 17 });
   },
 
 
