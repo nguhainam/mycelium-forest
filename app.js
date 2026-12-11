@@ -469,9 +469,11 @@ function parseCard(text, path) {
   const m = lines[0].match(CARD_HEAD);
   if (!m) return null;
   const parts = {};
-  for (const b of labelled(lines.slice(1), ['What', 'Read', 'Done when', 'Links', 'Wait for', 'Print'])) parts[b.label] = b.text;
+  for (const b of labelled(lines.slice(1), ['What', 'Read', 'Done when', 'Links', 'Wait for', 'Print', 'Made'])) parts[b.label] = b.text;
   const st = m[4].match(/^taken \(([a-z0-9-]+)\)$/);
-  return { id: m[1], for: m[2], from: m[3], state: st ? 'taken' : m[4], takenBy: st ? st[1] : null, parts, path };
+  const made = parts.Made ? new Date(parts.Made.trim().replace(/Z$/, ':00Z')) : null;
+  return { id: m[1], for: m[2], from: m[3], state: st ? 'taken' : m[4], takenBy: st ? st[1] : null, parts, path,
+    made: made && !Number.isNaN(made.getTime()) ? made : null };
 }
 
 function parseBrief(text, path) {
@@ -897,7 +899,12 @@ function startForm(id, data, cardId) {
     ...data.cards.filter((c) => c.state === 'taken' && mine(c.takenBy) && !sessions[c.takenBy]),
   ];
   const job = el('select', { 'aria-label': 'Job' });
-  for (const c of jobs) job.append(el('option', { value: c.id, text: `${c.id}${c.state === 'taken' ? ' (go on with it)' : ''}` }));
+  // Newest first, each with the Berlin date and time it was made (its "Made:" line, D33).
+  jobs.sort((a, b) => (b.made ? b.made.getTime() : 0) - (a.made ? a.made.getTime() : 0));
+  for (const c of jobs) {
+    const when = c.made ? `${berlinDay(c.made)} ${clock(c.made)} · ` : '';
+    job.append(el('option', { value: c.id, text: `${when}${c.id}${c.state === 'taken' ? ' (go on with it)' : ''}` }));
+  }
   job.append(el('option', { value: 'new', text: 'Something else (write it below)' }));
   if (cardId && jobs.some((c) => c.id === cardId)) job.value = cardId;
   const model = modelSelect(data.roster.models[base]);
