@@ -97,10 +97,13 @@ const PROPS = {
     px(g, 46, f - 4, '#c9b27a', 6, 1); px(g, 46, f - 9, '#bfe3f0', 6, 5); px(g, 51, f - 3, '#6b4a2f', 2, 3);
   },
   'hat-thrower'(g, f, t) {
-    // A stopwatch on the wall and a lamp it aims its hat at (the real Pilobolus shoots at light).
-    px(g, 11, 13, '#d9d2c0', 7, 7); px(g, 13, 11, '#d9d2c0', 3, 2); px(g, 12, 14, '#fffaf0', 5, 5);
-    px(g, 14, 15, '#2a1a12', 1, 3); px(g, 14, 16, '#2a1a12', 2, 1);
-    px(g, 51, 14, '#f2c14e', 3, 3); if (t % 10 < 5) px(g, 50, 13, '#fff1b8', 5, 1);
+    // A round stopwatch on a little stool, and a steady lamp it aims its hat at (the real Pilobolus shoots at light).
+    px(g, 10, f - 4, '#6b4a2f', 9, 2); px(g, 11, f - 2, '#4a3020', 1, 2); px(g, 17, f - 2, '#4a3020', 1, 2);
+    px(g, 13, f - 14, '#9a9488', 3, 1); px(g, 14, f - 13, '#9a9488', 1, 1);
+    px(g, 12, f - 12, '#d9d2c0', 5, 1); px(g, 11, f - 11, '#d9d2c0', 7, 6); px(g, 12, f - 5, '#d9d2c0', 5, 1);
+    px(g, 12, f - 11, '#fffaf0', 5, 6);
+    px(g, 14, f - 10, '#2a1a12', 1, 3); px(g, 14, f - 8, '#2a1a12', 2, 1);
+    px(g, 51, 14, '#f2c14e', 3, 3); px(g, 50, 13, '#fff1b8', 5, 1);
     px(g, 45, f - 6, '#6b4a2f', 10, 6);
   },
   'lions-mane'(g, f) {
@@ -205,13 +208,14 @@ const EMOTES = {
   mac_busy: { glyph: '.', color: '#1f5f7a' },
 };
 
+/** The lantern is lit only while the mushroom is busy, stuck, or waiting for the owner's answer. A mushroom whose last
+ *  word was a report or a merge has finished: it rests in the dark, like one that is idle or not started. */
 function chamberMood(key) {
-  if (key === 'none') return { lit: false, asleep: true };
-  if (['idle', 'mac_free', 'quiet'].includes(key)) return { lit: true, asleep: true };
+  if (key === 'room') return { lit: true }; // the task board and the journal: always lit
   if (['blocked', 'tests_failed'].includes(key)) return { lit: true, worried: true };
   if (['working', 'mac_busy'].includes(key)) return { lit: true, working: true };
   if (key === 'needs_me') return { lit: true, needs: true };
-  return { lit: true };
+  return { lit: false, asleep: true, done: ['report', 'pr_merged'].includes(key) };
 }
 
 let LAYER = null;
@@ -261,7 +265,7 @@ function drawInside(g, room, t, mood, cave) {
     px(g, x + 8, hy, '#1d1a1f', 8, 5);
   }
   // A thought bubble with the mood.
-  const emote = mood.asleep ? { glyph: 'z', color: '#6d5f4f' } : EMOTES[room.stateKey];
+  const emote = mood.done ? EMOTES.report : mood.asleep ? { glyph: 'z', color: '#6d5f4f' } : EMOTES[room.stateKey];
   if (emote && !(mood.asleep && room.stateKey === 'none')) {
     const bob = mood.needs && t % 6 < 3 && !REDUCED_MOTION ? 1 : 0;
     const bx = x + 20;
@@ -398,7 +402,7 @@ function buildWorld(data) {
       el('span', { class: 'plate' }, el('span', { class: 'name', text: label }), el('span', { class: 'chip st-rest', text: sub })));
     btn.addEventListener('click', () => { World.opener = btn; open(); });
     deep.append(btn);
-    World.rooms.push({ id, character: null, props: id, stateKey: 'report', canvas, el: btn, seed: 0 });
+    World.rooms.push({ id, character: null, props: id, stateKey: 'room', canvas, el: btn, seed: 0 });
   }
   buildFloor(data);
   layoutWorld();
@@ -600,7 +604,7 @@ function drawBackgroundStatic() {
     }
   }
   for (const th of World.threads) {
-    const busy = (World.activity[th.id] || 0) > 0 || th.id === 'honey-fungus';
+    const busy = (World.activity[th.id] || 0) > 0;
     for (const p of th.pts) {
       px(g, p.x, p.y, busy ? '#efe6cf' : '#b8a888');
       if (busy) px(g, p.x + 1, p.y, '#d8ccb0');
@@ -650,7 +654,7 @@ function drawBackground() {
   const t = World.t;
   // Pulses: travel the threads of mushrooms that were busy in the last six hours.
   for (const th of World.threads) {
-    const n = World.activity[th.id] || (th.id === 'honey-fungus' ? 1 : 0);
+    const n = World.activity[th.id] || 0;
     if (!n) continue;
     const len = th.pts.length;
     for (let k = 0; k < Math.min(3, n); k++) {
