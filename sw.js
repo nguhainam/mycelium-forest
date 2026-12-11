@@ -1,10 +1,19 @@
 /* Mycelium's service worker (D32): lets the page be installed as an app and shows the notifications the sender
- * (tools/notify.py) pushes. It stores nothing and reads nothing from GitHub: the push carries the words, and a tap
+ * (tools/notify.py) pushes, and asks for the page fresh each time it opens (D39). It stores nothing and reads nothing from GitHub: the push carries the words, and a tap
  * opens the page at the right window (#agent=<id>, #letters, #notes). */
 'use strict';
 
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (ev) => ev.waitUntil(self.clients.claim()));
+
+// The page itself is always asked for fresh (D39): GitHub Pages lets browsers keep it for 10 minutes, and the page
+// names each file with its version (?v=), so a fresh page brings the new files with it. "no-cache" still lets the
+// browser reuse its copy when GitHub says it has not changed. Offline, the stored copy is used.
+self.addEventListener('fetch', (ev) => {
+  if (ev.request.mode !== 'navigate' || ev.request.method !== 'GET') return;
+  ev.respondWith(fetch(ev.request.url, { cache: 'no-cache', credentials: 'same-origin' })
+    .catch(() => fetch(ev.request)));
+});
 
 self.addEventListener('push', (ev) => {
   let d = {};
