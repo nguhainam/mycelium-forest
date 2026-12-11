@@ -446,3 +446,18 @@ textarea { resize: vertical; }
 .thread .reply-box { margin-top: 8px; }
 .thread .reply-box summary { cursor: pointer; font-weight: 700; font-size: 0.9rem; }
 .thread .reply-box .form { margin-top: 6px; }
+
+/* Start a mushroom (D28): the steps, the prompt to paste, a Start on each task card. */
+.dlg ol.steps { margin: 10px 0 4px; padding-left: 1.4em; }
+.dlg ol.steps li { margin: 2px 0; }
+.dlg kbd { font: 700 0.85rem var(--pixel); border: 1px solid var(--wood-dark); padding: 0 4px; background: var(--rest-bg); }
+.dlg textarea.prompt { width: 100%; font: 16px/1.4 var(--pixel); }
+.dlg details.prompt-box { margin-top: 8px; }
+.dlg details.start-card { margin-top: 6px; }
+.dlg details.start-card > summary { cursor: pointer; font-weight: 700; color: var(--work); }
+/* Quiet buttons: archive, "No longer needed". */
+.dlg button.quiet, .dlg .row.quiet button.send { background: transparent; color: var(--muted); border-style: dashed; box-shadow: none; font-weight: 400; }
+.dlg .row.quiet button.send.armed { background: #c8352b; color: #fff; }
+.dlg .row.end { justify-content: flex-end; margin-top: 4px; }
+.dlg li.archived { list-style: none; }
+.dlg li.archived > details > summary { cursor: pointer; color: var(--muted); }

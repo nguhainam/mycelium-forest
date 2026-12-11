@@ -1,11 +1,18 @@
 // Mycelium's page: reads the private mycelium repo through GitHub's API in this browser, and shows what needs the
 // owner, what each agent is doing, today's events and the task board. Formats: agents/COMMON.md in that repo.
-// The owner talks to the agents with notes: each note is a GitHub issue in that repo, which wakes Honey fungus
-// (decision D23; agents/honey-fungus.md, "Notes from the website").
+// The owner talks to the agents with notes: each note is a GitHub issue in that repo. Notes for Honey fungus wake it
+// (decision D23; agents/honey-fungus.md); every other mushroom reads its own notes while it runs (D28). Starting a
+// mushroom is not a note: Start copies its start prompt and opens Claude (D28).
 'use strict';
 
 const CONFIG = { owner: 'nguhainam', repo: 'mycelium', branch: 'main', days: 7, notes: 40 };
 const NOTE_PREFIX = 'note: ';
+// Notes Honey fungus handles start with "note: " (its scheduled task wakes for those); notes for another mushroom
+// start with "note for <name>: " so they do not wake it (D28). The page reads both.
+const NOTE_TITLE = /^note(?: for [^:]+)?: /;
+const CLAUDE_NEW = 'https://claude.ai/code';
+const ARCHIVED = 'archived';
+const isArchived = (n) => (n.labels || []).includes(ARCHIVED);
 
 const MODELS = [
   { id: 'claude-opus-5-5', name: 'Opus 5.5' },
@@ -18,12 +25,19 @@ const TOKEN_KEY = 'mycelium.token';
 const CACHE_PREFIX = 'mycelium.blob.';
 
 const AGENTS = [
-  { id: 'honey-fungus', name: 'Honey fungus', role: 'Coordinator and advisor', sprite: 'honey-fungus' },
-  { id: 'turkey-tail', name: 'Turkey tail', role: 'Builder of pixel', sprite: 'turkey-tail', many: true },
-  { id: 'oyster', name: 'Oyster', role: 'Code reviewer', sprite: 'oyster' },
-  { id: 'hat-thrower', name: 'Hat thrower', role: 'Speed checker', sprite: 'hat-thrower' },
-  { id: 'lions-mane', name: "Lion's mane", role: 'Scout (research)', sprite: 'lions-mane' },
-  { id: 'fly-agaric', name: 'Fly agaric', role: 'Planner', sprite: 'fly-agaric' },
+  // repos: what to pick in Claude for its session; mac: it borrows the Mac (Auto mode, D22). From the role cards.
+  { id: 'honey-fungus', name: 'Honey fungus', role: 'Coordinator and advisor', sprite: 'honey-fungus',
+    repos: ['mycelium', 'pixel', 'Game-Research'] },
+  { id: 'turkey-tail', name: 'Turkey tail', role: 'Builder of pixel', sprite: 'turkey-tail', many: true,
+    repos: ['mycelium', 'pixel'], mac: 'borrowing the Mac' },
+  { id: 'oyster', name: 'Oyster', role: 'Code reviewer', sprite: 'oyster',
+    repos: ['mycelium', 'pixel'], mac: 'borrowing the Mac only for runs' },
+  { id: 'hat-thrower', name: 'Hat thrower', role: 'Speed checker', sprite: 'hat-thrower',
+    repos: ['mycelium', 'pixel'], mac: 'borrowing the Mac' },
+  { id: 'lions-mane', name: "Lion's mane", role: 'Scout (research)', sprite: 'lions-mane',
+    repos: ['mycelium', 'Game-Research'] },
+  { id: 'fly-agaric', name: 'Fly agaric', role: 'Planner', sprite: 'fly-agaric',
+    repos: ['mycelium', 'pixel', 'Game-Research'] },
 ];
 
 // State words always carry an icon and a word (never colour alone).
@@ -169,7 +183,7 @@ class GitHubSource {
   async notes() {
     const url = `${this.base}/issues?state=all&creator=${CONFIG.owner}&sort=created&direction=desc&per_page=60`;
     const res = await this.request(url, 'application/vnd.github+json', {}, 'read the notes (issues) of');
-    const list = (await res.json()).filter((i) => !i.pull_request && i.title.startsWith(NOTE_PREFIX)).slice(0, CONFIG.notes);
+    const list = (await res.json()).filter((i) => !i.pull_request && NOTE_TITLE.test(i.title)).slice(0, CONFIG.notes);
     // The replies: one call for the comments on all these notes (Honey fungus answers each note in a comment).
     const replies = new Map();
     if (list.length) {
@@ -184,7 +198,24 @@ class GitHubSource {
     }
     return list.map((i) => ({ number: i.number, title: i.title, body: i.body || '', state: i.state, url: i.html_url,
       created: new Date(i.created_at), closed: i.closed_at ? new Date(i.closed_at) : null,
-      replies: replies.get(i.number) || [] }));
+      labels: (i.labels || []).map((l) => (typeof l === 'string' ? l : l.name)), replies: replies.get(i.number) || [] }));
+  }
+
+  /** Archives a note (label "archived", closed, so no mushroom acts on it) or brings it back (label removed; it stays
+   *  closed). Deleting an issue needs GitHub's own page; archiving keeps the record. */
+  async archiveNote(number, on) {
+    const url = `${this.base}/issues/${number}`;
+    const json = { 'Content-Type': 'application/json' };
+    if (on) {
+      await this.request(`${url}/labels`, 'application/vnd.github+json',
+        { method: 'POST', headers: json, body: JSON.stringify({ labels: [ARCHIVED] }) }, 'change notes (issues) in');
+      await this.request(url, 'application/vnd.github+json',
+        { method: 'PATCH', headers: json, body: JSON.stringify({ state: 'closed', state_reason: 'not_planned' }) }, 'change notes (issues) in');
+    } else {
+      const res = await fetch(`${url}/labels/${ARCHIVED}`, { method: 'DELETE', cache: 'no-store',
+        headers: { Authorization: `Bearer ${this.token}`, Accept: 'application/vnd.github+json' } });
+      if (!res.ok && res.status !== 404) throw new Error(`GitHub answered ${res.status} when bringing note #${number} back.`);
+    }
   }
 
   async sendNote(title, body) {
@@ -254,7 +285,10 @@ class DemoSource {
       if (n.state !== 'open' || Date.now() - n.created < 6000) continue;
       n.state = 'closed';
       n.closed = new Date();
-      n.replies.push({ text: 'Demo: this is where the answer appears, in about a minute in real use. Honey fungus reads the whole conversation first, so it remembers what was said.', date: new Date(), url: n.url });
+      const who = handler(parseNote(n).fields);
+      n.replies.push({ text: who === 'honey-fungus'
+        ? 'Demo: this is where the answer appears, in about a minute in real use. Honey fungus reads the whole conversation first, so it remembers what was said.'
+        : `${agentLabel(who)}: Demo: in real use I read this while I run (every 10 minutes while I wait for you), or at my next start, and answer here.`, date: new Date(), url: n.url });
       answered = true;
     }
     if (answered) return true;
@@ -285,8 +319,16 @@ class DemoSource {
     await this.notes();
     const number = Math.max(0, ...this.noteList.map((n) => n.number)) + 1;
     const url = 'https://example.com/demo-note';
-    this.noteList.unshift({ number, title, body, state: 'open', url, created: new Date(), closed: null, replies: [] });
+    this.noteList.unshift({ number, title, body, state: 'open', url, created: new Date(), closed: null, labels: [], replies: [] });
     return { number, url, demo: true };
+  }
+
+  async archiveNote(number, on) {
+    await this.notes();
+    const n = this.noteList.find((x) => x.number === number);
+    if (!n) return;
+    n.labels = (n.labels || []).filter((l) => l !== ARCHIVED).concat(on ? [ARCHIVED] : []);
+    if (on) n.state = 'closed';
   }
 }
 
@@ -443,16 +485,28 @@ function parseNote(n) {
     if (m[1] === 'text') { fields.text = [m[2], ...lines.slice(i + 1)].join('\n').trim(); break; }
     fields[m[1]] = m[2].trim();
   }
-  return { ...n, fields };
+  return { ...n, labels: n.labels || [], fields };
+}
+
+/** Who reads a note: Honey fungus for help, model and its own notes; otherwise the mushroom it is for (D28). */
+function handler(fields) {
+  const agent = fields.agent || 'honey-fungus';
+  return ['help', 'model', 'start'].includes(fields.kind) || agentInfo(agent).id === 'honey-fungus' ? 'honey-fungus' : agent;
+}
+
+/** A note's title: "note: …" wakes Honey fungus; "note for <name>: …" waits for that mushroom (D28). */
+function noteTitle(fields, words) {
+  const who = handler(fields);
+  return who === 'honey-fungus' ? `${NOTE_PREFIX}${words}` : `note for ${agentLabel(who)}: ${words}`;
 }
 
 function noteState(n) {
-  return n.state === 'open'
-    ? { icon: '⏳', word: 'Waiting for Honey fungus', cls: 'st-work' }
-    : { icon: '✓', word: 'Handled', cls: 'st-done' };
+  if (n.state !== 'open') return { icon: '✓', word: 'Handled', cls: 'st-done' };
+  return { icon: '⏳', word: `Waiting for ${agentLabel(handler(n.fields || {}))}`, cls: 'st-work' };
 }
 
 let sendNote = async () => { throw new Error('Not connected.'); };
+let archiveNote = async () => { throw new Error('Not connected.'); };
 
 /** A Send button that asks for a second tap, so a stray tap never starts a session. */
 function sendButton(label, collect) {
@@ -474,8 +528,11 @@ function sendButton(label, collect) {
     btn.textContent = 'Sending…';
     try {
       const r = await sendNote(note.title, noteBody(note.fields));
+      const who = handler(note.fields);
       showBanner(r.demo ? 'Demo: the note is shown under "My notes", but nothing was sent.'
-        : `Sent as note #${r.number}. Honey fungus picks it up shortly; the note shows "Handled" when it is done.`, 'info');
+        : who === 'honey-fungus'
+          ? `Sent as note #${r.number}. Honey fungus picks it up in about a minute; the note shows "Handled" when it is done.`
+          : `Sent as note #${r.number}. ${agentLabel(who)} reads it while it runs (it checks every 10 minutes while it waits for you); if it is not running, at its next Start.`, 'info');
       run(true);
     } catch (err) {
       status.textContent = err.message;
@@ -507,7 +564,7 @@ function optionLetters(options) {
 
 function answerForm(item, target, notes) {
   const box = el('div', { class: 'answer' });
-  const mine = notes.find((n) => n.fields.kind === 'answer' && n.fields.question === item.question);
+  const mine = notes.find((n) => n.fields.kind === 'answer' && n.fields.question === item.question && !isArchived(n));
   if (mine) {
     const st = noteState(mine);
     box.append(el('p', { class: 'answered' }, el('span', { class: `badge ${st.cls}`, text: `${st.icon} ${st.word}` }),
@@ -529,11 +586,17 @@ function answerForm(item, target, notes) {
     sendButton('Send answer', () => {
       const text = words.value.trim();
       if (!choice && !text) throw new Error(letters.length ? 'Pick an option or write your answer.' : 'Write your answer.');
-      return {
-        title: `${NOTE_PREFIX}answer for ${agentLabel(target)}: ${choice || text.slice(0, 40)}`,
-        fields: { kind: 'answer', agent: target, question: item.question, choice, source: item.source, text },
-      };
+      const fields = { kind: 'answer', agent: target, question: item.question, choice, source: item.source, text };
+      return { title: noteTitle(fields, `answer: ${choice || text.slice(0, 40)}`), fields };
     }));
+  // A letter that no longer matters (the work moved on) is closed with an answer that says so.
+  const drop = sendButton('No longer needed', () => {
+    const fields = { kind: 'answer', agent: target, question: item.question, choice: '', source: item.source,
+      text: 'No answer needed any more: drop this question.' };
+    return { title: noteTitle(fields, 'no longer needed'), fields };
+  });
+  drop.classList.add('quiet');
+  form.append(el('p', { class: 'fine', text: 'Already sorted, or no longer matters? This closes the letter without an answer.' }), drop);
   const holder = mine ? el('details', {}, el('summary', { text: 'Change the answer' }), form) : form;
   box.append(holder);
   /** Fills the form with a ready answer (from Honey fungus's help) for the owner to change or send. */
@@ -572,13 +635,88 @@ function helpBox(item, target, notes, form) {
   }
   const words = textBox('What would you like to know? (optional)');
   const ask = el('div', { class: 'form' }, words, sendButton('Ask Honey fungus', () => ({
-    title: `${NOTE_PREFIX}help with ${agentLabel(target)}'s question: ${item.question.slice(0, 50)}`,
+    title: `${NOTE_PREFIX}help with ${agentLabel(target)}'s question: ${item.question.slice(0, 50)}`, // Honey fungus
     fields: { kind: 'help', agent: 'honey-fungus', about: target, question: item.question, source: item.source, text: words.value.trim() },
   })));
   box.append(el('details', { class: 'ask' }, el('summary', { text: asked.length ? 'Ask Honey fungus again' : 'Not sure? Ask Honey fungus to explain it' }),
     el('p', { class: 'hint', text: 'Honey fungus reads the question and what it is about, then replies here in plain words with its advice and a ready answer. Nothing is sent to the mushroom until you send the answer below.' }),
     ask));
   return box;
+}
+
+/** The start prompt for a mushroom: who it is, what to read (its role card's own start prompt names the rest), the
+ *  job from its task card, and the owner's words. Honey fungus cannot start sessions (a scheduled task's session has
+ *  no tool for it), so the owner starts each one in Claude with this prompt (D28). */
+function startPrompt(id, card, words) {
+  const info = agentInfo(id);
+  const where = info.mac ? `cloud session ${info.mac}. Start in Auto mode (D22).` : 'cloud session.';
+  const lines = [
+    `Written for: ${agentLabel(id)} (${info.role.toLowerCase()}), ${where}`,
+    '',
+    `You are ${id}, the ${info.role.toLowerCase()} in Mycelium (nguhainam/mycelium). Read agents/COMMON.md and`,
+    `agents/${info.id}.md, then everything your role card's "Start prompt" names, in its order${card ? `, then your task card tasks/${card.id}.md` : ''}.`,
+    'Then read your open notes (COMMON.md section 3) and record this session (state/roster.json, sessions).',
+    '',
+  ];
+  if (card) {
+    lines.push(card.parts.Start
+      ? `Your job: ${card.parts.Start.replace(/\s+/g, ' ')}`
+      : `Your job: your task card ${card.id} (its What; Done when says when it ends). If you worked on it before, go on from your last spore print's Next.`);
+  } else {
+    lines.push('Your job: the owner\'s words below. Write it up as a task card for yourself first (from: owner).');
+  }
+  if (words) lines.push('', `From the owner: ${words}`);
+  return lines.join('\n');
+}
+
+/** Copies the prompt and opens a new Claude Code session. The link also carries the prompt and repositories, which
+ *  claude.ai fills in when it opens in a browser; the desktop app opens an empty session, so the copy is what works
+ *  everywhere: paste with ⌘V. */
+function startForm(id, data, cardId) {
+  const info = agentInfo(id);
+  const base = info.id;
+  const jobs = data.cards.filter((c) => ['open', 'taken'].includes(c.state) && (c.for === id || c.for === base || c.takenBy === id));
+  const job = el('select', { 'aria-label': 'Job' });
+  for (const c of jobs) job.append(el('option', { value: c.id, text: `${c.id}${c.state === 'taken' ? ' (go on with it)' : ''}` }));
+  job.append(el('option', { value: 'new', text: 'Something else (write it below)' }));
+  if (cardId) job.value = cardId;
+  const words = textBox('What to do, or anything to add (optional for a card)');
+  const prompt = el('textarea', { class: 'prompt', rows: '8', readonly: '', 'aria-label': 'Start prompt' });
+  const update = () => {
+    const card = data.cards.find((c) => c.id === job.value) || null;
+    prompt.value = startPrompt(card ? (card.takenBy || card.for || id) : id, card, words.value.trim());
+  };
+  job.addEventListener('change', update);
+  words.addEventListener('input', update);
+  update();
+  const repos = info.repos.map((r) => `${CONFIG.owner}/${r}`);
+  const model = modelName(data.roster.models[base]);
+  const steps = el('ol', { class: 'steps' },
+    el('li', { text: 'Press the button: the prompt is copied and Claude opens a new session.' }),
+    el('li', {}, 'In Claude pick a ', el('strong', { text: 'cloud' }), ' environment, the repositories ',
+      el('strong', { text: info.repos.join(', ') }), ', the model ', el('strong', { text: model }),
+      ...(info.mac ? [' and ', el('strong', { text: 'Auto' }), ' mode'] : []), '.'),
+    el('li', {}, 'Paste the prompt (', el('kbd', { text: '⌘V' }), ') and send.'),
+    info.mac ? el('li', { text: 'Allow it to use the Mac when Claude asks.' }) : null);
+  const btn = el('button', { type: 'button', class: 'send', text: 'Copy prompt and open Claude' });
+  const status = el('span', { class: 'sent', role: 'status' });
+  btn.addEventListener('click', () => {
+    if (job.value === 'new' && !words.value.trim()) { status.textContent = 'Write what the job is.'; return; }
+    update();
+    const text = prompt.value;
+    const url = `${CLAUDE_NEW}?prompt=${encodeURIComponent(text)}&repositories=${encodeURIComponent(repos.join(','))}`;
+    // Copy first, inside the click, as browsers require; then open Claude.
+    const copied = navigator.clipboard && navigator.clipboard.writeText
+      ? navigator.clipboard.writeText(text).then(() => true, () => false) : Promise.resolve(false);
+    window.open(url, '_blank', 'noopener');
+    copied.then((ok) => {
+      status.textContent = ok ? 'Copied. Paste it in Claude with ⌘V.' : 'Could not copy: select the prompt below and copy it.';
+      if (!ok) { details.open = true; prompt.select(); }
+    });
+  });
+  const details = el('details', { class: 'prompt-box' }, el('summary', { text: 'See the prompt' }), prompt);
+  return [el('label', { text: 'Job' }), job, words, steps, el('div', { class: 'row' }, btn, status), details,
+    el('p', { class: 'fine', text: 'Honey fungus cannot start sessions for you: Claude only lets a session you start yourself start mushrooms and use the Mac.' })];
 }
 
 function agentActions(id, data) {
@@ -589,29 +727,14 @@ function agentActions(id, data) {
   const panel = el('div', { class: 'form', hidden: '' });
   let open = '';
   const forms = {
-    Start: () => {
-      const jobs = data.cards.filter((c) => c.state === 'open' && (c.for === id || c.for === base));
-      const job = el('select', { 'aria-label': 'Job' });
-      for (const c of jobs) job.append(el('option', { value: c.id, text: `${c.id}${c.parts['Wait for'] ? ' (waits for something)' : ''}` }));
-      job.append(el('option', { value: 'new', text: 'Something else (write it below)' }));
-      const model = modelSelect(current);
-      const words = textBox('What to do, or anything to add (optional for a card)');
-      return [el('label', { text: 'Job' }), job, el('label', { text: 'Model' }), model, words,
-        sendButton(`Start ${agentLabel(id)}`, () => {
-          const text = words.value.trim();
-          if (job.value === 'new' && !text) throw new Error('Write what the job is.');
-          return {
-            title: `${NOTE_PREFIX}start ${agentLabel(id)} (${job.value === 'new' ? 'new job' : job.value}, ${modelName(model.value)})`,
-            fields: { kind: 'start', agent: id, task: job.value, model: model.value, text },
-          };
-        })];
-    },
+    Start: () => startForm(id, data),
     Message: () => {
       const words = textBox(`Your message to ${agentLabel(id)}`);
       return [words, sendButton('Send message', () => {
         const text = words.value.trim();
         if (!text) throw new Error('Write the message.');
-        return { title: `${NOTE_PREFIX}message for ${agentLabel(id)}`, fields: { kind: 'message', agent: id, text } };
+        const fields = { kind: 'message', agent: id, text };
+        return { title: noteTitle(fields, `message: ${text.slice(0, 40)}`), fields };
       })];
     },
     Model: () => {
@@ -661,10 +784,18 @@ function renderNotes(data) {
     return;
   }
   if (!data.notes.length) {
-    list.append(el('li', { class: 'empty', text: 'No notes yet. Start a mushroom or answer a question to send one.' }));
+    list.append(el('li', { class: 'empty', text: 'No notes yet. Send a message to a mushroom or answer a letter to send one.' }));
     return;
   }
-  for (const n of threads(data.notes).roots) list.append(noteItem(n, data.notes));
+  const roots = threads(data.notes).roots;
+  const kept = roots.filter((n) => !isArchived(n));
+  const gone = roots.filter(isArchived);
+  for (const n of kept) list.append(noteItem(n, data.notes));
+  if (!kept.length) list.append(el('li', { class: 'empty', text: 'No notes: everything is archived.' }));
+  if (gone.length) {
+    list.append(el('li', { class: 'archived' }, el('details', {}, el('summary', { text: `Archived (${gone.length})` }),
+      el('ul', { class: 'notes' }, ...gone.map((n) => noteItem(n, data.notes))))));
+  }
 }
 
 /** One note with its state and the replies to it. */
@@ -691,7 +822,8 @@ function threads(notes) {
 /** A conversation is waiting while any note in it is open. */
 function threadState(n, notes) {
   const all = [n, ...(threads(notes).followUps.get(n.number) || [])];
-  return noteState(all.some((x) => x.state === 'open') ? { state: 'open' } : { state: 'closed' });
+  const open = all.find((x) => x.state === 'open');
+  return noteState(open || { state: 'closed' });
 }
 
 /** One reply from a mushroom; in a help conversation its ready answer can go into the letter's form. */
@@ -729,15 +861,13 @@ function conversation(n, notes, form) {
   }
   const words = textBox('Your reply');
   const agent = n.fields.agent || 'honey-fungus';
-  const to = n.fields.kind === 'help' || n.fields.kind === 'model' ? 'honey-fungus' : agent;
+  const to = handler(n.fields);
   box.append(el('details', { class: 'reply-box' }, el('summary', { text: `Reply to ${agentLabel(to)}` }),
     el('div', { class: 'form' }, words, sendButton('Send reply', () => {
       const text = words.value.trim();
       if (!text) throw new Error('Write your reply.');
-      return {
-        title: `${NOTE_PREFIX}reply to #${n.number} for ${agentLabel(to)}: ${text.slice(0, 40)}`,
-        fields: { kind: 'reply', agent, thread: String(n.number), question: n.fields.question, text },
-      };
+      const fields = { kind: 'reply', agent: to, thread: String(n.number), question: n.fields.question, text };
+      return { title: noteTitle(fields, `reply to #${n.number}: ${text.slice(0, 40)}`), fields };
     }))));
   return box;
 }
@@ -747,16 +877,28 @@ function noteItem(n, notes) {
   const st = threadState(n, notes);
   const li = el('li', { class: 'note' },
     el('p', { class: 'head' }, el('span', { class: `badge ${st.cls}`, text: `${st.icon} ${st.word}` }), ' ',
-      el('span', { text: n.title.slice(NOTE_PREFIX.length) }), ' ',
+      el('span', { text: n.title.replace(NOTE_TITLE, '') }), ' ',
       el('span', { class: 'when', text: `· ${ago(n.created)} ` }), safeLink(n.url, `#${n.number}`)));
   li.append(conversation(n, notes, null));
+  const all = [n, ...(threads(notes).followUps.get(n.number) || [])];
+  const on = !isArchived(n);
+  const b = el('button', { type: 'button', class: 'small quiet', text: on ? 'Archive' : 'Bring back' });
+  b.title = on ? 'Hide this conversation and close it: no mushroom acts on it any more. It stays on GitHub.' : 'Show it with your notes again.';
+  b.addEventListener('click', async () => {
+    b.disabled = true;
+    try {
+      for (const x of all) await archiveNote(x.number, on);
+      run(true, true);
+    } catch (err) { b.disabled = false; showBanner(err.message, 'error'); }
+  });
+  li.append(el('p', { class: 'row end' }, b));
   return li;
 }
 
 // ------------------------------------------------------------------ rendering
 
 /** Every open question for the owner: the brief's "Needs you", then spore prints from the brief's day on. A question
- *  already answered by a note that Honey fungus handled is left out. */
+ *  already answered by a note (even one the mushroom has not read yet) is left out. */
 function collectNeeds(data) {
   const items = [];
   if (data.brief) items.push(...data.brief.needs);
@@ -766,7 +908,9 @@ function collectNeeds(data) {
     if (!p.needs.length || p.path.slice(7, 17) < briefDay) continue;
     for (const n of p.needs) if (!seen.has(n.question)) { seen.add(n.question); items.push({ ...n, from: p.agent }); }
   }
-  const answered = new Set((data.notes || []).filter((n) => n.fields.kind === 'answer' && n.state === 'closed').map((n) => n.fields.question));
+  // Answered (sent, even if the mushroom has not read it yet) or marked "No longer needed": no longer needs the owner.
+  // The answer stays visible under My notes until the mushroom handles it. An archived answer counts as not sent.
+  const answered = new Set((data.notes || []).filter((n) => n.fields.kind === 'answer' && !isArchived(n)).map((n) => n.fields.question));
   return items.filter((i) => !answered.has(i.question));
 }
 
@@ -864,7 +1008,7 @@ function agentPanel(id, data) {
   if (data.connected) body.append(agentActions(id, data));
   // The owner's latest notes to this mushroom, with its replies: a question asked here is answered here.
   const notes = data.notes || [];
-  const sent = threads(notes).roots.filter((n) => n.fields.agent === id && n.fields.kind !== 'help').slice(0, 3);
+  const sent = threads(notes).roots.filter((n) => n.fields.agent === id && n.fields.kind !== 'help' && !isArchived(n)).slice(0, 3);
   if (sent.length) {
     body.append(el('h3', { class: 'sent-h', text: `Your notes to ${info.name}` }),
       el('ul', { class: 'notes' }, ...sent.map((n) => noteItem(n, notes))));
@@ -912,6 +1056,13 @@ function renderBoard(data) {
       item.append(el('p', { class: 'for', text: `for ${agentLabel(c.takenBy || c.for)}` }));
       if (c.parts.What) item.append(el('p', { class: 'what' }, rich(c.parts.What.split(/(?<=\.)\s/)[0])));
       if (c.parts['Wait for'] && state === 'open') item.append(el('p', { class: 'wait' }, el('strong', { text: 'Waits for: ' }), rich(c.parts['Wait for'])));
+      if (data.connected && ['open', 'taken'].includes(state) && c.for && AGENTS.some((a) => a.id === agentInfo(c.for).id)) {
+        const who = c.takenBy || c.for;
+        const form = el('div', { class: 'form' });
+        const d = el('details', { class: 'start-card' }, el('summary', { text: `Start ${agentLabel(who)}` }), form);
+        d.addEventListener('toggle', () => { if (d.open && !form.children.length) form.append(...startForm(who, data, c.id)); });
+        item.append(d);
+      }
       col.append(item);
     }
     box.append(col);
@@ -974,6 +1125,7 @@ async function run(keepBanner = false, quiet = false) {
     const data = await loadAll(source);
     data.connected = true;
     sendNote = (title, body) => source.sendNote(title, body);
+    archiveNote = (number, on) => source.archiveNote(number, on);
     readFile = demo
       ? async (f) => {
         const t = f.repo.toLowerCase() === CONFIG.repo ? await source.text({ path: f.path }).catch(() => null) : null;
