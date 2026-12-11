@@ -74,7 +74,7 @@ function openInfo() {
       el('li', {}, el('strong', { text: 'Start. ' }), 'Press Start on a mushroom, or on a card on the task board. It sends a note; Honey fungus starts that mushroom\'s session within about 30 seconds. If it needs the Mac, approve it once in the Claude app.'),
       el('li', {}, el('strong', { text: 'Work. ' }), 'The mushroom works on its own: its lantern is lit, its bubble shows dots, and the journal fills up.'),
       el('li', {}, el('strong', { text: 'Questions. ' }), 'When it needs you, a letter arrives: the mailbox lights up and the ✉ count goes up. Answer on the letter. Not sure? "Ask Honey fungus" explains it and suggests an answer.'),
-      el('li', {}, el('strong', { text: 'Your words. ' }), 'Answers, messages and replies are notes. Honey fungus passes them into the running session within about a minute.'),
+      el('li', {}, el('strong', { text: 'Your words. ' }), 'Answers, messages and replies are notes. Honey fungus passes each into the mushroom\'s session within about a minute, or leaves it in its mailbox for it to pick up.'),
       el('li', {}, el('strong', { text: 'Done. ' }), 'It writes a report, its bubble shows ✓ and it goes to sleep. The next card waits on the task board.'))));
 
   const roles = el('ul', { class: 'roles' });

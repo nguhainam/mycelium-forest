@@ -1,7 +1,7 @@
 // Mycelium's page: reads the private mycelium repo through GitHub's API in this browser, and shows what needs the
 // owner, what each agent is doing, today's events and the task board. Formats: agents/COMMON.md in that repo.
 // The owner talks to the agents with notes: each note is a GitHub issue in that repo. Honey fungus's permanent
-// session watches for them (every 10 seconds), starts sessions and passes answers on (decisions D23, D29;
+// session watches for them (every 10 seconds), starts sessions and passes answers on (decisions D23, D29, D31;
 // agents/honey-fungus.md). Start can also copy a start prompt to paste into Claude by hand (D28).
 'use strict';
 
@@ -513,7 +513,7 @@ function parseNote(n) {
 }
 
 /** Whom a conversation is with: Honey fungus for help and model notes and its own, otherwise the mushroom it is for.
- *  Honey fungus reads every note either way and passes the others on (D29). */
+ *  Honey fungus reads every note either way and passes the others on (D29, D31). */
 function handler(fields) {
   const agent = fields.agent || 'honey-fungus';
   return ['help', 'model', 'start'].includes(fields.kind) || agentInfo(agent).id === 'honey-fungus' ? 'honey-fungus' : agent;
@@ -547,7 +547,7 @@ function listening() {
 
 function noteState(n) {
   if (n.state !== 'open') return { icon: '✓', word: 'Handled', cls: 'st-done' };
-  if ((n.labels || []).includes('waiting')) return { icon: '⏳', word: `Waiting for ${agentLabel(handler(n.fields || {}))} to start`, cls: 'st-work' };
+  if ((n.labels || []).includes('waiting')) return { icon: '⏳', word: `Waiting for ${agentLabel(handler(n.fields || {}))}`, cls: 'st-work' };
   return { icon: '⏳', word: 'Waiting for Honey fungus', cls: 'st-work' };
 }
 
@@ -648,6 +648,37 @@ function sameQuestion(heading, question) {
   return Boolean(num(heading)) && num(heading) === num(question);
 }
 
+/** The options of a letter, "A. title - detail" each, in order A, B, C…; a letter out of order stays in the text. */
+function parseOptions(text) {
+  const flat = (text || '').replace(/\s*\n\s*/g, ' ').trim();
+  const out = [];
+  let want = 'A';
+  let at = -1;
+  const re = /(?:^|\s)([A-H])\.\s+/g;
+  let m;
+  const starts = [];
+  while ((m = re.exec(flat))) {
+    if (m[1] !== want) continue;
+    starts.push({ letter: m[1], from: m.index, body: m.index + m[0].length });
+    want = String.fromCharCode(want.charCodeAt(0) + 1);
+  }
+  for (let i = 0; i < starts.length; i++) {
+    at = i + 1 < starts.length ? starts[i + 1].from : flat.length;
+    const body = flat.slice(starts[i].body, at).trim();
+    const cut = body.search(/\s[-–—]\s/);
+    out.push({ letter: starts[i].letter, title: cut > 0 ? body.slice(0, cut) : body, detail: cut > 0 ? body.slice(cut + 3).trim() : '' });
+  }
+  return out;
+}
+
+/** The agent's pick: "A: because …" gives { letter: 'A', why: 'because …' }. */
+function parsePick(text) {
+  const m = (text || '').replace(/\s*\n\s*/g, ' ').match(/^\s*([A-H])\b\s*[:.,)\-–]?\s*(.*)$/);
+  return m ? { letter: m[1], why: m[2] } : null;
+}
+
+/** How to answer one letter: each option is a row to tap (the agent's suggestion is marked), your own words behind a
+ *  fold, and Send (a letter alone) or nothing (in a question list, where "Send all answers" sends them together). */
 function answerForm(item, target, notes, inGroup = false) {
   const box = el('div', { class: 'answer' });
   const had = answeredQuestions(notes, false).get(item.question);
@@ -657,43 +688,66 @@ function answerForm(item, target, notes, inGroup = false) {
     box.append(el('p', { class: 'answered' }, el('span', { class: `badge ${st.cls}`, text: `${st.icon} ${st.word}` }),
       ` You answered ${mine.fields.choice || 'in words'} · ${ago(mine.created)} `, safeLink(mine.url, '↗')));
   }
-  const letters = optionLetters(item.parts.Options);
+  let opts = parseOptions(item.parts.Options);
+  const plain = !opts.length && item.parts.Options;
+  if (!opts.length) opts = optionLetters(item.parts.Options).map((l) => ({ letter: l, title: `Option ${l}`, detail: '' }));
+  const pick = parsePick(item.parts.Pick);
   let choice = '';
-  const choices = el('div', { class: 'choices', role: 'group', 'aria-label': 'Your answer' });
-  for (const l of letters) {
-    const b = el('button', { type: 'button', class: 'choice', 'aria-pressed': 'false', text: l });
-    b.addEventListener('click', () => {
-      choice = choice === l ? '' : l;
-      for (const c of choices.children) c.setAttribute('aria-pressed', String(c.textContent === choice));
-    });
-    choices.append(b);
+  const list = el('div', { class: 'opts', role: 'group', 'aria-label': 'Your answer' });
+  const rows = [];
+  const changed = () => { if (box.onChange) box.onChange(choice, words.value.trim()); };
+  const choose = (l) => {
+    choice = l;
+    for (const r of rows) r.setAttribute('aria-pressed', String(r.dataset.letter === choice));
+    changed();
+  };
+  for (const o of opts) {
+    const suggested = pick && pick.letter === o.letter;
+    const row = el('button', { type: 'button', class: `opt${suggested ? ' suggested' : ''}`, 'aria-pressed': 'false', 'data-letter': o.letter },
+      el('span', { class: 'opt-letter', text: o.letter }),
+      el('span', { class: 'opt-text' },
+        suggested ? el('span', { class: 'opt-tag', text: `★ ${agentLabel(target)} suggests this` }) : null,
+        el('span', { class: 'opt-title' }, rich(o.title)),
+        o.detail ? el('span', { class: 'opt-detail' }, rich(o.detail)) : null));
+    row.addEventListener('click', () => choose(choice === o.letter ? '' : o.letter));
+    rows.push(row);
+    list.append(row);
   }
-  const words = textBox(letters.length ? 'Your words (optional)' : 'Your answer');
-  const form = el('div', { class: 'form' }, letters.length ? choices : null, words, inGroup
-    ? el('p', { class: 'fine', text: 'Your answers to all these questions go together with "Send all answers" below.' })
-    : sendButton('Send answer', () => {
+  const words = textBox(opts.length ? 'Anything to add? (optional)' : 'Your answer');
+  words.addEventListener('input', changed);
+  const form = el('div', { class: 'form' });
+  if (plain) form.append(el('p', { class: 'pre options' }, rich(item.parts.Options)));
+  if (opts.length) form.append(list);
+  if (pick && pick.why) {
+    form.append(el('p', { class: 'why-pick' }, el('strong', { text: `Why ${agentLabel(target)} suggests ${pick.letter}: ` }), rich(pick.why)));
+  }
+  const wordsFold = opts.length ? el('details', { class: 'words' }, el('summary', { text: 'Add your own words' }), words) : words;
+  form.append(wordsFold);
+  if (!inGroup) {
+    form.append(sendButton('Send answer', () => {
       const text = words.value.trim();
-      if (!choice && !text) throw new Error(letters.length ? 'Pick an option or write your answer.' : 'Write your answer.');
+      if (!choice && !text) throw new Error(opts.length ? 'Pick an option or write your answer.' : 'Write your answer.');
       const fields = { kind: 'answer', agent: target, question: item.question, choice, source: item.source, text };
       return { title: noteTitle(fields, `answer: ${choice || text.slice(0, 40)}`), fields };
     }));
+  }
+  const holder = mine ? el('details', {}, el('summary', { text: 'Change the answer' }), form) : form;
+  box.append(holder);
   // A letter that no longer matters (the work moved on) is closed with an answer that says so.
-  const drop = sendButton('No longer needed', () => {
+  box.drop = sendButton('No longer needed', () => {
     const fields = { kind: 'answer', agent: target, question: item.question, choice: '', source: item.source,
       text: 'No answer needed any more: drop this question.' };
     return { title: noteTitle(fields, 'no longer needed'), fields };
   });
-  drop.classList.add('quiet');
-  form.append(el('p', { class: 'fine', text: 'Already sorted, or no longer matters? This closes the letter without an answer.' }), drop);
-  const holder = mine ? el('details', {}, el('summary', { text: 'Change the answer' }), form) : form;
-  box.append(holder);
+  box.drop.querySelector('button').classList.add('quiet', 'small');
+  box.drop.querySelector('button').title = 'Already sorted, or it no longer matters: this closes the letter without an answer.';
   /** Fills the form with a ready answer (from Honey fungus's help) for the owner to change or send. */
   box.fill = (c, t) => {
-    choice = letters.includes(c) ? c : '';
-    for (const x of choices.children) x.setAttribute('aria-pressed', String(x.textContent === choice));
+    choose(opts.some((o) => o.letter === c) ? c : '');
     words.value = t || '';
     if (holder.tagName === 'DETAILS') holder.open = true;
-    words.focus();
+    if (wordsFold.tagName === 'DETAILS' && words.value) wordsFold.open = true;
+    changed();
   };
   /** What the owner picked and wrote, for "Send all answers". */
   box.read = () => ({ choice, text: words.value.trim() });
@@ -729,7 +783,7 @@ function helpBox(item, target, notes, form) {
     title: `${NOTE_PREFIX}help with ${agentLabel(target)}'s question: ${item.question.slice(0, 50)}`, // Honey fungus
     fields: { kind: 'help', agent: 'honey-fungus', about: target, question: item.question, source: item.source, text: words.value.trim() },
   })));
-  box.append(el('details', { class: 'ask' }, el('summary', { text: asked.length ? 'Ask Honey fungus again' : 'Not sure? Ask Honey fungus to explain it' }),
+  box.append(el('details', { class: 'ask' }, el('summary', { text: asked.length ? 'Ask Honey fungus again' : 'Not sure? Ask Honey fungus about this one' }),
     el('p', { class: 'hint', text: 'Honey fungus reads the question and what it is about, then replies here in plain words with its advice and a ready answer. Nothing is sent to the mushroom until you send the answer below.' }),
     ask));
   return box;
@@ -997,9 +1051,10 @@ function bundleReady(text) {
 function conversation(n, notes, form) {
   const box = el('div', { class: 'thread' });
   const mine = (x, first) => {
-    if (!x.fields.text && first) return;
-    const p = el('p', { class: 'mine pre' }, el('strong', { text: 'You: ' }), rich(x.fields.text || ''));
-    if (!first) p.append(el('span', { class: 'when', text: ` · ${ago(x.created)}${x.state === 'open' ? ' · ⏳ waiting' : ''}` }));
+    const said = noteWords(x);
+    if (!said) return;
+    const p = el('div', { class: 'mine' }, el('p', { class: 'who' }, el('strong', { text: 'You' }),
+      first ? null : el('span', { class: 'when', text: ` · ${ago(x.created)}${x.state === 'open' ? ' · ⏳ waiting' : ''}` })), said);
     box.append(p);
   };
   mine(n, true);
@@ -1021,14 +1076,73 @@ function conversation(n, notes, form) {
   return box;
 }
 
-/** One conversation as a list item, for the notes board and a mushroom's window. */
+/** What the owner said in a note, laid out by kind: an answer list as a list, one answer as its letter and words. */
+function noteWords(x) {
+  const f = x.fields;
+  const text = (f.text || '').trim();
+  if (f.kind === 'answer' && f.question === 'all') {
+    const list = el('ol', { class: 'answers' });
+    for (const b of bundleBlocks(text)) {
+      list.append(el('li', {}, el('span', { class: 'a-q' }, rich(b.question.replace(/^\s*\d+[.)]\s*/, ''))),
+        el('span', { class: 'a-a' }, b.choice ? el('span', { class: 'a-choice', text: b.choice }) : null, b.text ? rich(b.text) : null)));
+    }
+    return list;
+  }
+  if (f.kind === 'answer') {
+    if (/^No answer needed any more/.test(text)) return el('p', { class: 'pre' }, 'No longer needed: ', rich(f.question || ''));
+    return el('div', {}, el('p', { class: 'a-q' }, rich(f.question || '')),
+      el('p', { class: 'a-a' }, f.choice ? el('span', { class: 'a-choice', text: f.choice }) : null, rich(text)));
+  }
+  return text ? el('p', { class: 'pre' }, rich(text)) : null;
+}
+
+/** A note's title in plain words: what it is and whom it is about. */
+function noteHeadline(n) {
+  const f = n.fields;
+  const agent = agentLabel(f.agent || 'honey-fungus');
+  const short = (q) => { const t = (q || '').replace(/^\s*\d+[.)]\s*/, ''); return t.length > 70 ? `${t.slice(0, 68)}…` : t; };
+  if (f.kind === 'start') return `Start ${agent}${f.task ? ` on ${f.task}` : ''}`;
+  if (f.kind === 'answer' && f.question === 'all') {
+    const k = bundleBlocks(f.text || '').length;
+    return `${k} answer${k === 1 ? '' : 's'} for ${agent}`;
+  }
+  if (f.kind === 'answer') return /^No answer needed/.test(f.text || '') ? `No longer needed: ${short(f.question)}` : `Answer for ${agent}: ${short(f.question)}`;
+  if (f.kind === 'help') {
+    const about = agentLabel(f.about || 'honey-fungus');
+    return f.question === 'all' ? `Help with ${about}'s questions` : `Help with ${about}'s question: ${short(f.question)}`;
+  }
+  if (f.kind === 'model') return `Model for ${agent}`;
+  if (f.kind === 'message') return `Message for ${agent}`;
+  return n.title.replace(NOTE_TITLE, '');
+}
+
+/** The newest reply in a conversation, first line only, for the folded view. */
+function latestReply(n, notes) {
+  const all = [...n.replies, ...(threads(notes).followUps.get(n.number) || []).flatMap((f) => f.replies)];
+  if (!all.length) return null;
+  const last = all.reduce((a, b) => (b.date > a.date ? b : a));
+  const { who, text } = replyAuthor(cleanReply(last.text));
+  const line = text.replace(/\*\*|^#+\s*|[`>]/gm, '').replace(/\s+/g, ' ').trim();
+  return { who, line: line.length > 140 ? `${line.slice(0, 138)}…` : line };
+}
+
+/** One conversation as a list item, for the notes board and a mushroom's window: folded to one row (who, what, its
+ *  state, the newest reply); open, the whole conversation. */
 function noteItem(n, notes) {
   const st = threadState(n, notes);
-  const li = el('li', { class: 'note' },
-    el('p', { class: 'head' }, el('span', { class: `badge ${st.cls}`, text: `${st.icon} ${st.word}` }), ' ',
-      el('span', { text: n.title.replace(NOTE_TITLE, '') }), ' ',
-      el('span', { class: 'when', text: `· ${ago(n.created)} ` }), safeLink(n.url, `#${n.number}`)));
-  li.append(conversation(n, notes, null));
+  const f = n.fields;
+  const face = f.about || f.agent || 'honey-fungus';
+  const last = latestReply(n, notes);
+  const li = el('li', { class: 'note' });
+  const fold = el('details', {});
+  fold.append(el('summary', { class: 'note-head' }, sprite(agentInfo(face).sprite, 'small'),
+    el('span', { class: 'note-main' },
+      el('span', { class: 'note-title', text: noteHeadline(n) }),
+      el('span', { class: 'note-meta' }, el('span', { class: `badge ${st.cls}`, text: `${st.icon} ${st.word}` }),
+        el('span', { class: 'when', text: ` ${ago(n.created)}` })),
+      last ? el('span', { class: 'note-last' }, el('strong', { text: `${agentLabel(last.who)}: ` }), last.line) : null)));
+  fold.append(conversation(n, notes, null));
+  li.append(fold);
   const all = [n, ...(threads(notes).followUps.get(n.number) || [])];
   const on = !isArchived(n);
   const b = el('button', { type: 'button', class: 'small quiet', text: on ? 'Archive' : 'Bring back' });
@@ -1040,7 +1154,7 @@ function noteItem(n, notes) {
       run(true, true);
     } catch (err) { b.disabled = false; showBanner(err.message, 'error'); }
   });
-  li.append(el('p', { class: 'row end' }, b));
+  fold.append(el('p', { class: 'row end note-actions' }, safeLink(n.url, `On GitHub #${n.number} ↗`), b));
   return li;
 }
 
@@ -1084,15 +1198,18 @@ function renderNeeds(data) {
   }
 }
 
-/** Several questions from one mushroom's list: one "explain them all" for Honey fungus at the top, the letters, and
- *  one "Send all answers" at the bottom, so the mushroom gets them in one message (D30). */
+/** Several questions from one mushroom's list: one "explain them all" for Honey fungus at the top, the questions
+ *  (folded; the first open), and one "Send all answers" bar that stays at the bottom, so the mushroom gets them in one
+ *  message (D30). */
 function needGroup(group, data) {
   const target = group[0].from || 'honey-fungus';
   const source = group[0].source;
   const notes = data.notes || [];
   const box = el('section', { class: 'need-group' });
-  box.append(el('h3', { class: 'group-head' }, sprite(agentInfo(target).sprite, 'small'),
-    ` ${agentLabel(target)} asks ${group.length} questions`));
+  const count = el('span', { class: 'progress', text: '' });
+  box.append(el('div', { class: 'group-head' }, sprite(agentInfo(target).sprite, 'small'),
+    el('div', {}, el('h3', { text: `${agentLabel(target)} asks ${group.length} questions` }),
+      el('p', { class: 'fine' }, 'From ', safeLink(repoFileUrl(source), source.split('/').pop())))));
   const forms = [];
   const filler = {
     group: true,
@@ -1106,7 +1223,7 @@ function needGroup(group, data) {
     },
   };
   // Help with them all in one note.
-  const help = el('div', { class: 'help' });
+  const help = el('div', { class: 'help group-help' });
   const asked = notes.filter((n) => n.fields.kind === 'help' && n.fields.question === 'all' && n.fields.source === source)
     .sort((a, b) => (a.created < b.created ? -1 : 1));
   for (const n of asked) {
@@ -1121,16 +1238,37 @@ function needGroup(group, data) {
     fields: { kind: 'help', agent: 'honey-fungus', about: target, question: 'all', source, text: words.value.trim() },
   })));
   help.append(el('details', { class: 'ask' },
-    el('summary', { text: asked.length ? 'Ask Honey fungus again' : `Not sure? Ask Honey fungus to explain all ${group.length} at once` }),
-    el('p', { class: 'hint', text: 'One note: Honey fungus explains every question in plain words, with its advice and a ready answer for each, in one reply here. Nothing goes to the mushroom until you send your answers.' }),
+    el('summary', { text: asked.length ? 'Ask Honey fungus again' : `Not sure? Honey fungus explains all ${group.length} in one reply` }),
+    el('p', { class: 'hint', text: 'It explains every question in plain words, with its advice and a ready answer for each. Nothing goes to the mushroom until you send your answers.' }),
     ask));
   box.append(help);
-  for (const it of group) {
+  const cards = [];
+  const update = () => {
+    const done = forms.filter((f) => { const r = f.read(); return r.choice || r.text; }).length;
+    count.textContent = `${done} of ${group.length} answered`;
+  };
+  group.forEach((it, i) => {
     const card = needCard(it, data, true);
+    card.open = i === 0;
     forms.push(card.form);
+    cards.push(card);
     box.append(card);
-  }
-  const send = sendButton(`Send all answers to ${agentLabel(target)}`, () => {
+  });
+  cards.forEach((card, i) => {
+    if (i + 1 < cards.length) {
+      const next = el('button', { type: 'button', class: 'small quiet next', text: 'Next question ›' });
+      next.addEventListener('click', () => {
+        card.open = false;
+        cards[i + 1].open = true;
+        cards[i + 1].scrollIntoView({ block: 'start', behavior: 'smooth' });
+      });
+      card.querySelector('.q-foot').append(next);
+    }
+    const prev = card.form.onChange;
+    card.form.onChange = (c, t) => { if (prev) prev(c, t); update(); };
+  });
+  update();
+  const send = sendButton(`Send all answers`, () => {
     const filled = forms.map((f) => ({ q: f.question, ...f.read() })).filter((a) => a.choice || a.text);
     if (!filled.length) throw new Error('Pick an option or write words for at least one question.');
     const text = filled.map((a) => `### ${a.q}\nchoice: ${a.choice}\ntext: ${a.text}`).join('\n\n');
@@ -1138,33 +1276,42 @@ function needGroup(group, data) {
     const left = group.length - filled.length;
     return { title: noteTitle(fields, `${filled.length} answers${left ? ` (${left} still open)` : ''}`), fields };
   });
-  box.append(el('div', { class: 'send-all' }, el('p', { class: 'fine', text: 'Questions you leave empty stay in the mailbox for later.' }), send));
+  box.append(el('div', { class: 'send-all' }, el('div', {}, count,
+    el('p', { class: 'fine', text: `One note to ${agentLabel(target)}; questions left empty stay in the mailbox.` })), send));
   return box;
 }
 
-/** One letter: the question in the agent's words, help from Honey fungus, and the answer form. */
+/** One letter: the question, what it is about, the options to tap, then the rest folded away (why, background, what
+ *  happens next, help from Honey fungus, "No longer needed"). In a question list it is a fold whose title shows
+ *  your pick. */
 function needCard(it, data, inGroup) {
-  const card = el('article', { class: 'need' });
-  card.append(el('h3', {}, el('span', { class: 'badge st-needs', text: '! Needs you' }), ' ', rich(it.question)));
-  const dl = el('dl');
-  for (const label of ['What', 'Why']) {
-    if (it.parts[label]) dl.append(el('dt', { text: label }), el('dd', {}, rich(it.parts[label])));
-  }
-  card.append(dl);
-  if (it.parts.Background) {
-    card.append(el('details', {}, el('summary', { text: 'Background' }), el('p', { class: 'pre' }, rich(it.parts.Background))));
-  }
-  if (it.parts.Options) {
-    card.append(el('p', { class: 'label', text: 'Options' }), el('p', { class: 'pre options' }, rich(it.parts.Options)));
-  }
-  if (it.parts.Pick) card.append(el('p', { class: 'pick' }, el('strong', { text: 'Pick: ' }), rich(it.parts.Pick)));
-  if (it.parts.How) card.append(el('p', { class: 'how' }, el('strong', { text: 'Then: ' }), rich(it.parts.How)));
-  const who = it.from ? `${agentLabel(it.from)}, ` : '';
-  card.append(el('p', { class: 'source' }, `${who}from `, safeLink(repoFileUrl(it.source), it.source)));
+  const card = el(inGroup ? 'details' : 'article', { class: 'need' });
+  const num = (it.question.match(/^\s*(\d+)[.)]\s*/) || [])[1];
+  const chip = el('span', { class: 'q-chip', text: 'Not answered' });
+  const head = el(inGroup ? 'summary' : 'h3', { class: 'q-head' },
+    num ? el('span', { class: 'q-num', text: num }) : el('span', { class: 'q-num needs', text: '!' }),
+    el('span', { class: 'q-text' }, rich(num ? it.question.replace(/^\s*\d+[.)]\s*/, '') : it.question)),
+    inGroup ? chip : null);
+  card.append(head);
+  const inner = el('div', { class: 'q-body' });
+  if (!inGroup && it.from) inner.append(el('p', { class: 'fine' }, `From ${agentLabel(it.from)}`));
+  if (it.parts.What) inner.append(el('p', { class: 'q-what' }, rich(it.parts.What.replace(/^\s*[a-z]/, (c) => c.toUpperCase()))));
   const target = it.from || 'honey-fungus';
   const form = answerForm(it, target, data.notes || [], inGroup);
-  card.append(helpBox(it, target, data.notes || [], form));
-  card.append(form);
+  form.onChange = (c, t) => {
+    chip.textContent = c ? `Your answer: ${c}` : t ? 'Your words' : 'Not answered';
+    chip.classList.toggle('set', Boolean(c || t));
+  };
+  inner.append(form);
+  const more = el('dl', { class: 'more' });
+  for (const [label, key] of [['Why it matters', 'Why'], ['Background', 'Background'], ['Once you answer', 'How']]) {
+    if (it.parts[key]) more.append(el('dt', { text: label }), el('dd', { class: 'pre' }, rich(it.parts[key])));
+  }
+  more.append(el('dt', { text: 'Asked in' }), el('dd', {}, safeLink(repoFileUrl(it.source), it.source)));
+  inner.append(el('details', { class: 'fold' }, el('summary', { text: 'More: why it matters, background, what happens next' }), more));
+  inner.append(helpBox(it, target, data.notes || [], form));
+  inner.append(el('div', { class: 'q-foot' }, form.drop));
+  card.append(inner);
   card.form = form;
   return card;
 }
