@@ -576,3 +576,5 @@ p.a-q, p.a-a { margin: 0; }
 .wake p { margin: 0 0 6px; }
 .wake .wake-line { padding: 6px 8px; background: #fffaf0; font-family: var(--pixel); font-size: 0.85rem; user-select: all; }
 .wake .row { margin: 0; }
+.waits { margin: 4px 0 0; }
+.waits .warn { display: block; margin-top: 4px; color: #8a5a00; }

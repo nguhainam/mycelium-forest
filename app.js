@@ -871,26 +871,55 @@ function startForm(id, data, cardId) {
   const info = agentInfo(id);
   const base = info.id;
   const self = base === 'honey-fungus';
-  const jobs = data.cards.filter((c) => ['open', 'taken'].includes(c.state) && (c.for === id || c.for === base || c.takenBy === id));
+  const sessions = data.roster.sessions || {};
+  const mine = (aid) => Boolean(aid) && agentInfo(aid).id === base;
+  // A card a running session holds is not offered: a second session on it would collide. Open cards first.
+  const busy = data.cards.filter((c) => c.state === 'taken' && mine(c.takenBy) && sessions[c.takenBy]);
+  const jobs = [
+    ...data.cards.filter((c) => c.state === 'open' && (c.for === id || mine(c.for))),
+    ...data.cards.filter((c) => c.state === 'taken' && mine(c.takenBy) && !sessions[c.takenBy]),
+  ];
   const job = el('select', { 'aria-label': 'Job' });
   for (const c of jobs) job.append(el('option', { value: c.id, text: `${c.id}${c.state === 'taken' ? ' (go on with it)' : ''}` }));
   job.append(el('option', { value: 'new', text: 'Something else (write it below)' }));
-  if (cardId) job.value = cardId;
+  if (cardId && jobs.some((c) => c.id === cardId)) job.value = cardId;
   const model = modelSelect(data.roster.models[base]);
   const words = textBox('What to do, or anything to add (optional for a card)');
   const prompt = el('textarea', { class: 'prompt', rows: '8', readonly: '', 'aria-label': 'Start prompt' });
   const card = () => data.cards.find((c) => c.id === job.value) || null;
-  const who = () => { const c = card(); return c ? (c.takenBy || c.for || id) : id; };
-  const update = () => { prompt.value = self ? honeyPrompt() : startPrompt(who(), card(), words.value.trim()); };
-  job.addEventListener('change', update);
-  words.addEventListener('input', update);
-  update();
-  const send = sendButton(`Start ${agentLabel(id)}`, () => {
+  /** Who starts: the card's holder, or the one it is for; if that one is already running, the next free number
+   *  (Turkey tail 2 beside Turkey tail 1). */
+  const free = () => { let n = 1; while (sessions[`${base}-${n}`]) n++; return `${base}-${n}`; };
+  const who = () => {
+    const c = card();
+    const want = c ? (c.takenBy || c.for || id) : id;
+    if (!sessions[want] || self) return want;
+    return info.many ? free() : want;
+  };
+  const waits = el('p', { class: 'fine waits' });
+  const startLabel = () => `Start ${agentLabel(who())}`;
+  const update = () => {
+    prompt.value = self ? honeyPrompt() : startPrompt(who(), card(), words.value.trim());
+    const c = card();
+    waits.replaceChildren();
+    if (c && c.parts['Wait for']) waits.append(el('strong', { text: 'Waits for: ' }), rich(c.parts['Wait for'].replace(/\s+/g, ' ')), ' Start it only once that is done.');
+    const running = sessions[who()];
+    if (running && !self) waits.append(el('span', { class: 'warn' }, el('strong', { text: ` ${agentLabel(who())} is already running` }),
+      ' (', safeLink(running.url, 'its session ↗'), '): Honey fungus will not start a second one. Send it a message instead.'));
+    const b = send.querySelector('button');
+    if (b && !b.classList.contains('armed') && !b.disabled) b.textContent = startLabel();
+  };
+  const send = sendButton(startLabel(), () => {
     const text = words.value.trim();
     if (job.value === 'new' && !text) throw new Error('Write what the job is.');
     const fields = { kind: 'start', agent: who(), task: job.value, model: model.value, text };
     return { title: noteTitle(fields, `start ${agentLabel(who())} (${job.value === 'new' ? 'new job' : job.value}, ${modelName(model.value)})`), fields };
   });
+  job.addEventListener('change', update);
+  words.addEventListener('input', update);
+  update();
+  const taken = busy.map((c) => el('p', { class: 'fine' }, el('strong', { text: `${c.id}: ` }),
+    `${agentLabel(c.takenBy)} is on it (`, safeLink(sessions[c.takenBy].url, 'its session ↗'), '), so it is not offered here.'));
   const repos = info.repos.map((r) => `${CONFIG.owner}/${r}`);
   const steps = el('ol', { class: 'steps' },
     el('li', { text: 'Press the button: the prompt is copied and Claude opens a new session.' }),
@@ -924,7 +953,7 @@ function startForm(id, data, cardId) {
       : 'Honey fungus is not listening for notes. Start it once: it stays on, listens for notes and restarts itself every 4 days.' }),
       ...byHand];
   }
-  return [el('label', { text: 'Job' }), job, el('label', { text: 'Model' }), model, words, send,
+  return [...taken, el('label', { text: 'Job' }), job, waits, el('label', { text: 'Model' }), model, words, send,
     el('details', { class: 'by-hand' }, el('summary', { text: 'Or start it yourself in Claude' }), ...byHand)];
 }
 
