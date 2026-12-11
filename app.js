@@ -216,6 +216,8 @@ class GitHubSource {
 }
 
 class DemoSource {
+  constructor() { this.opened = Date.now(); }
+
   async load() {
     if (!this.files) {
       const res = await fetch('demo.json', { cache: 'no-store' });
@@ -243,6 +245,32 @@ class DemoSource {
     }
     return this.noteList;
   }
+  /** For the live check: 20 seconds after the page opens, a made-up letter arrives, to show how that looks. */
+  async changed() {
+    await this.load();
+    if (this.arrived || Date.now() - this.opened < 20000) return false;
+    this.arrived = true;
+    const day = new Date().toISOString().slice(0, 10);
+    const t = new Date().toISOString().slice(11, 16);
+    this.files[`prints/${day}/oyster-review-sample-live.md`] = [
+      `# oyster · pixel · review-sample · ${day}T${t}Z → ${day}T${t}Z · cloud`,
+      'Done: Sample: reviewed the sample pull request; one question for you.',
+      'Checked: none',
+      'Needs me:',
+      '### Sample: may the sample review skip the web check this once?',
+      'What:       A made-up letter that arrives while the page is open, to show how a new letter looks.',
+      'Why:        In this sample, the web check is slow today.',
+      'Background: Sample only. Godot runs its web export checks separately too.',
+      'Options:    A. Skip it once. B. Wait for it.',
+      'Pick:       B, it is only a sample.',
+      'How:        Nothing happens: it is a demo.',
+      'Answer:     "A", "B", or your own words',
+      'Next: Sample: wait for your answer.',
+      '',
+    ].join('\n');
+    return true;
+  }
+
   async sendNote(title, body) {
     await this.notes();
     const number = Math.max(0, ...this.noteList.map((n) => n.number)) + 1;
@@ -853,7 +881,7 @@ function dayLine() {
 
 let DEMO = null;
 
-async function run(keepBanner = false) {
+async function run(keepBanner = false, quiet = false) {
   drawSprite($('logo'), 'fly-agaric');
   $('subtitle').textContent = dayLine();
   if (!keepBanner) showBanner('');
@@ -879,7 +907,7 @@ async function run(keepBanner = false) {
     $('foot').textContent = 'Not connected yet: the forest is asleep.';
     return;
   }
-  $('foot').textContent = 'Loading…';
+  if (!quiet) $('foot').textContent = 'Loading…';
   try {
     const data = await loadAll(source);
     data.connected = true;
@@ -897,9 +925,11 @@ async function run(keepBanner = false) {
     renderBoard(data);
     buildWorld(data);
     const where = demo ? 'the sample data' : `${CONFIG.owner}/${CONFIG.repo} (${CONFIG.branch})`;
-    $('foot').textContent = `Read from ${where} at ${clock(new Date())}. Events of the last ${CONFIG.days} days ` +
-      'with events. Nothing is stored outside this browser.';
+    $('foot').textContent = `Read from ${where} at ${clock(new Date())}; it checks for news every 10 seconds. ` +
+      `Events of the last ${CONFIG.days} days with events. Nothing is stored outside this browser.`;
+    liveAfterLoad(data, source, demo);
   } catch (err) {
+    if (quiet) return; // a background refresh that failed: keep what is shown, try again later
     showBanner(err.message, 'error');
     setSetup(!demo);
     $('foot').textContent = 'Could not load.';

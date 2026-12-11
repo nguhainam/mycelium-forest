@@ -280,8 +280,15 @@ const OBJECTS = {
     px(g, 6, 9, '#6b4a2f', 2, 11);
     px(g, 1, 3, '#3f5b78', 12, 7); px(g, 2, 2, '#4f6f8f', 10, 1); px(g, 1, 9, '#2f4560', 12, 1);
     px(g, 3, 5, '#2a3a50', 4, 3);
+    if (s.unread) {
+      // Something new: the box glows and the flag waves faster.
+      if (REDUCED_MOTION || t % 4 < 2) {
+        px(g, 0, 2, '#ffe27a', 1, 8); px(g, 13, 2, '#ffe27a', 1, 8); px(g, 1, 1, '#ffe27a', 8, 1); px(g, 1, 10, '#ffe27a', 12, 1);
+      }
+      if (!REDUCED_MOTION && t % 6 === 0) { px(g, 0, 0, '#fff6c8'); px(g, 13, 12, '#fff6c8'); }
+    }
     if (s.count) {
-      const wave = t % 6 < 3 && !REDUCED_MOTION ? 1 : 0;
+      const wave = !REDUCED_MOTION && (s.unread ? t % 2 === 0 : t % 6 < 3) ? 1 : 0;
       px(g, 12, 0 + wave, '#6b4a2f', 1, 6); px(g, 9, 0 + wave, '#c8352b', 3, 2);
       px(g, 4, 4, '#f3ead6', 3, 2);
     } else {
@@ -294,6 +301,7 @@ const OBJECTS = {
     const n = Math.min(s.count || 0, 5);
     for (let i = 0; i < 5; i++) px(g, 2 + i * 4, 3 + (i % 2), i < n ? '#f3ead6' : '#8a6a4a', 3, i < n ? 5 : 1);
     if (s.waiting) px(g, 18, 3, '#ffd76e', 2, 2);
+    if (s.unread && (REDUCED_MOTION || t % 4 < 2)) { px(g, 0, 0, '#ffe27a', 22, 1); px(g, 0, 13, '#ffe27a', 22, 1); }
   } },
   hut: { w: 26, h: 20, draw(g, s, t) {
     for (let i = 0; i < 9; i++) px(g, 3 + i, 8 - i, '#8f2219', 20 - i * 2, 1);
@@ -726,6 +734,7 @@ function openPanel(name) {
   const wrap = node.closest('.store-item') || node;
   wrap.dataset.home = 'store';
   openDialog(p.title, p.art ? objectPortrait(p.art) : null, wrap);
+  if (name === 'letters' || name === 'notes') markSeen(name);
 }
 
 function objectPortrait(kind) {
@@ -751,6 +760,7 @@ function openAgent(id, opener) {
   const portrait = el('canvas', { width: String(CHAR_W), height: String(CHAR_H), class: 'portrait', 'aria-hidden': 'true' });
   drawSprite(portrait, agentInfo(id).sprite);
   openDialog(`${agentLabel(id)} · ${agentInfo(id).role}`, portrait, agentPanel(id, World.data));
+  markSeen('agent', id);
 }
 
 $('dlg-close').addEventListener('click', closeDialog);

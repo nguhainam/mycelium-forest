@@ -1,0 +1,194 @@
+// Live: the page keeps itself up to date without a reload. Every 10 seconds, while the page is visible, it asks GitHub
+// whether anything changed: the newest commit of the logs, and the newest change to a note (a reply). It asks "only if
+// changed" (ETag), and GitHub's "not changed" answers do not count against the hourly limit, so this costs nothing.
+// When something did change, the page reads it again and redraws the forest in place. New letters and new replies
+// are counted as unread until opened: a bubble on the mailbox and the notice board, the ✉ button, the tab's title,
+// and a message at the top with a button to read them.
+
+/* global CONFIG, World, collectNeeds, openPanel, run, $, el, agentLabel */
+
+const LIVE_EVERY = 10000;
+const SEEN_LETTERS = 'mycelium.seen.letters';
+const SEEN_REPLIES = 'mycelium.seen.replies';
+
+const Live = {
+  timer: null,
+  checking: false,
+  pending: false,
+  tags: {},
+  source: null,
+  demo: false,
+  told: new Set(),
+};
+
+function loadSeen(key) {
+  try {
+    const v = JSON.parse(localStorage.getItem(key));
+    return Array.isArray(v) ? v : null;
+  } catch { return null; }
+}
+
+function saveSeen(key, list) {
+  localStorage.setItem(key, JSON.stringify(list.slice(-300)));
+}
+
+function allReplies(data) {
+  return (data.notes || []).flatMap((n) => n.replies.map((r) => ({ note: n, reply: r, key: r.url + '|' + r.date.getTime() })));
+}
+
+/** The letters and replies not yet opened. On the very first visit everything counts as read. */
+function unread(data) {
+  let letters = loadSeen(SEEN_LETTERS);
+  let replies = loadSeen(SEEN_REPLIES);
+  const needs = collectNeeds(data);
+  const all = allReplies(data);
+  if (!letters) { letters = needs.map((n) => n.question); saveSeen(SEEN_LETTERS, letters); }
+  if (!replies) { replies = all.map((r) => r.key); saveSeen(SEEN_REPLIES, replies); }
+  const seenL = new Set(letters);
+  const seenR = new Set(replies);
+  return {
+    letters: needs.filter((n) => !seenL.has(n.question)),
+    replies: all.filter((r) => !seenR.has(r.key)),
+  };
+}
+
+/** Marks what a window shows as read: 'letters' (and the help replies in them), 'notes', or one agent's notes. */
+function markSeen(what, agent) {
+  const data = World.data;
+  if (!data) return;
+  if (what === 'letters') {
+    saveSeen(SEEN_LETTERS, [...new Set([...(loadSeen(SEEN_LETTERS) || []), ...collectNeeds(data).map((n) => n.question)])]);
+  }
+  const replies = allReplies(data).filter((r) => what === 'notes' ||
+    (what === 'letters' && r.note.fields.kind === 'help') || (what === 'agent' && r.note.fields.agent === agent));
+  if (replies.length) saveSeen(SEEN_REPLIES, [...new Set([...(loadSeen(SEEN_REPLIES) || []), ...replies.map((r) => r.key)])]);
+  showUnread();
+}
+
+/** Draws the unread counts: bubbles, the ✉ button, the tab title, and the mailbox's glow. */
+function showUnread() {
+  const data = World.data;
+  if (!data || !data.connected) return { letters: [], replies: [] };
+  const u = unread(data);
+  const bubble = (id, n, label) => {
+    const box = $(id);
+    if (!box) return;
+    let b = box.querySelector('.bubble');
+    if (!n) { if (b) b.remove(); return; }
+    if (!b) { b = el('span', { class: 'bubble', 'aria-hidden': 'true' }); box.append(b); }
+    b.textContent = String(n);
+    box.setAttribute('aria-label', `${box.getAttribute('aria-label').replace(/ · \d+ new.*$/, '')} · ${n} new ${label}`);
+  };
+  bubble('obj-letters', u.letters.length, u.letters.length === 1 ? 'letter' : 'letters');
+  bubble('obj-notes', u.replies.length, u.replies.length === 1 ? 'reply' : 'replies');
+  const hud = $('hud-letters');
+  hud.classList.toggle('unread', u.letters.length > 0);
+  hud.dataset.unread = u.letters.length ? String(u.letters.length) : '';
+  for (const o of World.objects || []) {
+    if (o.kind === 'mailbox') o.state.unread = u.letters.length;
+    if (o.kind === 'board') o.state.unread = u.replies.length;
+  }
+  const n = u.letters.length + u.replies.length;
+  document.title = n ? `(${n}) Mycelium` : 'Mycelium';
+  return u;
+}
+
+/** A message at the top for things that arrived while the page was open. */
+function tellNew(u) {
+  const fresh = [...u.letters.map((l) => ({ key: 'L' + l.question, kind: 'letter', item: l })),
+    ...u.replies.map((r) => ({ key: 'R' + r.key, kind: 'reply', item: r }))].filter((x) => !Live.told.has(x.key));
+  for (const x of fresh) Live.told.add(x.key);
+  if (!fresh.length) return;
+  const letters = fresh.filter((x) => x.kind === 'letter');
+  const replies = fresh.filter((x) => x.kind === 'reply');
+  let text;
+  if (letters.length === 1) text = `✉ New letter from ${agentLabel(letters[0].item.from || 'honey-fungus')}: ${letters[0].item.question}`;
+  else if (letters.length) text = `✉ ${letters.length} new letters`;
+  else if (replies.length === 1) text = `💬 ${agentLabel(replyWho(replies[0].item.reply.text))} replied to your note`;
+  else text = `💬 ${replies.length} new replies to your notes`;
+  const toast = $('toast');
+  $('toast-text').textContent = text;
+  toast.dataset.open = letters.length ? 'letters' : 'notes';
+  toast.hidden = false;
+  toast.classList.remove('pop');
+  void toast.offsetWidth; // restart the little pop animation
+  toast.classList.add('pop');
+}
+
+function replyWho(text) {
+  const m = text.match(/^\**(Turkey tail(?: \d+)?|Oyster|Hat thrower|Lion's mane|Fly agaric):/);
+  if (!m) return 'honey-fungus';
+  return m[1].toLowerCase().replace(/'/g, '').replace(/ (\d+)$/, '-$1').replace(/ /g, '-');
+}
+
+/** Called by run() after every load. */
+function liveAfterLoad(data, source, demo) {
+  Live.source = source;
+  Live.demo = demo;
+  // What arrives while its window is open counts as read.
+  const shown = !$('dlg').hidden && $('dlg-body');
+  if (shown && shown.contains($('needs-list'))) markSeen('letters');
+  if (shown && shown.contains($('notes'))) markSeen('notes');
+  const u = showUnread();
+  if (Live.started) tellNew(u);
+  else for (const x of [...u.letters.map((l) => 'L' + l.question), ...u.replies.map((r) => 'R' + r.key)]) Live.told.add(x);
+  Live.started = true;
+  if (!Live.timer) {
+    Live.timer = setInterval(check, LIVE_EVERY);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });
+  }
+}
+
+/** Is the owner in the middle of writing something? Then the page waits before redrawing. */
+function busyTyping() {
+  const open = [...document.querySelectorAll('#dlg:not([hidden]) textarea, #dlg:not([hidden]) select')];
+  return open.some((t) => t === document.activeElement || (t.tagName === 'TEXTAREA' && t.value.trim()));
+}
+
+async function check() {
+  if (document.hidden || Live.checking || !Live.source) return;
+  Live.checking = true;
+  try {
+    const changed = Live.demo ? await Live.source.changed() : await githubChanged(Live.source);
+    if (changed) Live.pending = true;
+    if (Live.pending && !busyTyping()) {
+      Live.pending = false;
+      await run(true, true);
+    }
+  } catch {
+    // A failed check is tried again on the next round; the page keeps what it shows.
+  } finally {
+    Live.checking = false;
+  }
+}
+
+/** Asks GitHub "only if changed" about the newest commit and the newest note change. */
+async function githubChanged(source) {
+  const base = `https://api.github.com/repos/${CONFIG.owner}/${CONFIG.repo}`;
+  const asks = [
+    ['commit', `${base}/commits/${CONFIG.branch}`, 'application/vnd.github.sha'],
+    ['notes', `${base}/issues?state=all&creator=${CONFIG.owner}&sort=updated&direction=desc&per_page=1`, 'application/vnd.github+json'],
+  ];
+  let changed = false;
+  for (const [key, url, accept] of asks) {
+    const headers = { Authorization: `Bearer ${source.token}`, Accept: accept };
+    if (Live.tags[key]) headers['If-None-Match'] = Live.tags[key];
+    const res = await fetch(url, { headers, cache: 'no-store' });
+    if (res.status === 304) continue;
+    if (!res.ok) continue;
+    const tag = res.headers.get('ETag');
+    if (Live.tags[key] && tag !== Live.tags[key]) changed = true;
+    if (tag) Live.tags[key] = tag;
+  }
+  return changed;
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  $('toast-open').addEventListener('click', () => {
+    const where = $('toast').dataset.open;
+    $('toast').hidden = true;
+    World.opener = $(where === 'letters' ? 'obj-letters' : 'obj-notes');
+    openPanel(where);
+  });
+  $('toast-x').addEventListener('click', () => { $('toast').hidden = true; });
+});

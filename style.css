@@ -379,3 +379,63 @@ textarea { resize: vertical; }
 .md th { white-space: nowrap; }
 .md td { min-width: 4ch; }
 .md td:nth-child(n+2) { min-width: 8ch; }
+
+/* Live: unread bubbles, the ✉ button's count, and the message when something arrives. */
+.bubble {
+  position: absolute;
+  top: -10px;
+  right: -12px;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 10px;
+  background: #c8352b;
+  color: #fff;
+  font: 700 0.72rem/20px var(--pixel);
+  text-align: center;
+  box-shadow: 0 0 0 2px #2a1a12;
+  z-index: 3;
+  pointer-events: none;
+  animation: bubble-pop 0.35s ease-out;
+}
+.hud-btn.unread { position: relative; }
+.hud-btn.unread::after {
+  content: attr(data-unread);
+  position: absolute;
+  top: -8px;
+  right: -8px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: 9px;
+  background: #ffd76e;
+  color: #6a2a00;
+  font: 700 0.68rem/18px var(--pixel);
+  box-shadow: 0 0 0 2px #2a1a12;
+}
+.toast {
+  position: fixed;
+  top: 64px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 35;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: min(560px, calc(100% - 24px));
+  padding: 10px 12px;
+  color: var(--cream);
+  background: var(--wood);
+  border: 3px solid var(--wood-dark);
+  box-shadow: inset 0 2px 0 var(--wood-light), 0 4px 0 rgba(0, 0, 0, 0.4);
+  font: 700 0.85rem/1.35 var(--pixel);
+}
+.toast[hidden] { display: none; }
+.toast #toast-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.toast button { font: 700 0.8rem/1 var(--pixel); padding: 8px 10px; border: 2px solid var(--wood-dark); cursor: pointer; }
+.toast-open { background: #ffd76e; color: #6a2a00; }
+.toast-x { background: var(--wood-dark); color: var(--cream); }
+.toast.pop { animation: toast-pop 0.4s ease-out; }
+@keyframes toast-pop { from { transform: translate(-50%, -16px); opacity: 0; } to { transform: translate(-50%, 0); opacity: 1; } }
+@keyframes bubble-pop { from { transform: scale(0.4); } 70% { transform: scale(1.2); } to { transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) { .toast.pop, .bubble { animation: none; } }
