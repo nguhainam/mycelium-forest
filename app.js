@@ -1026,7 +1026,7 @@ function agentActions(id, data) {
   const panel = el('div', { class: 'form', hidden: '' });
   let open = '';
   const forms = {
-    Start: () => startForm(id, data),
+    Start: () => { const card = World.startCard; World.startCard = ''; return startForm(id, data, card); },
     ...(goOnCard(id, data) ? { 'Go on': () => goOnForm(id, data) } : {}),
     Message: () => {
       const words = textBox(`Your message to ${agentLabel(id)}`);

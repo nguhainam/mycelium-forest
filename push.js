@@ -11,6 +11,8 @@
 
 const DEVICE_KEY = 'mycelium.device';
 const DEVICE_LABEL = 'device';
+/** Every kind the page offers, saved with the choices, so the sender knows which kinds came later. */
+const allKinds = () => ALERT_KINDS.map((k) => k[0]).join(',');
 const SENDER_STALE_MINUTES = 40;
 
 /** What a device can hear about; the third value is the default. Kinds match tools/notify.py. */
@@ -20,6 +22,7 @@ const ALERT_KINDS = [
   ['tests', 'Tests failing', true],
   ['stopped', 'A mushroom stopped, or has been quiet for 45 minutes', true],
   ['asleep', 'A note not picked up in 5 minutes (asleep?)', true],
+  ['start', 'A job waiting for your Start (test runs on the Mac, speed checks)', true],
   ['done', 'A task card done', true],
   ['merged', 'A pull request merged', false],
   ['handoff', 'A hand-off between mushrooms', false],
@@ -40,7 +43,7 @@ function deviceFields(body) {
 }
 
 function deviceBody(f) {
-  const order = ['kind', 'name', 'state', 'key', 'endpoint', 'p256dh', 'auth', 'wants', 'mute', 'quiet', 'tz', 'test'];
+  const order = ['kind', 'name', 'state', 'key', 'endpoint', 'p256dh', 'auth', 'wants', 'known', 'mute', 'quiet', 'tz', 'test'];
   return ['<!-- A device for Mycelium\'s notifications (D32). tools/notify.py reads it; no mushroom acts on it. -->',
     ...order.filter((k) => f[k] != null && f[k] !== '').map((k) => `${k}: ${f[k]}`)].join('\n');
 }
@@ -232,7 +235,7 @@ function renderAlerts() {
       if (await Notification.requestPermission() !== 'granted') throw new Error('The browser did not allow notifications.');
       const sub = await subscribe(key);
       const f = { kind: 'device', name: name.value.trim() || guessName(), state: 'on', ...sub,
-        wants: d ? d.f.wants : ALERT_KINDS.filter((k) => k[2]).map((k) => k[0]).join(','), mute: d ? d.f.mute : '',
+        wants: d ? d.f.wants : ALERT_KINDS.filter((k) => k[2]).map((k) => k[0]).join(','), known: d ? d.f.known : allKinds(), mute: d ? d.f.mute : '',
         quiet: d ? d.f.quiet : '', tz: TZ };
       localStorage.setItem(DEVICE_KEY, String(await saveDevice(source, d ? d.number : null, f)));
     }));
@@ -241,7 +244,9 @@ function renderAlerts() {
   } else {
     const f = d.f;
     if (f.state === 'gone') box.append(el('p', { class: 'fine', text: '⚠ The push service dropped this device\'s address; it is renewed now.' }));
-    const kinds = checks(ALERT_KINDS.map(([k, label]) => [k, label]), (f.wants || '').split(','));
+    const known = (f.known || '').split(',');
+    const later = f.known ? [] : ['start']; // kinds added after this device saved: on until it saves again
+    const kinds = checks(ALERT_KINDS.map(([k, label]) => [k, label]), [...(f.wants || '').split(','), ...later.filter((k) => !known.includes(k))]);
     const muted = (f.mute || '').split(',').filter(Boolean);
     const ids = (World.data ? World.rooms.filter((r) => r.character).map((r) => r.id) : []);
     const who = checks(ids.map((id) => [id, agentLabel(id)]), ids.filter((id) => !muted.includes(id)));
@@ -252,7 +257,7 @@ function renderAlerts() {
     const to = hourSelect(qb || '7', 'Quiet until');
     const save = el('button', { type: 'button', class: 'send', text: 'Save' });
     save.addEventListener('click', () => busy(save, () => saveDevice(source, d.number, {
-      ...f, wants: checked(kinds).join(','), mute: ids.filter((id) => !checked(who).includes(id)).join(','),
+      ...f, wants: checked(kinds).join(','), known: allKinds(), mute: ids.filter((id) => !checked(who).includes(id)).join(','),
       quiet: quietOn.checked ? `${from.value}-${to.value}` : '', tz: TZ,
     })));
     const test = el('button', { type: 'button', class: 'small', text: 'Send a test' });
@@ -302,6 +307,14 @@ function openTarget(href) {
     if (btn) openAgent(value, btn);
   } else if (what === 'letters' || what === 'notes' || what === 'alerts') {
     if (what === 'alerts') openAlerts(); else openPanel(what);
+  } else if (what === 'start') {
+    const [agent, card] = (value || '').split(':');
+    const btn = document.querySelector(`.chamber[data-agent="${CSS.escape(agent || '')}"]`);
+    if (!btn) return;
+    World.startCard = card || '';
+    openAgent(agent, btn);
+    const start = [...document.querySelectorAll('#dlg .acts > .row button')].find((b) => b.textContent === 'Start');
+    if (start) start.click();
   } else if (what === 'note') {
     openPanel('notes');
     const d = document.querySelector(`#notes details[data-key="note-${CSS.escape(value || '')}"]`);
