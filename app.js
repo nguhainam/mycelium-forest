@@ -867,6 +867,7 @@ function startPrompt(id, card, words) {
     `You are ${id}, the ${info.role.toLowerCase()} in Mycelium (nguhainam/mycelium). Read agents/COMMON.md and`,
     `agents/${info.id}.md, then everything your role card's "Start prompt" names, in its order${card ? `, then your task card tasks/${card.id}.md` : ''}.`,
     'Then read your open notes (COMMON.md section 3) and record this session (state/roster.json, sessions).',
+    'Before you look at the work itself, push a task_started event (COMMON.md 1.4): until it is on main the forest shows you as Starting, and a review or result you only send by message does not count (D35).',
     '',
   ];
   if (card) {
@@ -996,24 +997,36 @@ function honeyPrompt() {
 
 /** The card a running mushroom holds: it has a session and a taken card, so a stopped turn can be told to go on. */
 function goOnCard(id, data) {
-  if (!(data.roster.sessions || {})[id]) return null;
-  return data.cards.find((c) => c.state === 'taken' && c.takenBy === id) || null;
+  const session = (data.roster.sessions || {})[id];
+  if (!session) return null;
+  const card = data.cards.find((c) => c.state === 'taken' && c.takenBy === id);
+  if (card) return card;
+  // It started and ended without reporting (D35): send it back to its start steps.
+  return session.task && stoppedBy(id, data) ? { id: session.task, silent: true } : null;
 }
 
 /** The message that sends a mushroom that ended its turn back to work on its card. */
-function goOnText(cardId) {
+function goOnText(cardId, silent) {
+  if (silent) {
+    return `You ended without reporting on ${cardId}. Do your start steps now: attach and clone nguhainam/mycelium, ` +
+      'read your rules, push a task_started event, record this session and start your note watcher. Then write what ' +
+      'you did as your rules say (events, spore print, card) and go on with your job without ending your turn.';
+  }
   return `Go on with your card ${cardId}: do the next step now and keep going through every step to its "Done when" ` +
     'without ending your turn. Stop only for a question to the owner, a blocker, or the end of the card.';
 }
 
 function goOnForm(id, data) {
   const c = goOnCard(id, data);
-  return [el('p', { class: 'fine' }, `${agentLabel(id)} holds `, el('strong', { text: c.id }),
-    '. If its session stopped between steps, this sends it a note to go on. It arrives in its mailbox within about a ' +
+  const why = c.silent ? ' was started for ' : ' holds ';
+  const what = c.silent ? '. It ended without reporting, so this sends it a note to do its start steps and report. It arrives'
+    : '. If its session stopped between steps, this sends it a note to go on. It arrives';
+  return [el('p', { class: 'fine' }, `${agentLabel(id)}${why}`, el('strong', { text: c.id }),
+    what + ' in its mailbox within about a ' +
     'minute; if the note shows ⚠ after 5 minutes, its session is asleep and the note shows how to wake it.'),
-  el('p', { class: 'pre', text: goOnText(c.id) }),
+  el('p', { class: 'pre', text: goOnText(c.id, c.silent) }),
   sendButton('Send "go on"', () => {
-    const fields = { kind: 'message', agent: id, text: goOnText(c.id) };
+    const fields = { kind: 'message', agent: id, text: goOnText(c.id, c.silent) };
     return { title: noteTitle(fields, `go on with ${c.id}`), fields };
   })];
 }

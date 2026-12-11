@@ -346,12 +346,12 @@ function stateKeyFor(id, data, now) {
   const needs = collectNeeds(data).some((n) => (n.from || 'honey-fungus') === id);
   if (needs) return 'needs_me';
   if ((data.notes || []).some((n) => handler(n.fields || {}) === id && stuck(n))) return 'asleep';
-  if (startedSilent(id, data, now)) return 'starting';
   // It handled one of your notes after its last event, so it is awake and acting on it (wokeByNote).
   const resting = ['report', 'pr_merged', 'handoff', 'idle', 'mac_free', 'quiet', 'needs_me', 'none'];
   const woke = wokeByNote(id, data, now);
   const stop = stoppedBy(id, data);
   if (stop && !(woke && woke.closed > stop.date)) return 'stopped';
+  if (startedSilent(id, data, now)) return 'starting';
   if (resting.includes(key) && woke) return 'working';
   // Honey fungus hands work on and goes back to listening for notes; it does not wait for the mushroom it started.
   if (id === 'honey-fungus' && !['blocked', 'tests_failed'].includes(key) && data.roster.sessions &&
@@ -362,14 +362,22 @@ function stateKeyFor(id, data, now) {
 
 /** Why a mushroom that holds a card has stopped (D32), or null: its own last event is "idle" (it ended its turn and
  *  said why), or Honey fungus saw its session idle with the card open and wrote a "stopped" event about the card after
- *  the mushroom's last event. Returns { text, date }. */
+ *  the mushroom's last event. Also a session that never wrote an event: Honey fungus's "stopped" event about the task
+ *  its roster line names, after it started (D35). Returns { text, date }. */
 function stoppedBy(id, data) {
   const card = data.cards.find((c) => c.state === 'taken' && c.takenBy === id);
-  if (!card) return null;
+  // A session that started and went quiet before taking its card is stopped too (Honey fungus says so about the
+  // task its roster line names).
+  const session = (data.roster.sessions || {})[id];
+  const task = card ? card.id : session && session.task;
+  if (!task) return null;
   const mine = data.events.filter((e) => e.agent === id);
   const last = mine[mine.length - 1];
-  if (last && last.kind === 'idle') return { text: `Stopped: ${last.text}`, date: last.date };
-  const seen = data.events.filter((e) => e.kind === 'stopped' && e.task === card.id && (!last || e.date > last.date)).pop();
+  if (card && last && last.kind === 'idle') return { text: `Stopped: ${last.text}`, date: last.date };
+  const started = session && session.started ? new Date(session.started.replace(/Z$/, ':00Z')) : null;
+  const after = last ? last.date : started;
+  const seen = data.events.filter((e) => e.kind === 'stopped' && e.task === task && e.agent === 'honey-fungus' &&
+    (!after || e.date > after)).pop();
   return seen ? { text: seen.text, date: seen.date } : null;
 }
 
