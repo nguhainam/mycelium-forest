@@ -1578,14 +1578,17 @@ function renderBoard(data) {
     ['taken', 'Being worked on'], ['open', 'Waiting'], ['blocked', 'Blocked'], ['done', 'Done'],
   ];
   for (const [state, title] of groups) {
-    const cards = data.cards.filter((c) => c.state === state);
+    // Newest first, each with the Berlin date and time it was made (its "Made:" line, D33).
+    const cards = data.cards.filter((c) => c.state === state)
+      .sort((x, y) => (y.made ? y.made.getTime() : 0) - (x.made ? x.made.getTime() : 0));
     if (!cards.length) continue;
     const col = el('div', { class: 'col' }, el('h3', { text: `${title} (${cards.length})` }));
     for (const c of cards) {
       const item = el('div', { class: 'card' });
       item.append(el('p', { class: 'cid' }, sprite(agentInfo(c.for).sprite, 'small'),
         safeLink(repoFileUrl(c.path), c.id)));
-      item.append(el('p', { class: 'for', text: `for ${agentLabel(c.takenBy || c.for)}` }));
+      const made = c.made ? ` · made ${berlinDay(c.made)} ${clock(c.made)}` : '';
+      item.append(el('p', { class: 'for', text: `for ${agentLabel(c.takenBy || c.for)}${made}` }));
       if (c.parts.What) item.append(el('p', { class: 'what' }, rich(c.parts.What.split(/(?<=\.)\s/)[0])));
       if (c.parts['Wait for'] && state === 'open') item.append(el('p', { class: 'wait' }, el('strong', { text: 'Waits for: ' }), rich(c.parts['Wait for'])));
       if (data.connected && ['open', 'taken'].includes(state) && c.for && AGENTS.some((a) => a.id === agentInfo(c.for).id)) {
