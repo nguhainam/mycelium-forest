@@ -61,6 +61,7 @@ const STATES = {
   starting: { icon: '▶', word: 'Starting', cls: 'st-work' },
   listening: { icon: '◡', word: 'Listening', cls: 'st-rest' },
   asleep: { icon: '⚠', word: 'Asleep?', cls: 'st-needs' },
+  stopped: { icon: '■', word: 'Stopped', cls: 'st-needs' },
 };
 const QUIET_HOURS = 12;
 
@@ -145,8 +146,24 @@ function ago(date) {
   return `${Math.round(h / 24)} days ago`;
 }
 
+/** Every time on the page is Berlin time, whatever the browser says: LibreWolf (and Firefox with fingerprinting
+ *  protection) tells pages it is in UTC. The files keep UTC. */
+const TZ = 'Europe/Berlin';
+
 function clock(date) {
-  return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+  return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: TZ });
+}
+
+/** The Berlin date of a moment, as YYYY-MM-DD. */
+function berlinDay(date) {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' }).format(date);
+}
+
+/** The Berlin hour of a moment, with minutes as a fraction (21.5 is half past nine in the evening). */
+function berlinHour(date) {
+  const parts = new Intl.DateTimeFormat('en-GB', { timeZone: TZ, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(date);
+  const get = (t) => Number((parts.find((x) => x.type === t) || {}).value || 0);
+  return get('hour') + get('minute') / 60;
 }
 
 // ------------------------------------------------------------------ data sources
@@ -1235,7 +1252,7 @@ function noteItem(n, notes) {
   const face = f.about || f.agent || 'honey-fungus';
   const last = latestReply(n, notes);
   const li = el('li', { class: 'note' });
-  const fold = el('details', {});
+  const fold = el('details', { 'data-key': `note-${n.number}` });
   fold.append(el('summary', { class: 'note-head' }, sprite(agentInfo(face).sprite, 'small'),
     el('span', { class: 'note-main' },
       el('span', { class: 'note-title', text: noteHeadline(n) }),
@@ -1389,7 +1406,7 @@ function needGroup(group, data) {
  *  happens next, help from Honey fungus, "No longer needed"). In a question list it is a fold whose title shows
  *  your pick. */
 function needCard(it, data, inGroup) {
-  const card = el(inGroup ? 'details' : 'article', { class: 'need' });
+  const card = el(inGroup ? 'details' : 'article', { class: 'need', 'data-key': `q-${it.question}` });
   const num = (it.question.match(/^\s*(\d+)[.)]\s*/) || [])[1];
   const chip = el('span', { class: 'q-chip', text: 'Not answered' });
   const head = el(inGroup ? 'summary' : 'h3', { class: 'q-head' },
@@ -1450,7 +1467,8 @@ function agentStateKey(id, events, now) {
   const last = mine[mine.length - 1];
   if (!last) return { key: 'none', last: null };
   const openNeeds = last.kind === 'needs_me' || (last.needs_me && last.kind !== 'report');
-  let key = STATES[last.kind] ? last.kind : 'working';
+  // "stopped" is Honey fungus's word about another mushroom (stoppedBy), not about itself.
+  let key = STATES[last.kind] && last.kind !== 'stopped' ? last.kind : 'working';
   if (openNeeds) key = 'needs_me';
   const hours = (now - last.date) / 3600000;
   if (hours > QUIET_HOURS && !['needs_me', 'blocked', 'tests_failed'].includes(key)) key = 'quiet';
@@ -1471,6 +1489,10 @@ function agentPanel(id, data) {
   const woke = key === 'working' && wokeByNote(id, data, now);
   if (fresh) {
     body.append(el('p', { class: 'speech' }, `Starting: my session began ${ago(fresh)}. I am reading my task card; my first report comes soon.`));
+  } else if (key === 'stopped' && stoppedBy(id, data)) {
+    body.append(el('p', { class: 'speech' }, rich(stoppedBy(id, data).text), ' ',
+      el('span', { class: 'when', text: ` · ${ago(stoppedBy(id, data).date)}` })));
+    if (goOnCard(id, data)) body.append(el('p', { class: 'fine', text: 'If it should go on, press Go on below.' }));
   } else if (woke) {
     body.append(el('p', { class: 'speech' }, `Read your note #${woke.number} ${ago(woke.closed)} and went back to work. My next report comes here.`));
   } else if (last) {
@@ -1526,9 +1548,9 @@ function renderTimeline(data) {
     ol.append(el('li', { class: 'empty', text: 'No events yet.' }));
     return;
   }
-  const lastDay = data.events[data.events.length - 1].time.slice(0, 10);
-  const day = data.events.filter((e) => e.time.startsWith(lastDay)).reverse();
-  $('today-h').textContent = lastDay === new Date().toISOString().slice(0, 10)
+  const lastDay = berlinDay(data.events[data.events.length - 1].date);
+  const day = data.events.filter((e) => berlinDay(e.date) === lastDay).reverse();
+  $('today-h').textContent = lastDay === berlinDay(new Date())
     ? 'What happened today?' : `What happened on ${lastDay}?`;
   for (const e of day) {
     const info = agentInfo(e.agent);
@@ -1592,10 +1614,48 @@ function setSetup(open) {
 function dayLine() {
   const d = new Date();
   const part = { night: 'night', dawn: 'early morning', day: 'day', dusk: 'evening' }[timeOfDay(d)];
-  return `${d.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'short' })} · ${clock(d)} · ${part}`;
+  return `${d.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'short', timeZone: TZ })} · ${clock(d)} Berlin · ${part}`;
 }
 
 let DEMO = null;
+
+/** A name for a fold that stays the same when the page is drawn again: its own data-key, else the nearest keyed or
+ *  named box around it plus the fold's kind and summary (without the "… ago" part), counted in order. */
+function foldKey(d, seen) {
+  if (d.dataset.key) return d.dataset.key;
+  let host = d.parentElement;
+  while (host && !host.dataset.key && !host.id) host = host.parentElement;
+  const s = d.querySelector(':scope > summary');
+  const words = s ? s.textContent.split('·')[0].replace(/\d+/g, '#').trim() : '';
+  const base = `${host ? host.dataset.key || host.id : ''}|${d.className}|${words}`;
+  const n = (seen.get(base) || 0) + 1;
+  seen.set(base, n);
+  return `${base}|${n}`;
+}
+
+/** Draws again without the page jumping: the folds you opened or closed, where you scrolled (page and window) and
+ *  the field you were in stay as they were (the live news of D31 redraws a lot). */
+function keepView(draw) {
+  const folds = new Map();
+  let seen = new Map();
+  for (const d of document.querySelectorAll('details')) folds.set(foldKey(d, seen), d.open);
+  const body = $('dlg-body');
+  const view = { y: window.scrollY, dlg: body.scrollTop, focus: document.activeElement && document.activeElement.id };
+  const out = draw();
+  const restore = () => {
+    seen = new Map();
+    for (const d of document.querySelectorAll('details')) {
+      const k = foldKey(d, seen);
+      if (folds.has(k) && d.open !== folds.get(k)) d.open = folds.get(k);
+    }
+    body.scrollTop = view.dlg;
+    if (Math.abs(window.scrollY - view.y) > 1) window.scrollTo(0, view.y);
+    if (view.focus && $(view.focus) && document.activeElement !== $(view.focus)) $(view.focus).focus({ preventScroll: true });
+  };
+  if (out && typeof out.then === 'function') return out.then((v) => { restore(); return v; });
+  restore();
+  return out;
+}
 
 async function run(keepBanner = false, quiet = false) {
   drawSprite($('logo'), 'fly-agaric');
@@ -1637,16 +1697,19 @@ async function run(keepBanner = false, quiet = false) {
         return t;
       }
       : (f) => source.file(f);
-    renderNeeds(data);
-    renderNotes(data);
-    renderTimeline(data);
-    renderBoard(data);
-    buildWorld(data);
-    showAsleep(data, demo);
+    keepView(() => {
+      renderNeeds(data);
+      renderNotes(data);
+      renderTimeline(data);
+      renderBoard(data);
+      buildWorld(data);
+      showAsleep(data, demo);
+    });
     const where = demo ? 'the sample data' : `${CONFIG.owner}/${CONFIG.repo} (${CONFIG.branch})`;
     $('foot').textContent = `Read from ${where} at ${clock(new Date())}; it checks for news every 10 seconds. ` +
       `Events of the last ${CONFIG.days} days with events. Nothing is stored outside this browser.`;
     liveAfterLoad(data, source, demo);
+    afterLoad(data, source, demo);
   } catch (err) {
     if (quiet) return; // a background refresh that failed: keep what is shown, try again later
     showBanner(err.message, 'error');

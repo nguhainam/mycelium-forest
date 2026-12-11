@@ -35,6 +35,7 @@ const INFO_STATES = {
   asleep: 'A note has waited in its mailbox for over 5 minutes: its session is probably asleep. Open the note: it shows how to wake it.',
   listening: 'Honey fungus only: waiting for your next note. It hands work on and does not wait for the mushroom it started.',
   starting: 'Its session just started; it is reading its task card and reports soon.',
+  stopped: 'It holds a task card but ended its turn: it said why (an "idle" event), or Honey fungus saw its session idle. If it should go on, open it and press Go on.',
   none: 'Never started yet.',
   answered: 'You answered all its letters; it reads your answer next time it runs, then its status moves on.',
 };

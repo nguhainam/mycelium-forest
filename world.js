@@ -46,7 +46,7 @@ function timeOfDay(d = new Date()) {
   // "?time=night" (or dawn, day, dusk) shows that time of day, to preview it.
   const forced = new URLSearchParams(location.search).get('time');
   if (SKIES[forced]) return forced;
-  const h = d.getHours() + d.getMinutes() / 60;
+  const h = berlinHour(d);
   if (h >= 21 || h < 5.5) return 'night';
   if (h < 7.5) return 'dawn';
   if (h >= 18.5) return 'dusk';
@@ -349,7 +349,10 @@ function stateKeyFor(id, data, now) {
   if (startedSilent(id, data, now)) return 'starting';
   // It handled one of your notes after its last event, so it is awake and acting on it (wokeByNote).
   const resting = ['report', 'pr_merged', 'handoff', 'idle', 'mac_free', 'quiet', 'needs_me', 'none'];
-  if (resting.includes(key) && wokeByNote(id, data, now)) return 'working';
+  const woke = wokeByNote(id, data, now);
+  const stop = stoppedBy(id, data);
+  if (stop && !(woke && woke.closed > stop.date)) return 'stopped';
+  if (resting.includes(key) && woke) return 'working';
   // Honey fungus hands work on and goes back to listening for notes; it does not wait for the mushroom it started.
   if (id === 'honey-fungus' && !['blocked', 'tests_failed'].includes(key) && data.roster.sessions &&
       data.roster.sessions['honey-fungus'] && honeyAwake(data).awake) return 'listening';
@@ -357,13 +360,24 @@ function stateKeyFor(id, data, now) {
   return key === 'needs_me' ? 'answered' : key;
 }
 
+/** Why a mushroom that holds a card has stopped (D32), or null: its own last event is "idle" (it ended its turn and
+ *  said why), or Honey fungus saw its session idle with the card open and wrote a "stopped" event about the card after
+ *  the mushroom's last event. Returns { text, date }. */
+function stoppedBy(id, data) {
+  const card = data.cards.find((c) => c.state === 'taken' && c.takenBy === id);
+  if (!card) return null;
+  const mine = data.events.filter((e) => e.agent === id);
+  const last = mine[mine.length - 1];
+  if (last && last.kind === 'idle') return { text: `Stopped: ${last.text}`, date: last.date };
+  const seen = data.events.filter((e) => e.kind === 'stopped' && e.task === card.id && (!last || e.date > last.date)).pop();
+  return seen ? { text: seen.text, date: seen.date } : null;
+}
+
 /** Builds the chambers and floor objects from the data, then starts drawing. */
 function buildWorld(data) {
   World.data = data;
   const now = Date.now();
   const list = $('chambers');
-  list.replaceChildren();
-  World.rooms = [];
   const ids = new Set(data.events.map((e) => e.agent));
   for (const s of Object.keys(data.roster.sessions || {})) ids.add(s);
   const shown = [];
@@ -378,6 +392,17 @@ function buildWorld(data) {
   const order = ['lions-mane', 'honey-fungus', 'fly-agaric', 'turkey-tail', 'oyster', 'hat-thrower'];
   shown.sort((a, b) => order.indexOf(agentInfo(a).id) - order.indexOf(agentInfo(b).id) || (a < b ? -1 : 1));
   World.activity = {};
+  // The same mushrooms as before: change their plates in place, so the forest does not blink (D32).
+  const before = World.rooms.filter((r) => r.character).map((r) => r.id);
+  if (before.length === shown.length && before.every((x, i) => x === shown[i]) && list.children.length === shown.length) {
+    for (const room of World.rooms.filter((r) => r.character)) updateChamber(room, data, now);
+    updateDeep(data);
+    buildFloor(data);
+    frame();
+    return;
+  }
+  list.replaceChildren();
+  World.rooms = [];
   for (const id of shown) {
     const info = agentInfo(id);
     const key = stateKeyFor(id, data, now);
@@ -386,9 +411,7 @@ function buildWorld(data) {
     const last = mine[mine.length - 1];
     World.activity[id] = mine.filter((e) => now - e.date < 6 * 3600000).length;
     const canvas = el('canvas', { width: String(CHAMBER.w), height: String(CHAMBER.h), 'aria-hidden': 'true' });
-    const woke = key === 'working' && wokeByNote(id, data, now);
-    const say = key === 'starting' ? 'Starting: reading my task card.'
-      : woke ? `Read your note #${woke.number}; back at work.` : last ? last.text : 'Not started yet.';
+    const say = chamberSay(id, key, last, data, now);
     const btn = el('button', {
       type: 'button',
       class: `chamber ${info.id === 'honey-fungus' ? 'hub' : ''}`,
@@ -421,10 +444,58 @@ function buildWorld(data) {
   start();
 }
 
+/** The line under a mushroom's plate. */
+function chamberSay(id, key, last, data, now) {
+  const woke = key === 'working' && wokeByNote(id, data, now);
+  const stop = key === 'stopped' && stoppedBy(id, data);
+  return key === 'starting' ? 'Starting: reading my task card.'
+    : woke ? `Read your note #${woke.number}; back at work.`
+      : stop ? stop.text : last ? last.text : 'Not started yet.';
+}
+
+/** Updates one chamber's plate, line and drawing state; a plate whose state changed glows briefly. */
+function updateChamber(room, data, now) {
+  const id = room.id;
+  const info = agentInfo(id);
+  const key = stateKeyFor(id, data, now);
+  const st = STATES[key] || STATES.working;
+  const mine = data.events.filter((e) => e.agent === id);
+  const last = mine[mine.length - 1];
+  World.activity[id] = mine.filter((e) => now - e.date < 6 * 3600000).length;
+  const say = chamberSay(id, key, last, data, now);
+  const chip = room.el.querySelector('.chip');
+  const line = room.el.querySelector('.say');
+  const word = `${st.icon} ${st.word}`;
+  if (chip.textContent !== word || line.textContent !== say) {
+    const plate = room.el.querySelector('.plate');
+    plate.classList.remove('news');
+    void plate.offsetWidth; // restart the glow
+    plate.classList.add('news');
+  }
+  chip.className = `chip ${st.cls}`;
+  chip.textContent = word;
+  line.textContent = say;
+  room.el.setAttribute('aria-label', `${agentLabel(id)}, ${info.role}: ${st.word}. ${say}`);
+  room.stateKey = key;
+}
+
+/** The task board's and journal's plates, in place. */
+function updateDeep(data) {
+  const subs = { store: `${data.cards.filter((c) => c.state !== 'done').length} open`, archive: `${eventsOfLastDay(data).length} entries` };
+  for (const room of World.rooms.filter((r) => !r.character)) {
+    const chip = room.el.querySelector('.chip');
+    const name = room.el.querySelector('.name').textContent;
+    if (chip && subs[room.id] && chip.textContent !== subs[room.id]) {
+      chip.textContent = subs[room.id];
+      room.el.setAttribute('aria-label', `${name}: ${subs[room.id]}`);
+    }
+  }
+}
+
 function eventsOfLastDay(data) {
   if (!data.events.length) return [];
-  const lastDay = data.events[data.events.length - 1].time.slice(0, 10);
-  return data.events.filter((e) => e.time.startsWith(lastDay));
+  const lastDay = berlinDay(data.events[data.events.length - 1].date);
+  return data.events.filter((e) => berlinDay(e.date) === lastDay);
 }
 
 function macState(data) {
@@ -446,9 +517,15 @@ function buildFloor(data) {
   ];
   for (const [id, kind, label, sub, cls, state, open] of spec) {
     const box = $(id);
-    const canvas = objectCanvas(kind);
-    box.replaceChildren(canvas, el('span', { class: 'plate small' }, el('span', { class: 'name', text: label }),
-      el('span', { class: `chip ${cls}`, text: sub })));
+    const had = box.querySelector('canvas.obj-art');
+    const canvas = had || objectCanvas(kind);
+    const plate = el('span', { class: 'plate small' }, el('span', { class: 'name', text: label }), el('span', { class: `chip ${cls}`, text: sub }));
+    const old = box.querySelector('.plate');
+    if (had && old) {
+      if (old.textContent !== plate.textContent) old.replaceWith(plate);
+    } else {
+      box.replaceChildren(canvas, plate);
+    }
     box.setAttribute('aria-label', `${label}: ${sub}`);
     box.onclick = () => { World.opener = box; open(); };
     World.objects.push({ kind, canvas, state });
@@ -713,6 +790,7 @@ const PANELS = {
   today: { title: 'Journal: what happened', node: 'timeline', art: null },
   tasks: { title: 'Task board: what is waiting', node: 'board', art: null },
   settings: { title: 'Connect to your Mycelium', node: 'setup', art: null },
+  alerts: { title: 'Notifications and the app', node: 'alerts', art: null },
 };
 
 function openDialog(title, portrait, content) {
@@ -782,10 +860,9 @@ function openAgent(id, opener) {
   World.redraw = () => {
     const body = $('dlg-body');
     // A form the owner opened (Start, Message, Model) stays as it is.
-    if (body.querySelector('.acts > .form:not([hidden]), details[open]')) return;
-    const top = body.scrollTop;
+    // Opened folds and the scroll place are kept by refreshOpenWindow (keepView).
+    if (body.querySelector('.acts > .form:not([hidden])')) return;
     body.replaceChildren(agentPanel(id, World.data));
-    body.scrollTop = top;
   };
   markSeen('agent', id);
 }
@@ -794,9 +871,7 @@ function openAgent(id, opener) {
  *  the letters, notes, journal and task board redraw by themselves. Never while the owner is typing in it. */
 function refreshOpenWindow() {
   if ($('dlg').hidden || typeof World.redraw !== 'function') return;
-  const keep = $('dlg-body').contains(document.activeElement) ? document.activeElement.id : '';
-  World.redraw();
-  if (keep && $(keep)) $(keep).focus();
+  keepView(() => World.redraw());
 }
 
 $('dlg-close').addEventListener('click', closeDialog);

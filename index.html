@@ -30,6 +30,7 @@
       </div>
       <div class="actions">
         <button type="button" id="hud-letters" class="hud-btn needs" hidden></button>
+        <button type="button" id="hud-bell" class="hud-btn" title="Notifications and the app" aria-label="Notifications">🔔</button>
         <button type="button" id="refresh" class="hud-btn" title="Read the latest from GitHub" aria-label="Refresh">↻</button>
         <button type="button" id="info" class="hud-btn" title="What everything means" aria-label="Cheat sheet">ⓘ</button>
         <button type="button" id="settings" class="hud-btn" title="Token and demo" aria-label="Settings">⚙</button>
@@ -98,6 +99,7 @@
       <p class="fine">The token is kept only in this browser (local storage) and sent only to api.github.com. Anyone
         who can use this browser can use it: on a shared device, choose "Forget the token" when done.</p>
     </section>
+    <section id="alerts" class="store-item alerts"></section>
     <div id="needs-list" class="stack store-item"></div>
     <ul id="notes" class="notes store-item"></ul>
     <div id="today" class="store-item">
@@ -136,5 +138,6 @@
   <script src="world.js"></script>
   <script src="info.js"></script>
   <script src="live.js"></script>
+  <script src="push.js"></script>
 </body>
 </html>

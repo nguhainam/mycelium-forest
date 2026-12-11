@@ -1,0 +1,321 @@
+/* Mycelium as an app, with notifications (D32).
+ *
+ * - The page registers sw.js, so Chrome (Pixel and Mac) can install it as an app, and so pushes can be shown.
+ * - Each device that turns notifications on gets a "device" issue in the private repo (label device, closed, title
+ *   "device: <name>"): its push address and what it wants to hear about. No mushroom acts on it; only the sender
+ *   (tools/notify.py, run beside Honey fungus's note watcher) reads it.
+ * - The sender keeps one issue of its own ("device: sender"): its public push key and when it last checked in.
+ * - A tap on a notification opens the page at #agent=<id>, #letters, #notes or #note=<n>.
+ * Nothing here talks to anything but api.github.com and this page's own files. */
+'use strict';
+
+const DEVICE_KEY = 'mycelium.device';
+const DEVICE_LABEL = 'device';
+const SENDER_STALE_MINUTES = 40;
+
+/** What a device can hear about; the third value is the default. Kinds match tools/notify.py. */
+const ALERT_KINDS = [
+  ['needs', 'A question for you', true],
+  ['blocked', 'A mushroom is blocked', true],
+  ['tests', 'Tests failing', true],
+  ['stopped', 'A mushroom stopped, or has been quiet for 45 minutes', true],
+  ['asleep', 'A note not picked up in 5 minutes (asleep?)', true],
+  ['done', 'A task card done', true],
+  ['merged', 'A pull request merged', false],
+  ['handoff', 'A hand-off between mushrooms', false],
+];
+
+const Push = { devices: null, sender: null, installPrompt: null, error: '' };
+
+// ------------------------------------------------------------------ the device issues
+
+/** Fields of a device or sender issue: "name: value" lines (names may hold digits: p256dh). */
+function deviceFields(body) {
+  const f = {};
+  for (const line of (body || '').split('\n')) {
+    const m = line.match(/^([a-z0-9]+): ?(.*)$/);
+    if (m) f[m[1]] = m[2].trim();
+  }
+  return f;
+}
+
+function deviceBody(f) {
+  const order = ['kind', 'name', 'state', 'key', 'endpoint', 'p256dh', 'auth', 'wants', 'mute', 'quiet', 'tz', 'test'];
+  return ['<!-- A device for Mycelium\'s notifications (D32). tools/notify.py reads it; no mushroom acts on it. -->',
+    ...order.filter((k) => f[k] != null && f[k] !== '').map((k) => `${k}: ${f[k]}`)].join('\n');
+}
+
+async function loadDevices(source) {
+  if (!source || !source.token) return;
+  const url = `${source.base}/issues?labels=${DEVICE_LABEL}&state=all&creator=${CONFIG.owner}&per_page=50`;
+  const res = await source.request(url, 'application/vnd.github+json', {}, 'read the notes (issues) of');
+  const list = (await res.json()).filter((i) => !i.pull_request && i.title.startsWith('device: '))
+    .map((i) => ({ number: i.number, title: i.title, updated: new Date(i.updated_at), f: deviceFields(i.body) }));
+  Push.sender = list.find((d) => d.f.kind === 'sender') || null;
+  Push.devices = list.filter((d) => d.f.kind === 'device');
+}
+
+async function saveDevice(source, number, f) {
+  const json = { 'Content-Type': 'application/json' };
+  const what = 'change notes (issues) in';
+  if (number) {
+    await source.request(`${source.base}/issues/${number}`, 'application/vnd.github+json',
+      { method: 'PATCH', headers: json, body: JSON.stringify({ title: `device: ${f.name}`, body: deviceBody(f) }) }, what);
+    return number;
+  }
+  const res = await source.request(`${source.base}/issues`, 'application/vnd.github+json', { method: 'POST', headers: json,
+    body: JSON.stringify({ title: `device: ${f.name}`, body: deviceBody(f), labels: [DEVICE_LABEL] }) }, 'open notes (issues) in');
+  const i = await res.json();
+  // Closed at once: a device is a setting, not a note, so no watcher or mushroom ever reads it as one.
+  await source.request(`${source.base}/issues/${i.number}`, 'application/vnd.github+json',
+    { method: 'PATCH', headers: json, body: JSON.stringify({ state: 'closed' }) }, what);
+  return i.number;
+}
+
+function myDevice() {
+  const n = Number(localStorage.getItem(DEVICE_KEY) || 0);
+  return (Push.devices || []).find((d) => d.number === n) || null;
+}
+
+function senderAge() {
+  if (!Push.sender || !Push.sender.f.last) return null;
+  const t = Date.parse(Push.sender.f.last);
+  return Number.isNaN(t) ? null : (Date.now() - t) / 60000;
+}
+
+// ------------------------------------------------------------------ the browser's side
+
+function pushSupported() {
+  return 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+}
+
+function keyBytes(b64) {
+  const s = atob(b64.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - (b64.length % 4)) % 4));
+  return Uint8Array.from(s, (c) => c.charCodeAt(0));
+}
+
+async function subscribe(key) {
+  const reg = await navigator.serviceWorker.ready;
+  const old = await reg.pushManager.getSubscription();
+  if (old) await old.unsubscribe();
+  const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(key) });
+  const j = sub.toJSON();
+  return { endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth, key };
+}
+
+function guessName() {
+  const ua = navigator.userAgent;
+  if (/Android/.test(ua)) return 'Android phone';
+  if (/iPhone|iPad/.test(ua)) return 'iPhone';
+  if (/Macintosh/.test(ua)) return 'Mac';
+  return 'This computer';
+}
+
+function installed() {
+  return window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+}
+
+/** After a load: keep this device's push address in step with the sender's key (a new sender machine makes a new key,
+ *  and the push service can drop an address). Quiet: only fixes what it can without asking. */
+async function keepSubscribed(source) {
+  if (!pushSupported() || Notification.permission !== 'granted' || !source || !source.token) return;
+  await loadDevices(source);
+  const d = myDevice();
+  const key = Push.sender && Push.sender.f.key;
+  if (!d || d.f.state === 'off' || !key) return;
+  if (d.f.key === key && d.f.state === 'on') return;
+  const sub = await subscribe(key);
+  await saveDevice(source, d.number, { ...d.f, ...sub, state: 'on' });
+  await loadDevices(source);
+}
+
+// ------------------------------------------------------------------ the Notifications window
+
+function checks(list, chosen) {
+  return el('div', { class: 'checks' }, ...list.map(([value, label]) => {
+    const box = el('input', { type: 'checkbox', value });
+    box.checked = chosen.includes(value);
+    return el('label', { class: 'check' }, box, ` ${label}`);
+  }));
+}
+
+function checked(box) {
+  return [...box.querySelectorAll('input:checked')].map((i) => i.value);
+}
+
+function hourSelect(value, label) {
+  const s = el('select', { 'aria-label': label });
+  for (let h = 0; h < 24; h++) {
+    const o = el('option', { value: String(h), text: `${String(h).padStart(2, '0')}:00` });
+    if (String(h) === value) o.selected = true;
+    s.append(o);
+  }
+  return s;
+}
+
+function senderLine() {
+  const age = senderAge();
+  if (age == null) {
+    return el('p', { class: 'fine' }, el('strong', { text: '⚠ The sender has not started yet. ' }),
+      'Honey fungus starts it (tools/notify.py) next to its note watcher; until then nothing is sent.');
+  }
+  if (age > SENDER_STALE_MINUTES) {
+    return el('p', { class: 'fine' }, el('strong', { text: `⚠ The sender last checked in ${ago(new Date(Date.now() - age * 60000))}. ` }),
+      'Honey fungus\'s session is probably asleep, so nothing is sent: open it and send "Check your mailbox".');
+  }
+  return el('p', { class: 'fine' }, el('strong', { text: '✓ The sender is running' }),
+    ` (checked in ${ago(new Date(Date.now() - age * 60000))}).`);
+}
+
+function installBox() {
+  if (installed()) return el('p', { class: 'fine', text: '✓ Opened as an app.' });
+  const box = el('div', { class: 'install' }, el('h3', { text: 'Install it as an app' }));
+  if (Push.installPrompt) {
+    const b = el('button', { type: 'button', class: 'small', text: 'Install the app' });
+    b.addEventListener('click', async () => { Push.installPrompt.prompt(); await Push.installPrompt.userChoice; Push.installPrompt = null; b.disabled = true; });
+    box.append(el('p', {}, b));
+  }
+  box.append(el('ul', { class: 'fine' },
+    el('li', {}, el('strong', { text: 'Pixel phone: ' }), 'in Chrome, the ⋮ menu → Add to home screen → Install.'),
+    el('li', {}, el('strong', { text: 'Mac: ' }), 'in Chrome, the install icon at the right of the address bar (or ⋮ → Cast, save and share → Install page as app).')));
+  return box;
+}
+
+function renderAlerts() {
+  const box = $('alerts');
+  if (!box) return;
+  box.replaceChildren();
+  box.append(installBox(), el('h3', { text: 'Notifications on this device' }));
+  const source = Push.source;
+  if (!source || !source.token) {
+    box.append(el('p', { class: 'fine', text: 'Connect first (Settings ⚙): the settings are kept in your private repo.' }));
+    return;
+  }
+  if (!pushSupported()) {
+    box.append(el('p', { class: 'fine', text: 'This browser cannot get notifications. Use Chrome on the Pixel phone and on the Mac (Safari would need Apple\'s push server, which the sender cannot reach).' }));
+    return;
+  }
+  if (Push.devices == null) {
+    box.append(el('p', { class: 'fine', text: Push.error || 'Reading the settings…' }));
+    return;
+  }
+  box.append(senderLine());
+  const status = el('p', { class: 'sent', role: 'status' });
+  const busy = async (btn, work) => {
+    btn.disabled = true;
+    status.textContent = 'Saving…';
+    try { await work(); await loadDevices(source); renderAlerts(); } catch (err) { status.textContent = err.message; btn.disabled = false; }
+  };
+  const d = myDevice();
+  if (Notification.permission === 'denied') {
+    box.append(el('p', { class: 'fine', text: 'Notifications are blocked for this page in the browser\'s settings. Allow them there (site settings → Notifications), then come back.' }));
+  }
+  if (!d || d.f.state === 'off') {
+    const key = Push.sender && Push.sender.f.key;
+    const name = el('input', { type: 'text', value: d ? d.f.name : guessName(), 'aria-label': 'Name of this device' });
+    const on = el('button', { type: 'button', class: 'send', text: 'Turn on notifications here' });
+    on.disabled = !key || Notification.permission === 'denied';
+    on.addEventListener('click', () => busy(on, async () => {
+      if (await Notification.requestPermission() !== 'granted') throw new Error('The browser did not allow notifications.');
+      const sub = await subscribe(key);
+      const f = { kind: 'device', name: name.value.trim() || guessName(), state: 'on', ...sub,
+        wants: d ? d.f.wants : ALERT_KINDS.filter((k) => k[2]).map((k) => k[0]).join(','), mute: d ? d.f.mute : '',
+        quiet: d ? d.f.quiet : '', tz: TZ };
+      localStorage.setItem(DEVICE_KEY, String(await saveDevice(source, d ? d.number : null, f)));
+    }));
+    box.append(el('label', { text: 'Name of this device' }), name, el('div', { class: 'row' }, on, status));
+    if (!key) box.append(el('p', { class: 'fine', text: 'The button works once the sender has started (it makes the key the browser needs).' }));
+  } else {
+    const f = d.f;
+    if (f.state === 'gone') box.append(el('p', { class: 'fine', text: '⚠ The push service dropped this device\'s address; it is renewed now.' }));
+    const kinds = checks(ALERT_KINDS.map(([k, label]) => [k, label]), (f.wants || '').split(','));
+    const muted = (f.mute || '').split(',').filter(Boolean);
+    const ids = (World.data ? World.rooms.filter((r) => r.character).map((r) => r.id) : []);
+    const who = checks(ids.map((id) => [id, agentLabel(id)]), ids.filter((id) => !muted.includes(id)));
+    const [qa, qb] = (f.quiet || '').split('-');
+    const quietOn = el('input', { type: 'checkbox' });
+    quietOn.checked = Boolean(f.quiet);
+    const from = hourSelect(qa || '22', 'Quiet from');
+    const to = hourSelect(qb || '7', 'Quiet until');
+    const save = el('button', { type: 'button', class: 'send', text: 'Save' });
+    save.addEventListener('click', () => busy(save, () => saveDevice(source, d.number, {
+      ...f, wants: checked(kinds).join(','), mute: ids.filter((id) => !checked(who).includes(id)).join(','),
+      quiet: quietOn.checked ? `${from.value}-${to.value}` : '', tz: TZ,
+    })));
+    const test = el('button', { type: 'button', class: 'small', text: 'Send a test' });
+    test.addEventListener('click', () => busy(test, () => saveDevice(source, d.number, { ...f, test: new Date().toISOString() })));
+    const off = el('button', { type: 'button', class: 'small', text: 'Turn off here' });
+    off.addEventListener('click', () => busy(off, async () => {
+      const reg = await navigator.serviceWorker.ready;
+      const sub = await reg.pushManager.getSubscription();
+      if (sub) await sub.unsubscribe();
+      await saveDevice(source, d.number, { ...f, state: 'off', endpoint: '', p256dh: '', auth: '' });
+    }));
+    box.append(el('p', {}, el('strong', { text: `✓ On for "${f.name}".` }),
+      f.test ? ` Last test asked ${ago(new Date(f.test))}: it should arrive within a minute.` : ''),
+    el('h4', { text: 'Tell me about' }), kinds,
+    el('h4', { text: 'From' }), who,
+    el('h4', { text: 'Quiet hours (Berlin time)' }), el('label', { class: 'check' }, quietOn, ' No notifications from '), from, ' to ', to,
+    el('div', { class: 'row' }, save, test, off, status));
+  }
+  const others = Push.devices.filter((x) => x !== d);
+  if (others.length) {
+    box.append(el('h4', { text: 'Your other devices' }), el('ul', { class: 'fine' },
+      ...others.map((x) => el('li', { text: `${x.f.name}: ${x.f.state === 'on' ? 'on' : x.f.state === 'gone' ? 'address dropped (opening the app there renews it)' : 'off'}` }))));
+  }
+}
+
+async function openAlerts() {
+  openPanel('alerts');
+  renderAlerts();
+  try { Push.error = ''; await loadDevices(Push.source); } catch (err) { Push.error = err.message; }
+  renderAlerts();
+}
+
+// ------------------------------------------------------------------ opening a notification
+
+/** Opens the window a notification points at: #agent=<id>, #letters, #notes or #note=<n>. */
+function openTarget(href) {
+  const hash = new URL(href, location.href).hash.slice(1);
+  if (!hash || !World.data) return;
+  history.replaceState(null, '', location.pathname + location.search);
+  const [what, value] = hash.split('=');
+  if (what === 'agent') {
+    const btn = document.querySelector(`.chamber[data-agent="${CSS.escape(value || '')}"]`);
+    if (btn) openAgent(value, btn);
+  } else if (what === 'letters' || what === 'notes' || what === 'alerts') {
+    if (what === 'alerts') openAlerts(); else openPanel(what);
+  } else if (what === 'note') {
+    openPanel('notes');
+    const d = document.querySelector(`#notes details[data-key="note-${CSS.escape(value || '')}"]`);
+    if (d) { d.open = true; d.scrollIntoView({ block: 'start' }); }
+  }
+}
+
+/** Called by run() after every load. */
+function afterLoad(data, source, demo) {
+  Push.source = demo ? null : source;
+  if (!Push.opened) {
+    Push.opened = true;
+    if (location.hash) openTarget(location.href);
+    if (!demo) keepSubscribed(source).then(updateBell, () => {});
+  }
+  updateBell();
+}
+
+function updateBell() {
+  const b = $('hud-bell');
+  if (!b) return;
+  const d = myDevice();
+  const age = senderAge();
+  const warn = d && d.f.state === 'on' && (age == null || age > SENDER_STALE_MINUTES);
+  b.textContent = warn ? '🔔⚠' : '🔔';
+  b.title = warn ? 'Notifications: the sender is not running' : 'Notifications and the app';
+}
+
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+  navigator.serviceWorker.addEventListener('message', (ev) => { if (ev.data && ev.data.open) openTarget(ev.data.open); });
+}
+window.addEventListener('beforeinstallprompt', (ev) => { ev.preventDefault(); Push.installPrompt = ev; });
+$('hud-bell').addEventListener('click', () => { World.opener = $('hud-bell'); openAlerts(); });

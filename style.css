@@ -578,3 +578,18 @@ p.a-q, p.a-a { margin: 0; }
 .wake .row { margin: 0; }
 .waits { margin: 4px 0 0; }
 .waits .warn { display: block; margin-top: 4px; color: #8a5a00; }
+
+/* Notifications and the app (push.js, D32) */
+.alerts h3 { margin: 4px 0 6px; }
+.alerts h4 { margin: 14px 0 4px; font-size: 14px; }
+.alerts .install { border-bottom: 1px dashed var(--line, #d8cbb2); padding-bottom: 8px; margin-bottom: 10px; }
+.alerts .install ul { margin: 4px 0 0; padding-left: 18px; }
+.alerts input[type=text], .alerts select { font-size: 16px; }
+.alerts input[type=text] { width: 100%; max-width: 320px; box-sizing: border-box; }
+.checks { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 2px 12px; }
+.check { display: flex; align-items: center; gap: 6px; min-height: 32px; }
+.check input { width: 18px; height: 18px; margin: 0; flex: none; }
+.alerts .row { flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.plate.news { animation: news 2.4s ease-out 1; }
+@keyframes news { 0%, 30% { box-shadow: 0 0 0 3px var(--gold, #e0b040); } 100% { box-shadow: 0 0 0 0 transparent; } }
+@media (prefers-reduced-motion: reduce) { .plate.news { animation: none; } }
