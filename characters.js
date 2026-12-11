@@ -12,9 +12,9 @@ const PALETTES = {
   'fly-agaric': { cap: '#c8352b', capShade: '#8f2219', spot: '#f6efe2', gill: '#eadfc4', body: '#f2e6cc', bodyShade: '#d6c4a0' },
   'honey-fungus': { cap: '#d99a35', capShade: '#a8701f', spot: '#7a4d14', gill: '#f0d9a6', body: '#f0dfb8', bodyShade: '#cdb27f' },
   'turkey-tail': { bands: ['#5b3a24', '#9a6a42', '#c9a46e', '#56718a', '#e6d6b8'], body: '#eddcbc', bodyShade: '#c8ad80' },
-  oyster: { cap: '#b3bec7', capShade: '#7f8d99', gill: '#dfe5e9', body: '#ece8e0', bodyShade: '#c4bdb0', glasses: '#a07e5e' },
+  oyster: { cap: '#a5805c', capShade: '#74553b', gill: '#ecdfca', body: '#efe7da', bodyShade: '#c9b9a2', glasses: '#4b3527' },
   'hat-thrower': { body: '#cdeee6', bodyShade: '#93cfc2', shine: '#ffffff', hat: '#1d1a1f', hatShine: '#5c5866' },
-  'lions-mane': { mane: '#f3eee2', maneShade: '#cfc6b2', body: '#f6f1e6', bodyShade: '#d8cfbc' },
+  'lions-mane': { mane: '#f6f1e4', maneShade: '#d9cfba', maneDeep: '#b5a88e', body: '#f6f1e6', bodyShade: '#d8cfbc' },
 };
 
 /** A pixel buffer: colour strings or null, with a few shape helpers. */
@@ -65,11 +65,11 @@ function body(px, pal, o) {
   if (o.armsUp) {
     px.rect(left - 2, top + 1, 2, 2, pal.body);
     px.rect(left - 4, top, 2, 2, pal.body);
-    px.rect(left + width, top + 1, 2, 2, pal.bodyShade);
-    px.rect(left + width + 2, top, 2, 2, pal.bodyShade);
+    px.rect(left + width, top + 1, 2, 2, pal.body);
+    px.rect(left + width + 2, top, 2, 2, pal.body);
   } else {
     px.rect(left - 2, top + 3, 2, 3, pal.body);
-    px.rect(left + width, top + 3, 2, 3, pal.bodyShade);
+    px.rect(left + width, top + 3, 2, 3, pal.body);
   }
   // Feet.
   px.rect(left, bottom + 1, 3, 1, pal.bodyShade);
@@ -93,13 +93,13 @@ function face(px, pal, o) {
   const my = ey + 3;
   if (o.asleep) px.set(Math.round((lx + rx) / 2), my, '#7a3a2c');
   else if (o.worried) { px.rect(lx + 1, my + 1, rx - lx - 1, 1, '#7a3a2c'); px.set(lx + 1, my, '#7a3a2c'); px.set(rx - 1, my, '#7a3a2c'); }
-  else { px.rect(lx + 1, my, rx - lx - 1, 1, '#7a3a2c'); px.set(lx, my - 1, null); }
+  else px.rect(lx + 1, my, rx - lx - 1, 1, '#7a3a2c');
 }
 
 const BUILD = {
   'fly-agaric'(px, pal, o) {
     body(px, pal, o);
-    px.ellipse(11.5, 14, 11, 10, (x, y, dx, dy) => (dy > 0.55 ? pal.capShade : pal.cap), (x, y, dx, dy) => dy < 0.75 && y < 14);
+    px.ellipse(12, 14, 11, 10, (x, y, dx, dy) => (dy > 0.55 ? pal.capShade : pal.cap), (x, y, dx, dy) => dy < 0.75 && y < 14);
     px.rect(3, 13, 18, 1, pal.capShade);
     for (const [x, y, w] of [[6, 7, 2], [11, 5, 3], [16, 8, 2], [9, 10, 2], [3, 11, 2], [19, 11, 2], [14, 11, 1]]) px.rect(x, y, w, w > 2 ? 2 : w, pal.spot);
     px.rect(6, 14, 12, 1, pal.gill);
@@ -113,7 +113,7 @@ const BUILD = {
       px.ellipse(sx + 1, 23 - h, 3, 2.2, pal.cap, (x, y) => y < 23 - h + 0.5);
     }
     body(px, pal, o);
-    px.ellipse(11.5, 14, 10, 8, (x, y, dx, dy) => (dy > 0.5 ? pal.capShade : pal.cap), (x, y) => y < 14);
+    px.ellipse(12, 14, 10, 8, (x, y, dx, dy) => (dy > 0.5 ? pal.capShade : pal.cap), (x, y) => y < 14);
     for (const [x, y] of [[8, 8], [12, 7], [15, 9], [6, 11], [10, 11], [17, 12], [13, 12]]) px.set(x, y, pal.spot);
     px.rect(5, 14, 14, 1, pal.gill);
     px.outline(INK);
@@ -122,7 +122,7 @@ const BUILD = {
   'turkey-tail'(px, pal, o) {
     body(px, pal, o);
     // A fan of coloured bands, like the real turkey tail's rings.
-    px.ellipse(11.5, 15, 12, 11, (x, y, dx, dy) => {
+    px.ellipse(12, 15, 12, 11, (x, y, dx, dy) => {
       const r = Math.sqrt(dx * dx + dy * dy);
       return pal.bands[Math.min(pal.bands.length - 1, Math.floor((1 - r) * 6.5))];
     }, (x, y) => y < 14);
@@ -134,7 +134,7 @@ const BUILD = {
   oyster(px, pal, o) {
     body(px, pal, o);
     // A wide, shell-like cap with gill lines, centred over the body.
-    px.ellipse(11.5, 13, 11, 8, (x, y, dx, dy) => (dy > 0.45 ? pal.capShade : pal.cap), (x, y) => y < 14);
+    px.ellipse(12, 13, 11, 8, (x, y, dx, dy) => (dy > 0.45 ? pal.capShade : pal.cap), (x, y) => y < 14);
     for (const x of [4, 7, 10, 13, 16, 19]) px.rect(x, 12, 1, 2, pal.capShade);
     px.rect(3, 14, 18, 1, pal.gill);
     px.outline(INK);
@@ -150,30 +150,51 @@ const BUILD = {
   'hat-thrower'(px, pal, o) {
     // A clear stalk with a swollen bulb and a black hat on top.
     body(px, pal, { ...o, left: 8, width: 8 });
-    px.ellipse(11.5, 12, 6, 7, (x, y, dx) => (dx > 0.45 ? pal.bodyShade : pal.body), () => true);
+    px.ellipse(12, 12, 6, 7, (x, y, dx) => (dx > 0.45 ? pal.bodyShade : pal.body), () => true);
     px.set(9, 8, pal.shine); px.set(9, 9, pal.shine); px.set(10, 7, pal.shine);
+    // Little arms that stick out evenly on both sides of the round head.
+    if (!o.armsUp) {
+      px.rect(4, 15, 2, 3, pal.body);
+      px.rect(18, 15, 2, 3, pal.body);
+    }
     if (!o.hatOff) {
-      px.ellipse(11.5, 5, 4, 3, pal.hat, () => true);
+      px.ellipse(12, 5, 4, 3, pal.hat, () => true);
       px.set(10, 3, pal.hatShine);
     }
     px.outline(INK);
     face(px, pal, { ...o, eyes: [9, 14], eyeY: 12 });
   },
   'lions-mane'(px, pal, o) {
-    body(px, pal, { ...o, top: 16 });
-    // A shaggy white mane of hanging spines around the face.
-    px.ellipse(11.5, 12, 10, 8, (x, y, dx, dy) => (dx > 0.5 || dy > 0.6 ? pal.maneShade : pal.mane), () => true);
-    const fringe = [3, 5, 2, 4, 6, 3, 5, 2, 4, 6, 3, 5, 2, 4, 5, 3, 4];
-    for (let i = 0; i < fringe.length; i++) {
-      const x = 3 + i;
-      for (let y = 17; y < 17 + fringe[i]; y++) if (x < 7 || x > 16 || y < 17) px.set(x, y, (i % 2 ? pal.maneShade : pal.mane));
+    body(px, pal, { ...o, top: 17, left: 8, width: 8 });
+    // A shaggy ball whose long spines hang down like a beard; the same on both sides.
+    const side = (x) => (x < 12 ? 11 - x : x - 12); // distance from the middle, so both halves match
+    const spine = (x, y, dx) => {
+      const stripe = y >= 14 && side(x) % 2 === 1; // stripes only below the face
+      if (dx > 0.6) return stripe ? pal.maneDeep : pal.maneShade;
+      return stripe ? pal.maneShade : pal.mane;
+    };
+    px.ellipse(12, 10, 9.5, 7.5, (x, y, dx) => spine(x, y, dx));
+    // The spines hang below the ball as a ragged fringe.
+    const hang = [4, 3, 5, 3, 4, 2, 3, 1]; // how far each column hangs, from the middle outwards
+    for (let d = 0; d < hang.length; d++) {
+      for (const x of [11 - d, 12 + d]) {
+        for (let y = 15; y < 15 + hang[d]; y++) px.set(x, y, spine(x, y, (x + 0.5 - 12) / 9.5));
+      }
     }
-    for (const x of [6, 9, 12, 15, 17]) px.set(x, 5 + (x % 3), pal.maneShade);
-    // An opening in the mane for the face.
-    px.ellipse(11.5, 13.5, 5, 3.6, pal.body, () => true);
+    // Arms poke out from under the spines.
+    if (o.armsUp) {
+      px.rect(1, 11, 2, 2, pal.body); px.rect(21, 11, 2, 2, pal.body);
+    } else {
+      px.rect(3, 18, 2, 2, pal.body); px.rect(19, 18, 2, 2, pal.body);
+    }
+    // An opening in the spines for the face.
+    px.ellipse(12, 10.5, 6.5, 4.5, pal.maneShade); // a soft ring around the face
+    px.ellipse(12, 10.5, 5.5, 3.5, pal.body);
     px.outline(INK);
-    face(px, pal, { ...o, eyes: [9, 14], eyeY: 12 });
+    face(px, pal, { ...o, eyes: [9, 14], eyeY: 9 });
   },
+
+
 };
 
 const charCache = new Map();
