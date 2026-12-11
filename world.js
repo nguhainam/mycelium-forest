@@ -345,6 +345,7 @@ function stateKeyFor(id, data, now) {
   const { key } = agentStateKey(id, data.events, now);
   const needs = collectNeeds(data).some((n) => (n.from || 'honey-fungus') === id);
   if (needs) return 'needs_me';
+  if ((data.notes || []).some((n) => handler(n.fields || {}) === id && stuck(n))) return 'asleep';
   if (startedSilent(id, data, now)) return 'starting';
   // Honey fungus hands work on and goes back to listening for notes; it does not wait for the mushroom it started.
   if (id === 'honey-fungus' && !['blocked', 'tests_failed'].includes(key) && data.roster.sessions &&

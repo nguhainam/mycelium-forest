@@ -60,6 +60,7 @@ const STATES = {
   answered: { icon: '✓', word: 'Answered', cls: 'st-rest' },
   starting: { icon: '▶', word: 'Starting', cls: 'st-work' },
   listening: { icon: '◡', word: 'Listening', cls: 'st-rest' },
+  asleep: { icon: '⚠', word: 'Asleep?', cls: 'st-needs' },
 };
 const QUIET_HOURS = 12;
 
@@ -560,8 +561,40 @@ function listening() {
 
 function noteState(n) {
   if (n.state !== 'open') return { icon: '✓', word: 'Handled', cls: 'st-done' };
-  if ((n.labels || []).includes('waiting')) return { icon: '⏳', word: `Waiting for ${agentLabel(handler(n.fields || {}))}`, cls: 'st-work' };
+  if ((n.labels || []).includes('waiting')) {
+    const who = handler(n.fields || {});
+    if (stuck(n)) return { icon: '⚠', word: `${agentLabel(who)} has not picked it up`, cls: 'st-needs' };
+    return { icon: '⏳', word: `Waiting for ${agentLabel(who)}`, cls: 'st-work' };
+  }
   return { icon: '⏳', word: 'Waiting for Honey fungus', cls: 'st-work' };
+}
+
+/** A note in a running mushroom's mailbox for more than 5 minutes: its watcher should have woken it within about a
+ *  minute, so its session is probably asleep (its cloud machine was put away while idle). Only the owner can wake it:
+ *  open the session and send a line (D31). */
+const STUCK_MINUTES = 5;
+function stuck(n) {
+  if (n.state !== 'open' || !(n.labels || []).includes('waiting')) return null;
+  const who = handler(n.fields || {});
+  const data = typeof World !== 'undefined' ? World.data : null;
+  const session = data && data.roster && data.roster.sessions ? data.roster.sessions[who] : null;
+  if (!session || Date.now() - n.created < STUCK_MINUTES * 60000) return null;
+  return session;
+}
+
+/** The line that wakes a sleeping mushroom and has it read its mailbox. */
+const WAKE_LINE = 'Check your mailbox: read the notes waiting for you (agents/COMMON.md 3.2) and start your note watcher again.';
+
+function wakeHint(session, who) {
+  const copy = el('button', { type: 'button', class: 'small', text: 'Copy the line' });
+  copy.addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText(WAKE_LINE); copy.textContent = 'Copied ✓'; } catch { copy.textContent = 'Copy failed: select the line'; }
+  });
+  return el('div', { class: 'wake' },
+    el('p', {}, el('strong', { text: `${agentLabel(who)} seems asleep. ` }),
+      'Its session has not read this note. Open it, paste this line and send it:'),
+    el('p', { class: 'pre wake-line', text: WAKE_LINE }),
+    el('p', { class: 'row' }, copy, safeLink(session.url, `Open ${agentLabel(who)}'s session ↗`)));
 }
 
 let sendNote = async () => { throw new Error('Not connected.'); };
@@ -1155,8 +1188,11 @@ function noteItem(n, notes) {
       el('span', { class: 'note-meta' }, el('span', { class: `badge ${st.cls}`, text: `${st.icon} ${st.word}` }),
         el('span', { class: 'when', text: ` ${ago(n.created)}` })),
       last ? el('span', { class: 'note-last' }, el('strong', { text: `${agentLabel(last.who)}: ` }), last.line) : null)));
+  const asleep = stuck(n) || (threads(notes).followUps.get(n.number) || []).map(stuck).find(Boolean);
+  if (asleep) fold.append(wakeHint(asleep, handler(f)));
   fold.append(conversation(n, notes, null));
   li.append(fold);
+  if (asleep) fold.open = true;
   const all = [n, ...(threads(notes).followUps.get(n.number) || [])];
   const on = !isArchived(n);
   const b = el('button', { type: 'button', class: 'small quiet', text: on ? 'Archive' : 'Bring back' });
@@ -1521,6 +1557,7 @@ async function run(keepBanner = false, quiet = false) {
   try {
     const data = await loadAll(source);
     data.connected = true;
+    World.data = data; // the roster is needed while drawing the notes (stuck notes), before the forest is built
     sendNote = (title, body) => source.sendNote(title, body);
     archiveNote = (number, on) => source.archiveNote(number, on);
     readFile = demo

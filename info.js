@@ -32,6 +32,7 @@ const INFO_STATES = {
   pr_merged: 'Its pull request was merged.',
   idle: 'Nothing to do right now.',
   quiet: 'No news from it for 12 hours.',
+  asleep: 'A note has waited in its mailbox for over 5 minutes: its session is probably asleep. Open the note: it shows how to wake it.',
   listening: 'Honey fungus only: waiting for your next note. It hands work on and does not wait for the mushroom it started.',
   starting: 'Its session just started; it is reading its task card and reports soon.',
   none: 'Never started yet.',
