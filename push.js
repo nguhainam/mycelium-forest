@@ -28,7 +28,9 @@ const ALERT_KINDS = [
   ['handoff', 'A hand-off between mushrooms', false],
 ];
 
-const Push = { devices: null, sender: null, installPrompt: null, error: '' };
+const Push = { devices: null, sender: null, notices: [], loadedAt: 0, installPrompt: null, error: '' };
+const SEEN_KEY = 'mycelium.seenNotices'; // time of the newest notification this browser has shown in the list
+const RELOAD_SECONDS = 60; // how often the page reads the sender's list for the bell's count
 
 // ------------------------------------------------------------------ the device issues
 
@@ -53,9 +55,63 @@ async function loadDevices(source) {
   const url = `${source.base}/issues?labels=${DEVICE_LABEL}&state=all&creator=${CONFIG.owner}&per_page=50`;
   const res = await source.request(url, 'application/vnd.github+json', {}, 'read the notes (issues) of');
   const list = (await res.json()).filter((i) => !i.pull_request && i.title.startsWith('device: '))
-    .map((i) => ({ number: i.number, title: i.title, updated: new Date(i.updated_at), f: deviceFields(i.body) }));
+    .map((i) => ({ number: i.number, title: i.title, updated: new Date(i.updated_at), f: deviceFields(i.body), body: i.body }));
   Push.sender = list.find((d) => d.f.kind === 'sender') || null;
   Push.devices = list.filter((d) => d.f.kind === 'device');
+  Push.notices = noticesOf(Push.sender ? Push.sender.body : '');
+  Push.loadedAt = Date.now();
+}
+
+/** The sender's list of recent notifications (D38): "notice: {json}" lines, newest first. */
+function noticesOf(body) {
+  const out = [];
+  for (const line of (body || '').split('\n')) {
+    if (!line.startsWith('notice: ')) continue;
+    try {
+      const n = JSON.parse(line.slice(8));
+      const date = new Date(n.t);
+      if (!Number.isNaN(date.getTime())) out.push({ ...n, date });
+    } catch { /* a broken line is skipped */ }
+  }
+  return out;
+}
+
+function unseen(since) {
+  const seen = since != null ? since : Date.parse(localStorage.getItem(SEEN_KEY) || '') || 0;
+  return Push.notices.filter((n) => n.date.getTime() > seen);
+}
+
+/** The list of recent notifications, newest first: the ones not seen here yet are marked; a tap opens the place. */
+function renderNotices() {
+  const box = $('notice-list');
+  if (!box) return;
+  box.replaceChildren();
+  if (!Push.sender) {
+    box.append(el('p', { class: 'fine', text: Push.devices == null ? 'Reading the list…' : 'No notifications yet: the sender has not run.' }));
+    return;
+  }
+  if (!Push.notices.length) {
+    box.append(el('p', { class: 'fine', text: 'No notifications yet.' }));
+    return;
+  }
+  // Marked new: newer than what was seen before this window opened (it draws again while open).
+  const fresh = new Set(unseen(Push.seenAtOpen));
+  const today = berlinDay(new Date());
+  const list = el('ul', { class: 'notices' });
+  for (const n of Push.notices) {
+    // Today's show the time; older ones the day (Berlin) above it.
+    const when = berlinDay(n.date) === today ? [clock(n.date)] : [berlinDay(n.date).slice(5).split('-').reverse().join('.') + '.', clock(n.date)];
+    const to = n.to && n.to.length ? `sent to ${n.to.join(', ')}` : 'not sent to any device (quiet hours, muted or turned off)';
+    const item = el('button', { type: 'button', class: 'notice' + (fresh.has(n) ? ' new' : '') },
+      el('span', { class: 'when' }, ...when.map((w) => el('span', { text: w }))), sprite(agentInfo(n.a || 'honey-fungus').sprite, 'small'),
+      el('span', { class: 'what' }, el('strong', { text: n.ti || '' }), el('span', { text: n.b || '' }),
+        el('span', { class: 'to', text: to })));
+    item.addEventListener('click', () => openTarget(new URL(n.u || '#alerts', location.href).href));
+    list.append(el('li', {}, item));
+  }
+  box.append(list);
+  if (Push.notices[0]) localStorage.setItem(SEEN_KEY, Push.notices[0].t);
+  updateBell();
 }
 
 async function saveDevice(source, number, f) {
@@ -201,6 +257,8 @@ function renderAlerts() {
   const box = $('alerts');
   if (!box) return;
   box.replaceChildren();
+  box.append(el('h3', { text: 'Recent notifications' }), el('div', { id: 'notice-list' }));
+  renderNotices();
   box.append(installBox(), el('h3', { text: 'Notifications on this device' }));
   const source = Push.source;
   if (!source || !source.token) {
@@ -288,6 +346,7 @@ function renderAlerts() {
 }
 
 async function openAlerts() {
+  Push.seenAtOpen = Date.parse(localStorage.getItem(SEEN_KEY) || '') || 0;
   openPanel('alerts');
   renderAlerts();
   try { Push.error = ''; await loadDevices(Push.source); } catch (err) { Push.error = err.message; }
@@ -329,6 +388,10 @@ function afterLoad(data, source, demo) {
     Push.opened = true;
     if (location.hash) openTarget(location.href);
     if (!demo) keepSubscribed(source).then(updateBell, () => {});
+  } else if (!demo && Date.now() - Push.loadedAt > RELOAD_SECONDS * 1000) {
+    // The bell counts notifications not seen here yet; the open list updates without touching the settings below it.
+    Push.loadedAt = Date.now();
+    loadDevices(source).then(() => { updateBell(); if ($('alerts').closest('#dlg')) renderNotices(); }, () => {});
   }
   updateBell();
 }
@@ -339,8 +402,11 @@ function updateBell() {
   const d = myDevice();
   const age = senderAge();
   const warn = d && d.f.state === 'on' && (age == null || age > SENDER_STALE_MINUTES);
-  b.textContent = warn ? '🔔⚠' : '🔔';
-  b.title = warn ? 'Notifications: the sender is not running' : 'Notifications and the app';
+  const count = unseen().length;
+  b.textContent = (warn ? '🔔⚠' : '🔔') + (count ? ` ${count > 9 ? '9+' : count}` : '');
+  b.classList.toggle('has-new', count > 0);
+  b.title = warn ? 'Notifications: the sender is not running'
+    : count ? `${count} new notification${count === 1 ? '' : 's'}` : 'Notifications and the app';
 }
 
 if ('serviceWorker' in navigator) {

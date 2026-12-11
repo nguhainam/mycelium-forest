@@ -594,3 +594,15 @@ p.a-q, p.a-a { margin: 0; }
 @keyframes news { 0%, 30% { box-shadow: 0 0 0 3px var(--gold, #e0b040); } 100% { box-shadow: 0 0 0 0 transparent; } }
 @media (prefers-reduced-motion: reduce) { .plate.news { animation: none; } }
 .warn-line { color: var(--needs); }
+
+/* The list of recent notifications in the 🔔 window (D38). */
+.alerts ul.notices { list-style: none; margin: 0 0 12px; padding: 0; max-height: 50vh; overflow-y: auto; }
+.alerts .notice { display: flex; gap: 8px; align-items: flex-start; width: 100%; text-align: left; font: inherit;
+  background: none; border: 0; border-bottom: 1px dashed var(--line, #d8cbb2); padding: 7px 2px; cursor: pointer;
+  color: inherit; }
+.alerts .notice:hover, .alerts .notice:focus-visible { background: rgba(0, 0, 0, 0.04); }
+.alerts .notice .when { flex: none; min-width: 42px; font-size: 13px; opacity: 0.75; padding-top: 2px; display: flex; flex-direction: column; }
+.alerts .notice .what { display: flex; flex-direction: column; gap: 1px; min-width: 0; overflow-wrap: anywhere; }
+.alerts .notice .to { font-size: 12px; opacity: 0.7; }
+.alerts .notice.new strong::before { content: '● '; color: var(--accent, #b5562b); }
+.hud-btn.has-new { font-weight: 700; }
