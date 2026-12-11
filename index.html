@@ -33,12 +33,21 @@
       <p>This page reads your private repo <code id="repo-name"></code> on GitHub, in this browser only. It needs a
         read-only token that you make once per device.</p>
       <ol>
-        <li>On GitHub: your picture → <b>Settings</b> → <b>Developer settings</b> → <b>Personal access tokens</b> →
-          <b>Fine-grained tokens</b> → <b>Generate new token</b>.</li>
-        <li><b>Repository access:</b> <i>Only select repositories</i> → <code>mycelium</code>.</li>
-        <li><b>Permissions:</b> Repository permissions → <b>Contents: Read-only</b>. Nothing else.</li>
-        <li>Pick an expiry, generate, copy the token, and paste it here.</li>
+        <li>Open GitHub's page for a new token:
+          <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">new
+          fine-grained token</a> (or: your picture → <b>Settings</b> → <b>Developer settings</b> →
+          <b>Personal access tokens</b> → <b>Fine-grained tokens</b> → <b>Generate new token</b>).</li>
+        <li><b>Token name:</b> where it is used, for example <i>Mycelium page, Mac</i>. <b>Resource owner:</b> you.
+          <b>Expiration:</b> for example 90 days; when it runs out, make a new one the same way.</li>
+        <li><b>Repository access:</b> <i>Only select repositories</i>, then pick <code>mycelium</code> in the list.</li>
+        <li><b>Permissions:</b> under <i>Repository permissions</i>, set <b>Contents</b> to <b>Read-only</b>. GitHub
+          adds <i>Metadata: Read-only</i> by itself; that is fine. Leave everything else at <i>No access</i>.</li>
+        <li>Press <b>Generate token</b> at the bottom. Copy the token (it starts with <code>github_pat_</code>):
+          GitHub shows it only once.</li>
+        <li>Paste it below and press <b>Save and load</b>.</li>
       </ol>
+      <p class="fine">On another device (your phone), make a second token the same way with its own name, so you can
+        withdraw one without the other: on GitHub, the same Fine-grained tokens list, the token, <b>Delete</b>.</p>
       <form id="token-form" autocomplete="off">
         <label for="token">Token</label>
         <input id="token" type="password" spellcheck="false" placeholder="github_pat_…">
