@@ -295,7 +295,7 @@ const OBJECTS = {
       px(g, 12, 5, '#6b4a2f', 1, 4); px(g, 12, 8, '#c8352b', 3, 1);
     }
   } },
-  board: { w: 22, h: 20, draw(g, s) {
+  board: { w: 22, h: 20, draw(g, s, t) {
     px(g, 3, 10, '#5a3c26', 2, 10); px(g, 17, 10, '#5a3c26', 2, 10);
     px(g, 0, 1, '#7a5536', 22, 12); px(g, 1, 2, '#a8794e', 20, 10);
     const n = Math.min(s.count || 0, 5);

@@ -439,3 +439,10 @@ textarea { resize: vertical; }
 @keyframes toast-pop { from { transform: translate(-50%, -16px); opacity: 0; } to { transform: translate(-50%, 0); opacity: 1; } }
 @keyframes bubble-pop { from { transform: scale(0.4); } 70% { transform: scale(1.2); } to { transform: scale(1); } }
 @media (prefers-reduced-motion: reduce) { .toast.pop, .bubble { animation: none; } }
+
+/* Conversations: a note, its follow-ups and the replies, then a Reply box. */
+.thread .mine { margin-top: 8px; }
+.thread .mine .when { font-weight: 400; }
+.thread .reply-box { margin-top: 8px; }
+.thread .reply-box summary { cursor: pointer; font-weight: 700; font-size: 0.9rem; }
+.thread .reply-box .form { margin-top: 6px; }

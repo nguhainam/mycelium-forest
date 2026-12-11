@@ -4,7 +4,7 @@
 // (decision D23; agents/honey-fungus.md, "Notes from the website").
 'use strict';
 
-const CONFIG = { owner: 'nguhainam', repo: 'mycelium', branch: 'main', days: 7, notes: 12 };
+const CONFIG = { owner: 'nguhainam', repo: 'mycelium', branch: 'main', days: 7, notes: 40 };
 const NOTE_PREFIX = 'note: ';
 
 const MODELS = [
@@ -167,7 +167,7 @@ class GitHubSource {
 
   /** The owner's latest notes (issues whose title starts with "note: "), newest first. */
   async notes() {
-    const url = `${this.base}/issues?state=all&creator=${CONFIG.owner}&sort=created&direction=desc&per_page=30`;
+    const url = `${this.base}/issues?state=all&creator=${CONFIG.owner}&sort=created&direction=desc&per_page=60`;
     const res = await this.request(url, 'application/vnd.github+json', {}, 'read the notes (issues) of');
     const list = (await res.json()).filter((i) => !i.pull_request && i.title.startsWith(NOTE_PREFIX)).slice(0, CONFIG.notes);
     // The replies: one call for the comments on all these notes (Honey fungus answers each note in a comment).
@@ -248,6 +248,16 @@ class DemoSource {
   /** For the live check: 20 seconds after the page opens, a made-up letter arrives, to show how that looks. */
   async changed() {
     await this.load();
+    // A note sent in the demo gets a made-up answer a few seconds later (really: about a minute).
+    let answered = false;
+    for (const n of this.noteList || []) {
+      if (n.state !== 'open' || Date.now() - n.created < 6000) continue;
+      n.state = 'closed';
+      n.closed = new Date();
+      n.replies.push({ text: 'Demo: this is where the answer appears, in about a minute in real use. Honey fungus reads the whole conversation first, so it remembers what was said.', date: new Date(), url: n.url });
+      answered = true;
+    }
+    if (answered) return true;
     if (this.arrived || Date.now() - this.opened < 20000) return false;
     this.arrived = true;
     const day = new Date().toISOString().slice(0, 10);
@@ -555,26 +565,10 @@ function helpBox(item, target, notes, form) {
   const asked = notes.filter((n) => n.fields.kind === 'help' && n.fields.question === item.question)
     .sort((a, b) => (a.created < b.created ? -1 : 1));
   for (const n of asked) {
-    const st = noteState(n);
-    box.append(el('p', { class: 'head' }, el('span', { class: `badge ${st.cls}`, text: `${st.icon} ${n.state === 'open' ? 'Honey fungus is reading it' : 'Helped'}` }),
+    const st = threadState(n, notes);
+    box.append(el('p', { class: 'head' }, el('span', { class: `badge ${st.cls}`, text: `${st.icon} ${st.word === 'Handled' ? 'Helped' : 'Honey fungus is reading it'}` }),
       el('span', { class: 'when', text: ` · asked ${ago(n.created)} ` }), safeLink(n.url, `#${n.number}`)));
-    if (n.fields.text) box.append(el('p', { class: 'mine pre' }, el('strong', { text: 'You: ' }), rich(n.fields.text)));
-    for (const r of n.replies) {
-      const { who, text } = replyAuthor(cleanReply(r.text));
-      const ready = readyAnswer(text);
-      const shown = ready ? text.slice(0, text.search(/\*\*Ready answer/)).trim() : text;
-      const reply = el('div', { class: 'reply' }, el('p', { class: 'who' }, sprite(agentInfo(who).sprite, 'small'),
-        el('strong', { text: agentLabel(who) }), el('span', { class: 'when', text: ` · ${ago(r.date)}` })),
-        renderMarkdown(shown));
-      if (ready) {
-        reply.append(el('p', { class: 'label', text: 'Ready answer' }),
-          el('p', { class: 'pre ready' }, ready.choice ? el('strong', { text: `${ready.choice}. ` }) : null, rich(ready.text)));
-        const use = el('button', { type: 'button', class: 'send', text: 'Use this answer' });
-        use.addEventListener('click', () => form.fill(ready.choice, ready.text));
-        reply.append(el('div', { class: 'row' }, use, el('span', { class: 'sent', text: 'It goes into the form below; change it if you like, then send.' })));
-      }
-      box.append(reply);
-    }
+    box.append(conversation(n, notes, form));
   }
   const words = textBox('What would you like to know? (optional)');
   const ask = el('div', { class: 'form' }, words, sendButton('Ask Honey fungus', () => ({
@@ -670,26 +664,93 @@ function renderNotes(data) {
     list.append(el('li', { class: 'empty', text: 'No notes yet. Start a mushroom or answer a question to send one.' }));
     return;
   }
-  for (const n of data.notes) list.append(noteItem(n));
+  for (const n of threads(data.notes).roots) list.append(noteItem(n, data.notes));
 }
 
 /** One note with its state and the replies to it. */
-function noteItem(n) {
-  {
-    const st = noteState(n);
-    const li = el('li', { class: 'note' },
-      el('p', { class: 'head' }, el('span', { class: `badge ${st.cls}`, text: `${st.icon} ${st.word}` }), ' ',
-        el('span', { text: n.title.slice(NOTE_PREFIX.length) }), ' ',
-        el('span', { class: 'when', text: `· ${ago(n.created)} ` }), safeLink(n.url, `#${n.number}`)));
-    if (n.fields.text) li.append(el('p', { class: 'mine pre' }, el('strong', { text: 'You: ' }), rich(n.fields.text)));
-    for (const r of n.replies) {
-      const { who, text } = replyAuthor(cleanReply(r.text));
-      li.append(el('div', { class: 'reply' }, el('p', { class: 'who' }, sprite(agentInfo(who).sprite, 'small'),
-        el('strong', { text: agentLabel(who) }), el('span', { class: 'when', text: ` · ${ago(r.date)}` })),
-        renderMarkdown(text)));
-    }
-    return li;
+/** Follow-up notes (kind "reply", thread: N) grouped under the note they continue; the rest are conversations. */
+const THREADS = new WeakMap();
+function threads(notes) {
+  if (THREADS.has(notes)) return THREADS.get(notes);
+  const byNumber = new Map(notes.map((n) => [n.number, n]));
+  const followUps = new Map();
+  const roots = [];
+  for (const n of notes) {
+    const t = Number(n.fields.thread);
+    if (n.fields.kind === 'reply' && byNumber.has(t)) {
+      if (!followUps.has(t)) followUps.set(t, []);
+      followUps.get(t).push(n);
+    } else roots.push(n);
   }
+  for (const list of followUps.values()) list.sort((a, b) => a.created - b.created);
+  const out = { roots, followUps };
+  THREADS.set(notes, out);
+  return out;
+}
+
+/** A conversation is waiting while any note in it is open. */
+function threadState(n, notes) {
+  const all = [n, ...(threads(notes).followUps.get(n.number) || [])];
+  return noteState(all.some((x) => x.state === 'open') ? { state: 'open' } : { state: 'closed' });
+}
+
+/** One reply from a mushroom; in a help conversation its ready answer can go into the letter's form. */
+function replyNode(r, form) {
+  const { who, text } = replyAuthor(cleanReply(r.text));
+  const ready = form ? readyAnswer(text) : null;
+  const shown = ready ? text.slice(0, text.search(/\*\*Ready answer/)).trim() : text;
+  const reply = el('div', { class: 'reply' }, el('p', { class: 'who' }, sprite(agentInfo(who).sprite, 'small'),
+    el('strong', { text: agentLabel(who) }), el('span', { class: 'when', text: ` · ${ago(r.date)}` })),
+    renderMarkdown(shown));
+  if (ready) {
+    reply.append(el('p', { class: 'label', text: 'Ready answer' }),
+      el('p', { class: 'pre ready' }, ready.choice ? el('strong', { text: `${ready.choice}. ` }) : null, rich(ready.text)));
+    const use = el('button', { type: 'button', class: 'send', text: 'Use this answer' });
+    use.addEventListener('click', () => form.fill(ready.choice, ready.text));
+    reply.append(el('div', { class: 'row' }, use, el('span', { class: 'sent', text: 'It goes into the form below; change it if you like, then send.' })));
+  }
+  return reply;
+}
+
+/** The whole conversation of a note: the first note, every follow-up, every reply, oldest first, and a Reply box. */
+function conversation(n, notes, form) {
+  const box = el('div', { class: 'thread' });
+  const mine = (x, first) => {
+    if (!x.fields.text && first) return;
+    const p = el('p', { class: 'mine pre' }, el('strong', { text: 'You: ' }), rich(x.fields.text || ''));
+    if (!first) p.append(el('span', { class: 'when', text: ` · ${ago(x.created)}${x.state === 'open' ? ' · ⏳ waiting' : ''}` }));
+    box.append(p);
+  };
+  mine(n, true);
+  for (const r of n.replies) box.append(replyNode(r, form));
+  for (const f of threads(notes).followUps.get(n.number) || []) {
+    mine(f, false);
+    for (const r of f.replies) box.append(replyNode(r, form));
+  }
+  const words = textBox('Your reply');
+  const agent = n.fields.agent || 'honey-fungus';
+  const to = n.fields.kind === 'help' || n.fields.kind === 'model' ? 'honey-fungus' : agent;
+  box.append(el('details', { class: 'reply-box' }, el('summary', { text: `Reply to ${agentLabel(to)}` }),
+    el('div', { class: 'form' }, words, sendButton('Send reply', () => {
+      const text = words.value.trim();
+      if (!text) throw new Error('Write your reply.');
+      return {
+        title: `${NOTE_PREFIX}reply to #${n.number} for ${agentLabel(to)}: ${text.slice(0, 40)}`,
+        fields: { kind: 'reply', agent, thread: String(n.number), question: n.fields.question, text },
+      };
+    }))));
+  return box;
+}
+
+/** One conversation as a list item, for the notes board and a mushroom's window. */
+function noteItem(n, notes) {
+  const st = threadState(n, notes);
+  const li = el('li', { class: 'note' },
+    el('p', { class: 'head' }, el('span', { class: `badge ${st.cls}`, text: `${st.icon} ${st.word}` }), ' ',
+      el('span', { text: n.title.slice(NOTE_PREFIX.length) }), ' ',
+      el('span', { class: 'when', text: `· ${ago(n.created)} ` }), safeLink(n.url, `#${n.number}`)));
+  li.append(conversation(n, notes, null));
+  return li;
 }
 
 // ------------------------------------------------------------------ rendering
@@ -802,10 +863,11 @@ function agentPanel(id, data) {
   }
   if (data.connected) body.append(agentActions(id, data));
   // The owner's latest notes to this mushroom, with its replies: a question asked here is answered here.
-  const sent = (data.notes || []).filter((n) => n.fields.agent === id && n.fields.kind !== 'help').slice(0, 3);
+  const notes = data.notes || [];
+  const sent = threads(notes).roots.filter((n) => n.fields.agent === id && n.fields.kind !== 'help').slice(0, 3);
   if (sent.length) {
     body.append(el('h3', { class: 'sent-h', text: `Your notes to ${info.name}` }),
-      el('ul', { class: 'notes' }, ...sent.map(noteItem)));
+      el('ul', { class: 'notes' }, ...sent.map((n) => noteItem(n, notes))));
   }
   return body;
 }

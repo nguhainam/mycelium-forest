@@ -60,7 +60,7 @@ function markSeen(what, agent) {
     saveSeen(SEEN_LETTERS, [...new Set([...(loadSeen(SEEN_LETTERS) || []), ...collectNeeds(data).map((n) => n.question)])]);
   }
   const replies = allReplies(data).filter((r) => what === 'notes' ||
-    (what === 'letters' && r.note.fields.kind === 'help') || (what === 'agent' && r.note.fields.agent === agent));
+    (what === 'letters' && (r.note.fields.kind === 'help' || (r.note.fields.kind === 'reply' && r.note.fields.question))) || (what === 'agent' && r.note.fields.agent === agent));
   if (replies.length) saveSeen(SEEN_REPLIES, [...new Set([...(loadSeen(SEEN_REPLIES) || []), ...replies.map((r) => r.key)])]);
   showUnread();
 }
