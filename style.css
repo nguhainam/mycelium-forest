@@ -461,3 +461,35 @@ textarea { resize: vertical; }
 .dlg .row.end { justify-content: flex-end; margin-top: 4px; }
 .dlg li.archived { list-style: none; }
 .dlg li.archived > details > summary { cursor: pointer; color: var(--muted); }
+
+/* Honey fungus is not listening (D29): a warning that opens its window, where Start is. */
+.asleep { position: fixed; z-index: 29; left: 0; right: 0; bottom: 0; display: block; width: 100%; margin: 0;
+  padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); border: 0; border-top: 2px solid var(--wood-dark);
+  background: #c8352b; color: #fff; font: 700 0.95rem/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  text-align: left; cursor: pointer; }
+.asleep[hidden] { display: none; }
+
+/* The cheat sheet (ⓘ). */
+.info .info-sec { margin: 0 0 18px; }
+.info h3 { margin: 0 0 8px; font: 700 1rem var(--pixel); }
+.info ol.flow { padding-left: 1.4em; margin: 8px 0; }
+.info ol.flow li { margin: 6px 0; }
+.info ul.roles { list-style: none; padding: 0; margin: 0; }
+.info ul.roles li { display: flex; gap: 10px; align-items: flex-start; margin: 0 0 12px; }
+.info ul.roles p { margin: 2px 0; }
+.info ul.roles .mac { font-size: 0.9rem; }
+.info dl.states, .info dl.words { display: grid; grid-template-columns: max-content 1fr; gap: 6px 12px; align-items: center; margin: 0; }
+.info dl dd { margin: 0; }
+.info dl.words dt { font-weight: 700; }
+.info canvas.info-bubble { width: 36px; height: 36px; image-rendering: pixelated; display: block; }
+@media (max-width: 480px) {
+  .info dl.words { grid-template-columns: 1fr; gap: 2px; }
+  .info dl.words dd { margin-bottom: 8px; }
+}
+
+/* Four buttons in the top bar on a phone: let the date shrink (ellipsis) and the buttons sit closer. */
+.brand > div { min-width: 0; }
+@media (max-width: 420px) {
+  .actions { gap: 4px; }
+  .hud-btn { min-width: 36px; }
+}

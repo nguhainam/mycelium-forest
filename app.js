@@ -1,14 +1,13 @@
 // Mycelium's page: reads the private mycelium repo through GitHub's API in this browser, and shows what needs the
 // owner, what each agent is doing, today's events and the task board. Formats: agents/COMMON.md in that repo.
-// The owner talks to the agents with notes: each note is a GitHub issue in that repo. Notes for Honey fungus wake it
-// (decision D23; agents/honey-fungus.md); every other mushroom reads its own notes while it runs (D28). Starting a
-// mushroom is not a note: Start copies its start prompt and opens Claude (D28).
+// The owner talks to the agents with notes: each note is a GitHub issue in that repo. Honey fungus's permanent
+// session watches for them (every 10 seconds), starts sessions and passes answers on (decisions D23, D29;
+// agents/honey-fungus.md). Start can also copy a start prompt to paste into Claude by hand (D28).
 'use strict';
 
 const CONFIG = { owner: 'nguhainam', repo: 'mycelium', branch: 'main', days: 7, notes: 40 };
 const NOTE_PREFIX = 'note: ';
-// Notes Honey fungus handles start with "note: " (its scheduled task wakes for those); notes for another mushroom
-// start with "note for <name>: " so they do not wake it (D28). The page reads both.
+// Every note starts with "note: " (D29); older notes for another mushroom started with "note for <name>: " (D28).
 const NOTE_TITLE = /^note(?: for [^:]+)?: /;
 const CLAUDE_NEW = 'https://claude.ai/code';
 const ARCHIVED = 'archived';
@@ -488,21 +487,43 @@ function parseNote(n) {
   return { ...n, labels: n.labels || [], fields };
 }
 
-/** Who reads a note: Honey fungus for help, model and its own notes; otherwise the mushroom it is for (D28). */
+/** Whom a conversation is with: Honey fungus for help and model notes and its own, otherwise the mushroom it is for.
+ *  Honey fungus reads every note either way and passes the others on (D29). */
 function handler(fields) {
   const agent = fields.agent || 'honey-fungus';
   return ['help', 'model', 'start'].includes(fields.kind) || agentInfo(agent).id === 'honey-fungus' ? 'honey-fungus' : agent;
 }
 
-/** A note's title: "note: …" wakes Honey fungus; "note for <name>: …" waits for that mushroom (D28). */
 function noteTitle(fields, words) {
-  const who = handler(fields);
-  return who === 'honey-fungus' ? `${NOTE_PREFIX}${words}` : `note for ${agentLabel(who)}: ${words}`;
+  return `${NOTE_PREFIX}${words}`;
+}
+
+/** Is Honey fungus's permanent session alive? It checks in every hour (roster: sessions.honey-fungus.checked); two
+ *  hours without a check-in, or no session at all, means it stopped and the owner should start it (D29). */
+function honeyAwake(data) {
+  const s = data && data.roster && data.roster.sessions ? data.roster.sessions['honey-fungus'] : null;
+  if (!s) return { awake: false, text: 'Honey fungus is not listening for notes.' };
+  const last = new Date(String(s.checked || s.started).replace(/T(\d\d:\d\d)Z$/, 'T$1:00Z'));
+  if (Date.now() - last > 2 * 3600 * 1000) return { awake: false, text: `Honey fungus stopped listening for notes (last check-in ${ago(last)}).` };
+  return { awake: true };
+}
+
+function showAsleep(data, demo) {
+  const h = demo ? { awake: true } : honeyAwake(data);
+  $('asleep').hidden = h.awake;
+  if (!h.awake) $('asleep-text').textContent = h.text;
+}
+
+/** Honey fungus's permanent session, when the roster has one (D29). */
+function listening() {
+  const d = typeof World !== 'undefined' ? World.data : null;
+  return d && d.roster && d.roster.sessions ? d.roster.sessions['honey-fungus'] || null : null;
 }
 
 function noteState(n) {
   if (n.state !== 'open') return { icon: '✓', word: 'Handled', cls: 'st-done' };
-  return { icon: '⏳', word: `Waiting for ${agentLabel(handler(n.fields || {}))}`, cls: 'st-work' };
+  if ((n.labels || []).includes('waiting')) return { icon: '⏳', word: `Waiting for ${agentLabel(handler(n.fields || {}))} to start`, cls: 'st-work' };
+  return { icon: '⏳', word: 'Waiting for Honey fungus', cls: 'st-work' };
 }
 
 let sendNote = async () => { throw new Error('Not connected.'); };
@@ -528,11 +549,12 @@ function sendButton(label, collect) {
     btn.textContent = 'Sending…';
     try {
       const r = await sendNote(note.title, noteBody(note.fields));
-      const who = handler(note.fields);
       showBanner(r.demo ? 'Demo: the note is shown under "My notes", but nothing was sent.'
-        : who === 'honey-fungus'
-          ? `Sent as note #${r.number}. Honey fungus picks it up in about a minute; the note shows "Handled" when it is done.`
-          : `Sent as note #${r.number}. ${agentLabel(who)} reads it while it runs (it checks every 10 minutes while it waits for you); if it is not running, at its next Start.`, 'info');
+        : listening()
+          ? `Sent as note #${r.number}. Honey fungus picks it up within about 30 seconds; the note shows "Handled" when it is done.`
+          : `Sent as note #${r.number}, but Honey fungus is not listening right now: start it (Honey fungus → Start) and it reads the note first.`, 'info');
+      btn.textContent = 'Sent ✓';
+      status.textContent = r.demo ? '' : `Note #${r.number}`;
       run(true);
     } catch (err) {
       status.textContent = err.message;
@@ -672,36 +694,46 @@ function startPrompt(id, card, words) {
 /** Copies the prompt and opens a new Claude Code session. The link also carries the prompt and repositories, which
  *  claude.ai fills in when it opens in a browser; the desktop app opens an empty session, so the copy is what works
  *  everywhere: paste with ⌘V. */
+/** Start a mushroom: a Start note that Honey fungus's permanent session turns into a session (D29). Below it, the
+ *  start prompt to paste into Claude by hand, for when Honey fungus is not listening, and to start Honey fungus itself
+ *  (D28): Start copies the prompt and opens claude.ai/code; the desktop app opens an empty session, so paste with ⌘V. */
 function startForm(id, data, cardId) {
   const info = agentInfo(id);
   const base = info.id;
+  const self = base === 'honey-fungus';
   const jobs = data.cards.filter((c) => ['open', 'taken'].includes(c.state) && (c.for === id || c.for === base || c.takenBy === id));
   const job = el('select', { 'aria-label': 'Job' });
   for (const c of jobs) job.append(el('option', { value: c.id, text: `${c.id}${c.state === 'taken' ? ' (go on with it)' : ''}` }));
   job.append(el('option', { value: 'new', text: 'Something else (write it below)' }));
   if (cardId) job.value = cardId;
+  const model = modelSelect(data.roster.models[base]);
   const words = textBox('What to do, or anything to add (optional for a card)');
   const prompt = el('textarea', { class: 'prompt', rows: '8', readonly: '', 'aria-label': 'Start prompt' });
-  const update = () => {
-    const card = data.cards.find((c) => c.id === job.value) || null;
-    prompt.value = startPrompt(card ? (card.takenBy || card.for || id) : id, card, words.value.trim());
-  };
+  const card = () => data.cards.find((c) => c.id === job.value) || null;
+  const who = () => { const c = card(); return c ? (c.takenBy || c.for || id) : id; };
+  const update = () => { prompt.value = self ? honeyPrompt() : startPrompt(who(), card(), words.value.trim()); };
   job.addEventListener('change', update);
   words.addEventListener('input', update);
   update();
+  const send = sendButton(`Start ${agentLabel(id)}`, () => {
+    const text = words.value.trim();
+    if (job.value === 'new' && !text) throw new Error('Write what the job is.');
+    const fields = { kind: 'start', agent: who(), task: job.value, model: model.value, text };
+    return { title: noteTitle(fields, `start ${agentLabel(who())} (${job.value === 'new' ? 'new job' : job.value}, ${modelName(model.value)})`), fields };
+  });
   const repos = info.repos.map((r) => `${CONFIG.owner}/${r}`);
-  const model = modelName(data.roster.models[base]);
   const steps = el('ol', { class: 'steps' },
     el('li', { text: 'Press the button: the prompt is copied and Claude opens a new session.' }),
     el('li', {}, 'In Claude pick a ', el('strong', { text: 'cloud' }), ' environment, the repositories ',
-      el('strong', { text: info.repos.join(', ') }), ', the model ', el('strong', { text: model }),
-      ...(info.mac ? [' and ', el('strong', { text: 'Auto' }), ' mode'] : []), '.'),
+      el('strong', { text: info.repos.join(', ') }), ', the model ', el('strong', { text: modelName(model.value) }),
+      ...(info.mac || self ? [' and ', el('strong', { text: 'Auto' }), ' mode'] : []), '.'),
     el('li', {}, 'Paste the prompt (', el('kbd', { text: '⌘V' }), ') and send.'),
     info.mac ? el('li', { text: 'Allow it to use the Mac when Claude asks.' }) : null);
   const btn = el('button', { type: 'button', class: 'send', text: 'Copy prompt and open Claude' });
   const status = el('span', { class: 'sent', role: 'status' });
+  const details = el('details', { class: 'prompt-box' }, el('summary', { text: 'See the prompt' }), prompt);
   btn.addEventListener('click', () => {
-    if (job.value === 'new' && !words.value.trim()) { status.textContent = 'Write what the job is.'; return; }
+    if (!self && job.value === 'new' && !words.value.trim()) { status.textContent = 'Write what the job is.'; return; }
     update();
     const text = prompt.value;
     const url = `${CLAUDE_NEW}?prompt=${encodeURIComponent(text)}&repositories=${encodeURIComponent(repos.join(','))}`;
@@ -714,9 +746,29 @@ function startForm(id, data, cardId) {
       if (!ok) { details.open = true; prompt.select(); }
     });
   });
-  const details = el('details', { class: 'prompt-box' }, el('summary', { text: 'See the prompt' }), prompt);
-  return [el('label', { text: 'Job' }), job, words, steps, el('div', { class: 'row' }, btn, status), details,
-    el('p', { class: 'fine', text: 'Honey fungus cannot start sessions for you: Claude only lets a session you start yourself start mushrooms and use the Mac.' })];
+  const byHand = [steps, el('div', { class: 'row' }, btn, status), details];
+  if (self) {
+    const on = listening();
+    return [el('p', { class: 'fine', text: on
+      ? `Honey fungus is listening for notes (since ${ago(new Date(on.started.replace(/Z$/, ':00Z')))}) and restarts itself every 4 days. Start it here only if it stopped.`
+      : 'Honey fungus is not listening for notes. Start it once: it stays on, listens for notes and restarts itself every 4 days.' }),
+      ...byHand];
+  }
+  return [el('label', { text: 'Job' }), job, el('label', { text: 'Model' }), model, words, send,
+    el('details', { class: 'by-hand' }, el('summary', { text: 'Or start it yourself in Claude' }), ...byHand)];
+}
+
+/** The start prompt for Honey fungus's permanent session (D29). */
+function honeyPrompt() {
+  return [
+    'Written for: Honey fungus (coordinator), its permanent session. Cloud session in Auto mode (D22, D29).',
+    '',
+    'You are Honey fungus, the coordinator in Mycelium (nguhainam/mycelium). Read agents/COMMON.md and',
+    'agents/honey-fungus.md, then everything your role card\'s "Start prompt" names, in its order.',
+    '',
+    'Your job: run as the permanent session, as agents/honey-fungus.md section "The permanent session" says:',
+    'record yourself in state/roster.json, start the note watcher and the hourly check-in, and handle the open notes.',
+  ].join('\n');
 }
 
 function agentActions(id, data) {
@@ -1138,6 +1190,7 @@ async function run(keepBanner = false, quiet = false) {
     renderTimeline(data);
     renderBoard(data);
     buildWorld(data);
+    showAsleep(data, demo);
     const where = demo ? 'the sample data' : `${CONFIG.owner}/${CONFIG.repo} (${CONFIG.branch})`;
     $('foot').textContent = `Read from ${where} at ${clock(new Date())}; it checks for news every 10 seconds. ` +
       `Events of the last ${CONFIG.days} days with events. Nothing is stored outside this browser.`;
@@ -1169,6 +1222,7 @@ $('forget').addEventListener('click', () => {
 });
 
 $('settings').addEventListener('click', () => { World.opener = $('settings'); openPanel('settings'); });
+$('asleep').addEventListener('click', () => openAgent('honey-fungus', $('asleep')));
 $('hud-letters').addEventListener('click', () => { World.opener = $('hud-letters'); openPanel('letters'); });
 $('refresh').addEventListener('click', () => run());
 

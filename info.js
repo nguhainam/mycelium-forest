@@ -1,0 +1,122 @@
+// The cheat sheet behind ⓘ in the top bar: who the mushrooms are, what each status, bubble and lantern means, and
+// how the whole thing works, in plain words. Built from AGENTS and STATES (app.js) and the bubble font (world.js).
+/* global AGENTS, STATES, GLYPHS, sprite, el, $, openDialog, World */
+'use strict';
+
+const INFO_ROLES = {
+  'honey-fungus': 'Always on. Reads your notes, starts the other mushrooms, passes your answers on, helps you with letters, writes task cards and the daily brief. Cloud only.',
+  'turkey-tail': 'Writes pixel\'s code, milestone by milestone, and opens and merges its own pull requests. Lives in the cloud and borrows the Mac to build and test. There can be several (Turkey tail 1, 2).',
+  oyster: 'Reviews every pull request and runs the bigger test runs. Never writes code. Cloud; borrows the Mac only for test runs.',
+  'hat-thrower': 'Measures speed on the Mac (its Retina screen is the judge). Never changes code.',
+  'lions-mane': 'The scout: runs Game-Research\'s weekly and monthly analysis and studies of what game makers want (the analysis itself always runs on Haiku 5.5). Cloud only.',
+  'fly-agaric': 'The planner: turns the research into proposals for pixel\'s plan, for you to approve. Cloud only.',
+};
+
+// Who borrows the Mac (decision D3: cloud wherever possible; pixel's builds and tests need the Mac).
+const INFO_MAC = {
+  'honey-fungus': ['Never', 'st-rest'],
+  'turkey-tail': ['Borrows it: builds and tests', 'st-work'],
+  oyster: ['Only for test runs', 'st-needs'],
+  'hat-thrower': ['Borrows it: measures speed', 'st-work'],
+  'lions-mane': ['Never', 'st-rest'],
+  'fly-agaric': ['Never', 'st-rest'],
+};
+
+const INFO_STATES = {
+  needs_me: 'It asked you something: a letter waits in the mailbox.',
+  blocked: 'Stuck on something it cannot fix alone; it goes on with other work meanwhile.',
+  tests_failed: 'Tests fail; it is fixing them.',
+  mac_busy: 'Using the Mac (a build, tests or a measurement). One heavy job on the Mac at a time.',
+  working: 'Busy with its task.',
+  report: 'Finished a piece of work and wrote a report (a spore print).',
+  pr_merged: 'Its pull request was merged.',
+  idle: 'Nothing to do right now.',
+  quiet: 'No news from it for 12 hours.',
+  none: 'Never started yet.',
+};
+
+const INFO_BUBBLES = [
+  ['!', '#c8352b', 'Needs you: answer its letter.'],
+  ['?', '#6d6a64', 'Blocked: stuck, waiting for something.'],
+  ['x', '#c8352b', 'Tests are failing.'],
+  ['.', '#1f5f7a', 'Working.'],
+  ['v', '#3f6b2a', 'Finished: it reported or its pull request merged, and now sleeps.'],
+  ['z', '#6d5f4f', 'Asleep: resting, nothing to do.'],
+];
+
+/** One speech bubble, drawn with the forest's own pixel font. */
+function infoBubble(ch, color) {
+  const rows = GLYPHS[ch];
+  const w = 9;
+  const c = el('canvas', { width: String(w), height: '9', class: 'info-bubble', 'aria-hidden': 'true' });
+  const g = c.getContext('2d');
+  g.fillStyle = '#2a1a12'; g.fillRect(1, 0, w - 2, 9); g.fillRect(0, 1, w, 7);
+  g.fillStyle = '#fffaf0'; g.fillRect(1, 1, w - 2, 7);
+  const x0 = Math.floor((w - rows[0].length) / 2);
+  g.fillStyle = color;
+  rows.forEach((row, y) => [...row].forEach((p, x) => { if (p === '#') g.fillRect(x0 + x, 2 + y, 1, 1); }));
+  return c;
+}
+
+function infoSection(title, ...children) {
+  return el('section', { class: 'info-sec' }, el('h3', { text: title }), ...children);
+}
+
+function openInfo() {
+  const box = el('div', { class: 'info' });
+
+  box.append(infoSection('How it works, in short',
+    el('p', { text: 'You are the Mother Tree. The mushrooms are Claude sessions that work in your repos (pixel and Game-Research). They write down everything they do in the mycelium repo, and this page reads it.' }),
+    el('ol', { class: 'flow' },
+      el('li', {}, el('strong', { text: 'Start. ' }), 'Press Start on a mushroom, or on a card on the task board. It sends a note; Honey fungus starts that mushroom\'s session within about 30 seconds. If it needs the Mac, approve it once in the Claude app.'),
+      el('li', {}, el('strong', { text: 'Work. ' }), 'The mushroom works on its own: its lantern is lit, its bubble shows dots, and the journal fills up.'),
+      el('li', {}, el('strong', { text: 'Questions. ' }), 'When it needs you, a letter arrives: the mailbox lights up and the ✉ count goes up. Answer on the letter. Not sure? "Ask Honey fungus" explains it and suggests an answer.'),
+      el('li', {}, el('strong', { text: 'Your words. ' }), 'Answers, messages and replies are notes. Honey fungus passes them into the running session within about a minute.'),
+      el('li', {}, el('strong', { text: 'Done. ' }), 'It writes a report, its bubble shows ✓ and it goes to sleep. The next card waits on the task board.'))));
+
+  const roles = el('ul', { class: 'roles' });
+  for (const a of AGENTS) {
+    const [mac, cls] = INFO_MAC[a.id] || ['Never', 'st-rest'];
+    roles.append(el('li', {}, sprite(a.sprite, 'small'),
+      el('div', {}, el('strong', { text: `${a.name} · ${a.role}` }), el('p', { text: INFO_ROLES[a.id] || '' }),
+        el('p', { class: 'mac' }, 'Mac: ', el('span', { class: `badge ${cls}`, text: mac })))));
+  }
+  box.append(infoSection('The mushrooms', roles,
+    el('p', { class: 'fine', text: 'Who needs the Mac: Turkey tail (to build and test pixel), Hat thrower (to measure speed) and Oyster (only for the bigger test runs). The others work only in the cloud. pixel\'s tests open real app windows on macOS, which a cloud computer cannot do. When a mushroom asks for the Mac, you approve it once in the Claude app, and the Mac must be on and awake.' })));
+
+  const states = el('dl', { class: 'states' });
+  for (const [key, meaning] of Object.entries(INFO_STATES)) {
+    const st = STATES[key];
+    if (!st) continue;
+    states.append(el('dt', {}, el('span', { class: `badge ${st.cls}`, text: `${st.icon} ${st.word}` })), el('dd', { text: meaning }));
+  }
+  box.append(infoSection('Statuses (the label under each mushroom)', states));
+
+  const bubbles = el('dl', { class: 'states' });
+  for (const [ch, color, meaning] of INFO_BUBBLES) bubbles.append(el('dt', {}, infoBubble(ch, color)), el('dd', { text: meaning }));
+  box.append(infoSection('Speech bubbles', bubbles,
+    el('p', { class: 'fine', text: 'The lantern in a chamber is lit while the mushroom is working, stuck or waiting for you, and dark while it rests or has finished.' })));
+
+  box.append(infoSection('Things in the forest',
+    el('dl', { class: 'words' },
+      el('dt', { text: '✉ Mailbox (Letters)' }), el('dd', { text: 'Questions the mushrooms ask you. A letter leaves once you answer it; "No longer needed" drops one.' }),
+      el('dt', { text: 'Board (Notes)' }), el('dd', { text: 'Everything you sent (starts, answers, messages) with the replies, as conversations. Archive puts one away.' }),
+      el('dt', { text: 'Task board' }), el('dd', { text: 'One card per job, for one mushroom: waiting, being worked on, blocked, done. Start is on each waiting card.' }),
+      el('dt', { text: 'Journal' }), el('dd', { text: 'What happened today, line by line.' }),
+      el('dt', { text: 'The Mac' }), el('dd', { text: 'Your Mac, shared by the mushrooms that build, test and measure. One heavy job at a time.' }),
+      el('dt', { text: 'Red bar at the bottom' }), el('dd', { text: 'Honey fungus is not listening for notes. Tap it, then Start, to bring it back. It restarts itself every 4 days on its own.' }))));
+
+  box.append(infoSection('Words',
+    el('dl', { class: 'words' },
+      el('dt', { text: 'Note' }), el('dd', { text: 'Something you send from this page (a GitHub issue in mycelium).' }),
+      el('dt', { text: 'Letter' }), el('dd', { text: 'A question a mushroom sends you.' }),
+      el('dt', { text: 'Spore print' }), el('dd', { text: 'A mushroom\'s report on a piece of work: done, checked, next.' }),
+      el('dt', { text: 'Task card' }), el('dd', { text: 'One job for one mushroom, with what to read and when it is done.' }),
+      el('dt', { text: 'Brief' }), el('dd', { text: 'Honey fungus\'s daily summary: what needs you, what got done, what comes next.' }))),
+    el('p', { class: 'fine', text: 'Tap a mushroom for its window: what it is doing, its last report, and Start, Message and Model.' }));
+
+  World.opener = $('info');
+  openDialog('Cheat sheet', null, box);
+}
+
+$('info').addEventListener('click', openInfo);
