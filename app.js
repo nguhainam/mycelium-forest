@@ -151,6 +151,20 @@ class GitHubSource {
     return res;
   }
 
+  /** One file of any of the owner's repos, for the reader. */
+  async file(f) {
+    const url = `https://api.github.com/repos/${f.owner}/${f.repo}/contents/${f.path.split('/').map(encodeURIComponent).join('/')}?ref=${encodeURIComponent(f.ref)}`;
+    const res = await fetch(url, { headers: { Authorization: `Bearer ${this.token}`, Accept: 'application/vnd.github.raw' }, cache: 'no-store' });
+    if (res.status === 401) throw new Error('GitHub refused the token (401). It may be wrong or expired.');
+    if (res.status === 403 || res.status === 404) {
+      throw new Error(f.repo.toLowerCase() === CONFIG.repo
+        ? `GitHub answered ${res.status}: ${f.path} is not in ${f.owner}/${f.repo} (it may have moved).`
+        : `Your token cannot read ${f.owner}/${f.repo}. To read its documents here, add ${f.repo} to the token's repositories (Settings ⚙ shows how).`);
+    }
+    if (!res.ok) throw new Error(`GitHub answered ${res.status} for ${f.path}.`);
+    return res.text();
+  }
+
   /** The owner's latest notes (issues whose title starts with "note: "), newest first. */
   async notes() {
     const url = `${this.base}/issues?state=all&creator=${CONFIG.owner}&sort=created&direction=desc&per_page=30`;
@@ -523,7 +537,7 @@ function helpBox(item, target, notes, form) {
       const shown = ready ? text.slice(0, text.search(/\*\*Ready answer/)).trim() : text;
       const reply = el('div', { class: 'reply' }, el('p', { class: 'who' }, sprite(agentInfo(who).sprite, 'small'),
         el('strong', { text: agentLabel(who) }), el('span', { class: 'when', text: ` · ${ago(r.date)}` })),
-        el('p', { class: 'pre' }, rich(shown)));
+        renderMarkdown(shown));
       if (ready) {
         reply.append(el('p', { class: 'label', text: 'Ready answer' }),
           el('p', { class: 'pre ready' }, ready.choice ? el('strong', { text: `${ready.choice}. ` }) : null, rich(ready.text)));
@@ -628,7 +642,12 @@ function renderNotes(data) {
     list.append(el('li', { class: 'empty', text: 'No notes yet. Start a mushroom or answer a question to send one.' }));
     return;
   }
-  for (const n of data.notes) {
+  for (const n of data.notes) list.append(noteItem(n));
+}
+
+/** One note with its state and the replies to it. */
+function noteItem(n) {
+  {
     const st = noteState(n);
     const li = el('li', { class: 'note' },
       el('p', { class: 'head' }, el('span', { class: `badge ${st.cls}`, text: `${st.icon} ${st.word}` }), ' ',
@@ -639,9 +658,9 @@ function renderNotes(data) {
       const { who, text } = replyAuthor(cleanReply(r.text));
       li.append(el('div', { class: 'reply' }, el('p', { class: 'who' }, sprite(agentInfo(who).sprite, 'small'),
         el('strong', { text: agentLabel(who) }), el('span', { class: 'when', text: ` · ${ago(r.date)}` })),
-        el('p', { class: 'pre' }, rich(text))));
+        renderMarkdown(text)));
     }
-    list.append(li);
+    return li;
   }
 }
 
@@ -754,6 +773,12 @@ function agentPanel(id, data) {
     body.append(d);
   }
   if (data.connected) body.append(agentActions(id, data));
+  // The owner's latest notes to this mushroom, with its replies: a question asked here is answered here.
+  const sent = (data.notes || []).filter((n) => n.fields.agent === id && n.fields.kind !== 'help').slice(0, 3);
+  if (sent.length) {
+    body.append(el('h3', { class: 'sent-h', text: `Your notes to ${info.name}` }),
+      el('ul', { class: 'notes' }, ...sent.map(noteItem)));
+  }
   return body;
 }
 
@@ -859,6 +884,13 @@ async function run(keepBanner = false) {
     const data = await loadAll(source);
     data.connected = true;
     sendNote = (title, body) => source.sendNote(title, body);
+    readFile = demo
+      ? async (f) => {
+        const t = f.repo.toLowerCase() === CONFIG.repo ? await source.text({ path: f.path }).catch(() => null) : null;
+        if (t == null) throw new Error('The demo has only its sample files. Connect your token to read the real documents.');
+        return t;
+      }
+      : (f) => source.file(f);
     renderNeeds(data);
     renderNotes(data);
     renderTimeline(data);

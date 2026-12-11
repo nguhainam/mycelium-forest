@@ -64,7 +64,9 @@
           <b>Personal access tokens</b> → <b>Fine-grained tokens</b> → <b>Generate new token</b>).</li>
         <li><b>Token name:</b> where it is used, for example <i>Mycelium page, Mac</i>. <b>Resource owner:</b> you.
           <b>Expiration:</b> for example 90 days; when it runs out, make a new one the same way.</li>
-        <li><b>Repository access:</b> <i>Only select repositories</i>, then pick <code>mycelium</code> in the list.</li>
+        <li><b>Repository access:</b> <i>Only select repositories</i>, then pick <code>mycelium</code>,
+          <code>pixel</code> and <code>Game-Research</code> in the list (the last two only so that their documents
+          open here, in the reader).</li>
         <li><b>Permissions:</b> under <i>Repository permissions</i>, set <b>Contents</b> to <b>Read-only</b> and
           <b>Issues</b> to <b>Read and write</b> (for your notes). GitHub adds <i>Metadata: Read-only</i> by itself;
           that is fine. Leave everything else at <i>No access</i>.</li>
@@ -73,7 +75,8 @@
         <li>Paste it below and press <b>Save and load</b>.</li>
       </ol>
       <p class="fine">Already have a token from before? Open it in the same Fine-grained tokens list, choose
-        <b>Edit</b>, add <b>Issues: Read and write</b>, and save: no need to paste it again.</p>
+        <b>Edit</b>, make sure it has <b>Issues: Read and write</b> and the three repositories above, and save: no
+        need to paste it again.</p>
       <p class="fine">On another device (your phone), make a second token the same way with its own name, so you can
         withdraw one without the other: on GitHub, the same Fine-grained tokens list, the token, <b>Delete</b>.</p>
       <form id="token-form" autocomplete="off">
@@ -108,8 +111,21 @@
     </div>
   </div>
 
+  <div id="reader" class="dlg-backdrop reader-backdrop" hidden>
+    <div class="dlg reader" role="dialog" aria-modal="true" aria-labelledby="reader-title">
+      <header class="dlg-head">
+        <button type="button" id="reader-back" class="dlg-close reader-back" aria-label="Back" hidden>←</button>
+        <div class="reader-titles"><h2 id="reader-title"></h2><p id="reader-where" class="reader-where"></p></div>
+        <a id="reader-github" class="reader-github" target="_blank" rel="noopener noreferrer" href="https://github.com/">Open in GitHub ↗</a>
+        <button type="button" id="reader-close" class="dlg-close" aria-label="Close">✕</button>
+      </header>
+      <div id="reader-body" class="dlg-body reader-body"></div>
+    </div>
+  </div>
+
   <script src="characters.js"></script>
   <script src="app.js"></script>
+  <script src="reader.js"></script>
   <script src="world.js"></script>
 </body>
 </html>
