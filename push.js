@@ -22,7 +22,7 @@ const ALERT_KINDS = [
   ['tests', 'Tests failing', true],
   ['stopped', 'A mushroom stopped, or has been quiet for 45 minutes', true],
   ['asleep', 'A note not picked up in 5 minutes (asleep?)', true],
-  ['start', 'A job waiting for your Start (test runs on the Mac, speed checks)', true],
+  ['start', 'A job waiting for your Start (reviews while Oyster is off, test runs on the Mac, speed checks)', true],
   ['done', 'A task card done', true],
   ['merged', 'A pull request merged', false],
   ['handoff', 'A hand-off between mushrooms', false],
