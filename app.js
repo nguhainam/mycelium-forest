@@ -266,16 +266,27 @@ class GitHubSource {
     }
   }
 
-  async sendNote(title, body) {
+  async sendNote(title, body, labels = []) {
     const res = await this.request(`${this.base}/issues`, 'application/vnd.github+json', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ title, body }),
+      body: JSON.stringify(labels.length ? { title, body, labels } : { title, body }),
     }, 'open notes (issues) in');
     const i = await res.json();
+    let got = (i.labels || []).map((l) => l.name);
+    if (labels.some((l) => !got.includes(l))) {
+      // GitHub may drop labels set while opening an issue; add them in a second step. If that fails too, the note has no
+      // label and Honey fungus passes it on as before (D40).
+      try {
+        const r = await this.request(`${this.base}/issues/${i.number}/labels`, 'application/vnd.github+json', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ labels }),
+        }, 'label notes (issues) in');
+        got = (await r.json()).map((l) => l.name);
+      } catch { /* Honey fungus passes it on */ }
+    }
     PENDING.added.set(i.number, { at: Date.now(), note: { number: i.number, title, body, state: 'open', url: i.html_url,
-      created: new Date(i.created_at || Date.now()), closed: null, labels: [], replies: [] } });
-    return { number: i.number, url: i.html_url };
+      created: new Date(i.created_at || Date.now()), closed: null, labels: got, replies: [] } });
+    return { number: i.number, url: i.html_url, labels: got };
   }
 
   /** The files of the newest commit. The branch's newest commit first, then that commit's own file list: a list read
@@ -370,12 +381,12 @@ class DemoSource {
     return true;
   }
 
-  async sendNote(title, body) {
+  async sendNote(title, body, labels = []) {
     await this.notes();
     const number = Math.max(0, ...this.noteList.map((n) => n.number)) + 1;
     const url = 'https://example.com/demo-note';
-    this.noteList.unshift({ number, title, body, state: 'open', url, created: new Date(), closed: null, labels: [], replies: [] });
-    return { number, url, demo: true };
+    this.noteList.unshift({ number, title, body, state: 'open', url, created: new Date(), closed: null, labels, replies: [] });
+    return { number, url, labels, demo: true };
   }
 
   async archiveNote(number, on) {
@@ -546,10 +557,16 @@ function parseNote(n) {
 }
 
 /** Whom a conversation is with: Honey fungus for help and model notes and its own, otherwise the mushroom it is for.
- *  Honey fungus reads every note either way and passes the others on (D29, D31). */
+ *  A note for a mushroom goes straight into its mailbox (D40); Honey fungus passes on only one without the label. */
 function handler(fields) {
   const agent = fields.agent || 'honey-fungus';
   return ['help', 'model', 'start'].includes(fields.kind) || agentInfo(agent).id === 'honey-fungus' ? 'honey-fungus' : agent;
+}
+
+/** Notes the website puts straight into a mushroom's mailbox (label `waiting`), so the mushroom's own watcher reads
+ *  them without Honey fungus passing them on (D40): answers, messages (Go on is one) and replies to a mushroom. */
+function direct(fields) {
+  return ['answer', 'message', 'reply'].includes(fields.kind) && handler(fields) !== 'honey-fungus';
 }
 
 function noteTitle(fields, words) {
@@ -583,6 +600,10 @@ function noteState(n) {
   if ((n.labels || []).includes('waiting')) {
     const who = handler(n.fields || {});
     if (stuck(n)) return { icon: '⚠', word: `${agentLabel(who)} has not picked it up`, cls: 'st-needs' };
+    const d = typeof World !== 'undefined' ? World.data : null;
+    if (d && d.roster && d.roster.sessions && !d.roster.sessions[who]) {
+      return { icon: '⏳', word: `In ${agentLabel(who)}'s mailbox: it reads it when it starts`, cls: 'st-work' };
+    }
     return { icon: '⏳', word: `Waiting for ${agentLabel(who)}`, cls: 'st-work' };
   }
   return { icon: '⏳', word: 'Waiting for Honey fungus', cls: 'st-work' };
@@ -638,8 +659,15 @@ function sendButton(label, collect) {
     btn.disabled = true;
     btn.textContent = 'Sending…';
     try {
-      const r = await sendNote(note.title, noteBody(note.fields));
+      const mailbox = direct(note.fields);
+      const r = await sendNote(note.title, noteBody(note.fields), mailbox ? ['waiting'] : []);
+      const who = handler(note.fields);
+      const running = World.data && World.data.roster && (World.data.roster.sessions || {})[who];
       showBanner(r.demo ? 'Demo: the note is shown under "My notes", but nothing was sent.'
+        : mailbox && (r.labels || []).includes('waiting')
+          ? running
+            ? `Sent as note #${r.number} into ${agentLabel(who)}'s mailbox: it reads it within about a minute; the note shows "Handled" when it is done.`
+            : `Sent as note #${r.number} into ${agentLabel(who)}'s mailbox. ${agentLabel(who)} is not running: it reads the note when you start it.`
         : listening()
           ? `Sent as note #${r.number}. Honey fungus picks it up within about 30 seconds; the note shows "Handled" when it is done.`
           : `Sent as note #${r.number}, but Honey fungus is not listening right now: start it (Honey fungus → Start) and it reads the note first.`, 'info');
@@ -1711,7 +1739,7 @@ async function run(keepBanner = false, quiet = false) {
     const data = await loadAll(source);
     data.connected = true;
     World.data = data; // the roster is needed while drawing the notes (stuck notes), before the forest is built
-    sendNote = (title, body) => source.sendNote(title, body);
+    sendNote = (title, body, labels) => source.sendNote(title, body, labels);
     archiveNote = (number, on) => source.archiveNote(number, on);
     readFile = demo
       ? async (f) => {
