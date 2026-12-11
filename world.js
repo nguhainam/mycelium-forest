@@ -347,6 +347,9 @@ function stateKeyFor(id, data, now) {
   if (needs) return 'needs_me';
   if ((data.notes || []).some((n) => handler(n.fields || {}) === id && stuck(n))) return 'asleep';
   if (startedSilent(id, data, now)) return 'starting';
+  // It handled one of your notes after its last event, so it is awake and acting on it (wokeByNote).
+  const resting = ['report', 'pr_merged', 'handoff', 'idle', 'mac_free', 'quiet', 'needs_me', 'none'];
+  if (resting.includes(key) && wokeByNote(id, data, now)) return 'working';
   // Honey fungus hands work on and goes back to listening for notes; it does not wait for the mushroom it started.
   if (id === 'honey-fungus' && !['blocked', 'tests_failed'].includes(key) && data.roster.sessions &&
       data.roster.sessions['honey-fungus'] && honeyAwake(data).awake) return 'listening';
@@ -383,7 +386,9 @@ function buildWorld(data) {
     const last = mine[mine.length - 1];
     World.activity[id] = mine.filter((e) => now - e.date < 6 * 3600000).length;
     const canvas = el('canvas', { width: String(CHAMBER.w), height: String(CHAMBER.h), 'aria-hidden': 'true' });
-    const say = key === 'starting' ? 'Starting: reading my task card.' : last ? last.text : 'Not started yet.';
+    const woke = key === 'working' && wokeByNote(id, data, now);
+    const say = key === 'starting' ? 'Starting: reading my task card.'
+      : woke ? `Read your note #${woke.number}; back at work.` : last ? last.text : 'Not started yet.';
     const btn = el('button', {
       type: 'button',
       class: `chamber ${info.id === 'honey-fungus' ? 'hub' : ''}`,

@@ -1432,6 +1432,19 @@ function startedSilent(id, data, now) {
   return last && last.date >= started ? null : started;
 }
 
+/** The note that woke a resting mushroom: one of the owner's notes to it, handled (closed) after its last event, within
+ *  the last hour, while its session is in the roster. Handling a note means its session is awake and acting on it,
+ *  even before it writes its next event (agents/COMMON.md 3.2 asks it to write one). Null otherwise. */
+const WOKE_MINUTES = 60;
+function wokeByNote(id, data, now) {
+  if (!(data.roster.sessions || {})[id]) return null;
+  const mine = data.events.filter((e) => e.agent === id);
+  const last = mine[mine.length - 1];
+  return (data.notes || []).find((n) => n.closed && !isArchived(n) && handler(n.fields || {}) === id &&
+    ['message', 'answer', 'reply'].includes((n.fields || {}).kind) &&
+    now - n.closed < WOKE_MINUTES * 60000 && (!last || n.closed > last.date)) || null;
+}
+
 function agentStateKey(id, events, now) {
   const mine = events.filter((e) => e.agent === id);
   const last = mine[mine.length - 1];
@@ -1455,8 +1468,11 @@ function agentPanel(id, data) {
   body.append(el('p', {}, el('span', { class: `badge ${state.cls}`, text: `${state.icon} ${state.word}` }),
     last ? el('span', { class: 'where', text: last.where === 'mac' ? ' · on the Mac' : ' · in the cloud' }) : null));
   const fresh = startedSilent(id, data, now);
+  const woke = key === 'working' && wokeByNote(id, data, now);
   if (fresh) {
     body.append(el('p', { class: 'speech' }, `Starting: my session began ${ago(fresh)}. I am reading my task card; my first report comes soon.`));
+  } else if (woke) {
+    body.append(el('p', { class: 'speech' }, `Read your note #${woke.number} ${ago(woke.closed)} and went back to work. My next report comes here.`));
   } else if (last) {
     const line = el('p', { class: 'speech' }, rich(last.text), ' ');
     if (last.link) line.append(safeLink(last.link, '↗'));
