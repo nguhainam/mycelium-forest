@@ -142,6 +142,21 @@ function clock(date) {
 
 // ------------------------------------------------------------------ data sources
 
+// Changes made on this page that GitHub's issue lists may not show yet (they can lag a few seconds behind): kept for
+// two minutes and laid over what GitHub returns, so a sent note, an archive or an answered letter shows at once and
+// never jumps back on the next refresh.
+const PENDING = { added: new Map(), archived: new Map() };
+function overlayNotes(list) {
+  const now = Date.now();
+  for (const [k, v] of PENDING.added) if (now - v.at > 120000 || list.some((n) => n.number === k)) PENDING.added.delete(k);
+  for (const [k, v] of PENDING.archived) if (now - v.at > 120000) PENDING.archived.delete(k);
+  return [...[...PENDING.added.values()].map((v) => v.note), ...list].map((n) => {
+    const a = PENDING.archived.get(n.number);
+    if (!a) return n;
+    return { ...n, labels: (n.labels || []).filter((l) => l !== ARCHIVED).concat(a.on ? [ARCHIVED] : []), state: a.on ? 'closed' : n.state };
+  });
+}
+
 class GitHubSource {
   constructor(token) {
     this.token = token;
@@ -195,14 +210,19 @@ class GitHubSource {
         replies.get(n).push({ text: c.body || '', date: new Date(c.created_at), url: c.html_url });
       }
     }
-    return list.map((i) => ({ number: i.number, title: i.title, body: i.body || '', state: i.state, url: i.html_url,
-      created: new Date(i.created_at), closed: i.closed_at ? new Date(i.closed_at) : null,
-      labels: (i.labels || []).map((l) => (typeof l === 'string' ? l : l.name)), replies: replies.get(i.number) || [] }));
+    return overlayNotes(list.map((i) => ({ number: i.number, title: i.title, body: i.body || '', state: i.state,
+      url: i.html_url, created: new Date(i.created_at), closed: i.closed_at ? new Date(i.closed_at) : null,
+      labels: (i.labels || []).map((l) => (typeof l === 'string' ? l : l.name)), replies: replies.get(i.number) || [] })));
   }
 
   /** Archives a note (label "archived", closed, so no mushroom acts on it) or brings it back (label removed; it stays
    *  closed). Deleting an issue needs GitHub's own page; archiving keeps the record. */
   async archiveNote(number, on) {
+    PENDING.archived.set(number, { at: Date.now(), on });
+    try { await this.archiveOnGitHub(number, on); } catch (err) { PENDING.archived.delete(number); throw err; }
+  }
+
+  async archiveOnGitHub(number, on) {
     const url = `${this.base}/issues/${number}`;
     const json = { 'Content-Type': 'application/json' };
     if (on) {
@@ -224,6 +244,8 @@ class GitHubSource {
       body: JSON.stringify({ title, body }),
     }, 'open notes (issues) in');
     const i = await res.json();
+    PENDING.added.set(i.number, { at: Date.now(), note: { number: i.number, title, body, state: 'open', url: i.html_url,
+      created: new Date(i.created_at || Date.now()), closed: null, labels: [], replies: [] } });
     return { number: i.number, url: i.html_url };
   }
 
@@ -538,7 +560,7 @@ function sendButton(label, collect) {
     let note;
     try { note = collect(); } catch (err) { status.textContent = err.message; return; }
     if (!armed) {
-      btn.textContent = 'Tap again to send';
+      btn.textContent = 'Tap again to confirm';
       btn.classList.add('armed');
       armed = setTimeout(() => { armed = null; btn.textContent = label; btn.classList.remove('armed'); }, 5000);
       return;
