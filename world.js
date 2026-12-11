@@ -33,7 +33,7 @@ const GLYPHS = {
   z: ['###', '..#', '.#.', '#..', '###'],
   '?': ['##.', '..#', '.#.', '...', '.#.'],
   x: ['#.#', '#.#', '.#.', '#.#', '#.#'],
-  v: ['...', '..#', '..#', '#.#', '.#.'],
+  v: ['.....', '....#', '...#.', '#.#..', '.#...'], // a tick, five wide
   '.': ['...', '...', '...', '...', '#.#'],
 };
 function glyph(g, ch, x, y, c) {
@@ -273,7 +273,7 @@ function drawInside(g, room, t, mood, cave) {
     px(g, bx, by, '#fffaf0', 7, 8); px(g, bx + 1, by - 1, '#fffaf0', 5, 1); px(g, bx + 1, by + 8, '#fffaf0', 5, 1);
     px(g, bx - 1, by + 1, '#fffaf0', 1, 6); px(g, bx + 7, by + 1, '#fffaf0', 1, 6);
     px(g, bx - 1, by + 9, '#fffaf0', 2, 1);
-    glyph(g, emote.glyph, bx + 2, by + 2, emote.color);
+    glyph(g, emote.glyph, bx + Math.floor((7 - GLYPHS[emote.glyph][0].length) / 2), by + 2, emote.color);
   }
 }
 
