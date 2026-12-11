@@ -4,9 +4,16 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta http-equiv="Content-Security-Policy"
-        content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' https://api.github.com; base-uri 'none'; form-action 'none'">
+        content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' https://api.github.com; manifest-src 'self'; base-uri 'none'; form-action 'none'">
   <meta name="referrer" content="no-referrer">
   <title>Mycelium</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icon-180.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Mycelium">
+  <meta name="theme-color" content="#fffaf0" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#221c16" media="(prefers-color-scheme: dark)">
   <link rel="stylesheet" href="style.css">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8' shape-rendering='crispEdges'%3E%3Cpath fill='%23c8352b' d='M2 1h4v1h1v1h1v1H0V3h1V2h1z'/%3E%3Cpath fill='%23f4efe4' d='M3 2h1v1H3zM5 3h1v1H5zM3 4h2v3H3z'/%3E%3C/svg%3E">
 </head>
@@ -30,8 +37,8 @@
   <main id="main">
     <section id="setup" class="panel" hidden>
       <h2>Connect to your Mycelium</h2>
-      <p>This page reads your private repo <code id="repo-name"></code> on GitHub, in this browser only. It needs a
-        read-only token that you make once per device.</p>
+      <p>This page reads your private repo <code id="repo-name"></code> on GitHub, in this browser only, and sends
+        your notes to the mushrooms as issues there. It needs a token that you make once per device.</p>
       <ol>
         <li>Open GitHub's page for a new token:
           <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">new
@@ -40,12 +47,15 @@
         <li><b>Token name:</b> where it is used, for example <i>Mycelium page, Mac</i>. <b>Resource owner:</b> you.
           <b>Expiration:</b> for example 90 days; when it runs out, make a new one the same way.</li>
         <li><b>Repository access:</b> <i>Only select repositories</i>, then pick <code>mycelium</code> in the list.</li>
-        <li><b>Permissions:</b> under <i>Repository permissions</i>, set <b>Contents</b> to <b>Read-only</b>. GitHub
-          adds <i>Metadata: Read-only</i> by itself; that is fine. Leave everything else at <i>No access</i>.</li>
+        <li><b>Permissions:</b> under <i>Repository permissions</i>, set <b>Contents</b> to <b>Read-only</b> and
+          <b>Issues</b> to <b>Read and write</b> (for your notes). GitHub adds <i>Metadata: Read-only</i> by itself;
+          that is fine. Leave everything else at <i>No access</i>.</li>
         <li>Press <b>Generate token</b> at the bottom. Copy the token (it starts with <code>github_pat_</code>):
           GitHub shows it only once.</li>
         <li>Paste it below and press <b>Save and load</b>.</li>
       </ol>
+      <p class="fine">Already have a token from before? Open it in the same Fine-grained tokens list, choose
+        <b>Edit</b>, add <b>Issues: Read and write</b>, and save: no need to paste it again.</p>
       <p class="fine">On another device (your phone), make a second token the same way with its own name, so you can
         withdraw one without the other: on GitHub, the same Fine-grained tokens list, the token, <b>Delete</b>.</p>
       <form id="token-form" autocomplete="off">
@@ -69,6 +79,11 @@
     <section aria-labelledby="forest-h">
       <h2 id="forest-h">What is each agent doing?</h2>
       <div id="agents" class="grid"></div>
+    </section>
+
+    <section aria-labelledby="notes-h">
+      <h2 id="notes-h">My notes to the mushrooms</h2>
+      <ul id="notes" class="notes"></ul>
     </section>
 
     <section aria-labelledby="today-h">

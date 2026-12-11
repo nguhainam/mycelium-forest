@@ -1,8 +1,19 @@
 // Mycelium's page: reads the private mycelium repo through GitHub's API in this browser, and shows what needs the
 // owner, what each agent is doing, today's events and the task board. Formats: agents/COMMON.md in that repo.
+// The owner talks to the agents with notes: each note is a GitHub issue in that repo, which wakes Honey fungus
+// (decision D23; agents/honey-fungus.md, "Notes from the website").
 'use strict';
 
-const CONFIG = { owner: 'nguhainam', repo: 'mycelium', branch: 'main', days: 7 };
+const CONFIG = { owner: 'nguhainam', repo: 'mycelium', branch: 'main', days: 7, notes: 12 };
+const NOTE_PREFIX = 'note: ';
+
+const MODELS = [
+  { id: 'claude-opus-5-5', name: 'Opus 5.5' },
+  { id: 'claude-sonnet-5-5', name: 'Sonnet 5.5' },
+  { id: 'claude-haiku-5-5', name: 'Haiku 5.5' },
+  { id: 'claude-fable-5-2', name: 'Fable 5.2' },
+];
+const modelName = (id) => (MODELS.find((m) => m.id === id) || { name: id || 'not set' }).name;
 const TOKEN_KEY = 'mycelium.token';
 const CACHE_PREFIX = 'mycelium.blob.';
 
@@ -124,18 +135,40 @@ class GitHubSource {
     this.base = `https://api.github.com/repos/${CONFIG.owner}/${CONFIG.repo}`;
   }
 
-  async request(url, accept) {
+  async request(url, accept, options = {}, what = 'read the files of') {
     const res = await fetch(url, {
-      headers: { Authorization: `Bearer ${this.token}`, Accept: accept },
+      ...options,
+      headers: { Authorization: `Bearer ${this.token}`, Accept: accept, ...(options.headers || {}) },
       cache: 'no-store',
     });
     if (res.status === 401) throw new Error('GitHub refused the token (401). It may be wrong or expired.');
     if (res.status === 403 || res.status === 404) {
-      throw new Error(`GitHub answered ${res.status}: the token cannot read ${CONFIG.owner}/${CONFIG.repo}. ` +
-        'Check its repository access and "Contents: Read-only".');
+      const need = what === 'read the files of' ? '"Contents: Read-only"' : '"Issues: Read and write"';
+      throw new Error(`GitHub answered ${res.status}: the token cannot ${what} ${CONFIG.owner}/${CONFIG.repo}. ` +
+        `Check its repository access and ${need} (Settings ⚙ shows how).`);
     }
     if (!res.ok) throw new Error(`GitHub answered ${res.status} for ${url}`);
     return res;
+  }
+
+  /** The owner's latest notes (issues whose title starts with "note: "), newest first. */
+  async notes() {
+    const url = `${this.base}/issues?state=all&creator=${CONFIG.owner}&sort=created&direction=desc&per_page=30`;
+    const res = await this.request(url, 'application/vnd.github+json', {}, 'read the notes (issues) of');
+    const list = await res.json();
+    return list.filter((i) => !i.pull_request && i.title.startsWith(NOTE_PREFIX)).slice(0, CONFIG.notes)
+      .map((i) => ({ number: i.number, title: i.title, body: i.body || '', state: i.state, url: i.html_url,
+        created: new Date(i.created_at), closed: i.closed_at ? new Date(i.closed_at) : null }));
+  }
+
+  async sendNote(title, body) {
+    const res = await this.request(`${this.base}/issues`, 'application/vnd.github+json', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title, body }),
+    }, 'open notes (issues) in');
+    const i = await res.json();
+    return { number: i.number, url: i.html_url };
   }
 
   async tree() {
@@ -163,7 +196,9 @@ class DemoSource {
       // The sample data is dated "@DAY@"; it is moved to today so the page looks alive.
       const today = new Date().toISOString().slice(0, 10);
       const raw = (await res.text()).replaceAll('@DAY@', today);
-      this.files = JSON.parse(raw).files;
+      const data = JSON.parse(raw);
+      this.files = data.files;
+      this.sampleNotes = data.notes || [];
     }
   }
   async tree() {
@@ -173,6 +208,20 @@ class DemoSource {
   async text(file) {
     await this.load();
     return this.files[file.path];
+  }
+  async notes() {
+    await this.load();
+    if (!this.noteList) {
+      this.noteList = this.sampleNotes.map((n) => ({ ...n, created: new Date(n.created), closed: n.closed ? new Date(n.closed) : null }));
+    }
+    return this.noteList;
+  }
+  async sendNote(title, body) {
+    await this.notes();
+    const number = Math.max(0, ...this.noteList.map((n) => n.number)) + 1;
+    const url = 'https://example.com/demo-note';
+    this.noteList.unshift({ number, title, body, state: 'open', url, created: new Date(), closed: null });
+    return { number, url, demo: true };
   }
 }
 
@@ -287,8 +336,9 @@ async function loadAll(source) {
   const printFiles = pick(/^prints\/\d{4}-\d{2}-\d{2}\/.+\.md$/).filter((f) => f.path.slice(7, 17) >= [...days][0] || days.size === 0);
   const cardFiles = pick(/^tasks\/.+\.md$/).filter((f) => !f.path.endsWith('README.md'));
   const briefFile = pick(/^briefs\/\d{4}-\d{2}-\d{2}\.md$/).sort(byName).pop();
+  const rosterFile = pick(/^state\/roster\.json$/)[0];
 
-  const files = [...eventFiles, ...printFiles, ...cardFiles, ...(briefFile ? [briefFile] : [])];
+  const files = [...eventFiles, ...printFiles, ...cardFiles, ...(briefFile ? [briefFile] : []), ...(rosterFile ? [rosterFile] : [])];
   const texts = await mapLimit(files, 6, (f) => source.text(f));
   const content = new Map(files.map((f, i) => [f.path, texts[i]]));
 
@@ -296,7 +346,209 @@ async function loadAll(source) {
   const prints = printFiles.map((f) => parsePrint(content.get(f.path), f.path)).filter(Boolean).sort((a, b) => a.end - b.end);
   const cards = cardFiles.map((f) => parseCard(content.get(f.path), f.path)).filter(Boolean);
   const brief = briefFile ? parseBrief(content.get(briefFile.path), briefFile.path) : null;
-  return { events, prints, cards, brief };
+  let roster = { models: {}, sessions: {} };
+  try { if (rosterFile) roster = JSON.parse(content.get(rosterFile.path)); } catch { /* tools/check.py reports it */ }
+  // Notes need "Issues" on the token; without it the rest of the page still works.
+  let notes = [];
+  let notesError = '';
+  try { notes = (await source.notes()).map(parseNote); } catch (err) { notesError = err.message; }
+  return { events, prints, cards, brief, roster, notes, notesError };
+}
+
+
+// ------------------------------------------------------------------ notes (the owner's messages to the agents)
+
+// A note is a GitHub issue: the title says it in words, the body carries the fields Honey fungus reads.
+// Fields: kind (start | answer | message | model), agent, then per kind task, model, question, choice; text last.
+const NOTE_HEAD = '<!-- A note from the Mycelium website. Honey fungus reads the fields below (agents/honey-fungus.md). -->';
+
+function noteBody(fields) {
+  const lines = [NOTE_HEAD];
+  for (const [k, v] of Object.entries(fields)) if (k !== 'text' && v) lines.push(`${k}: ${String(v).replace(/\s+/g, ' ')}`);
+  lines.push(`text: ${(fields.text || '').trim()}`);
+  return lines.join('\n');
+}
+
+function parseNote(n) {
+  const fields = {};
+  const lines = n.body.split('\n');
+  for (let i = 0; i < lines.length; i++) {
+    const m = lines[i].match(/^([a-z]+): ?(.*)$/);
+    if (!m) continue;
+    if (m[1] === 'text') { fields.text = [m[2], ...lines.slice(i + 1)].join('\n').trim(); break; }
+    fields[m[1]] = m[2].trim();
+  }
+  return { ...n, fields };
+}
+
+function noteState(n) {
+  return n.state === 'open'
+    ? { icon: '⏳', word: 'Waiting for Honey fungus', cls: 'st-work' }
+    : { icon: '✓', word: 'Handled', cls: 'st-done' };
+}
+
+let sendNote = async () => { throw new Error('Not connected.'); };
+
+/** A Send button that asks for a second tap, so a stray tap never starts a session. */
+function sendButton(label, collect) {
+  const btn = el('button', { type: 'button', class: 'send', text: label });
+  const status = el('span', { class: 'sent', role: 'status' });
+  let armed = null;
+  btn.addEventListener('click', async () => {
+    let note;
+    try { note = collect(); } catch (err) { status.textContent = err.message; return; }
+    if (!armed) {
+      btn.textContent = 'Tap again to send';
+      btn.classList.add('armed');
+      armed = setTimeout(() => { armed = null; btn.textContent = label; btn.classList.remove('armed'); }, 5000);
+      return;
+    }
+    clearTimeout(armed);
+    armed = null;
+    btn.disabled = true;
+    btn.textContent = 'Sending…';
+    try {
+      const r = await sendNote(note.title, noteBody(note.fields));
+      showBanner(r.demo ? 'Demo: the note is shown under "My notes", but nothing was sent.'
+        : `Sent as note #${r.number}. Honey fungus picks it up shortly; the note shows "Handled" when it is done.`, 'info');
+      run(true);
+    } catch (err) {
+      status.textContent = err.message;
+      btn.disabled = false;
+      btn.textContent = label;
+      btn.classList.remove('armed');
+    }
+  });
+  return el('div', { class: 'row' }, btn, status);
+}
+
+function modelSelect(current) {
+  const s = el('select', { 'aria-label': 'Model' });
+  for (const m of MODELS) {
+    const o = el('option', { value: m.id, text: m.name });
+    if (m.id === current) o.selected = true;
+    s.append(o);
+  }
+  return s;
+}
+
+function textBox(placeholder) {
+  return el('textarea', { rows: '3', placeholder, 'aria-label': placeholder });
+}
+
+function optionLetters(options) {
+  return [...(options || '').matchAll(/(?:^|\n)\s*([A-Z])\.\s/g)].map((m) => m[1]);
+}
+
+function answerForm(item, target, notes) {
+  const box = el('div', { class: 'answer' });
+  const mine = notes.find((n) => n.fields.kind === 'answer' && n.fields.question === item.question);
+  if (mine) {
+    const st = noteState(mine);
+    box.append(el('p', { class: 'answered' }, el('span', { class: `badge ${st.cls}`, text: `${st.icon} ${st.word}` }),
+      ` You answered ${mine.fields.choice || 'in words'} · ${ago(mine.created)} `, safeLink(mine.url, '↗')));
+  }
+  const letters = optionLetters(item.parts.Options);
+  let choice = '';
+  const choices = el('div', { class: 'choices', role: 'group', 'aria-label': 'Your answer' });
+  for (const l of letters) {
+    const b = el('button', { type: 'button', class: 'choice', 'aria-pressed': 'false', text: l });
+    b.addEventListener('click', () => {
+      choice = choice === l ? '' : l;
+      for (const c of choices.children) c.setAttribute('aria-pressed', String(c.textContent === choice));
+    });
+    choices.append(b);
+  }
+  const words = textBox(letters.length ? 'Your words (optional)' : 'Your answer');
+  const form = el('div', { class: 'form' }, letters.length ? choices : null, words,
+    sendButton('Send answer', () => {
+      const text = words.value.trim();
+      if (!choice && !text) throw new Error(letters.length ? 'Pick an option or write your answer.' : 'Write your answer.');
+      return {
+        title: `${NOTE_PREFIX}answer for ${agentLabel(target)}: ${choice || text.slice(0, 40)}`,
+        fields: { kind: 'answer', agent: target, question: item.question, choice, source: item.source, text },
+      };
+    }));
+  box.append(mine ? el('details', {}, el('summary', { text: 'Change the answer' }), form) : form);
+  return box;
+}
+
+function agentActions(id, data) {
+  const base = agentInfo(id).id;
+  const current = data.roster.models[base];
+  const wrap = el('div', { class: 'acts' });
+  const buttons = el('div', { class: 'row' });
+  const panel = el('div', { class: 'form', hidden: '' });
+  let open = '';
+  const forms = {
+    Start: () => {
+      const jobs = data.cards.filter((c) => c.state === 'open' && (c.for === id || c.for === base));
+      const job = el('select', { 'aria-label': 'Job' });
+      for (const c of jobs) job.append(el('option', { value: c.id, text: `${c.id}${c.parts['Wait for'] ? ' (waits for something)' : ''}` }));
+      job.append(el('option', { value: 'new', text: 'Something else (write it below)' }));
+      const model = modelSelect(current);
+      const words = textBox('What to do, or anything to add (optional for a card)');
+      return [el('label', { text: 'Job' }), job, el('label', { text: 'Model' }), model, words,
+        sendButton(`Start ${agentLabel(id)}`, () => {
+          const text = words.value.trim();
+          if (job.value === 'new' && !text) throw new Error('Write what the job is.');
+          return {
+            title: `${NOTE_PREFIX}start ${agentLabel(id)} (${job.value === 'new' ? 'new job' : job.value}, ${modelName(model.value)})`,
+            fields: { kind: 'start', agent: id, task: job.value, model: model.value, text },
+          };
+        })];
+    },
+    Message: () => {
+      const words = textBox(`Your message to ${agentLabel(id)}`);
+      return [words, sendButton('Send message', () => {
+        const text = words.value.trim();
+        if (!text) throw new Error('Write the message.');
+        return { title: `${NOTE_PREFIX}message for ${agentLabel(id)}`, fields: { kind: 'message', agent: id, text } };
+      })];
+    },
+    Model: () => {
+      const model = modelSelect(current);
+      const hint = base === 'lions-mane' ? el('p', { class: 'fine', text: 'Only the session. The analysis always runs on Haiku 5.5.' }) : null;
+      return [el('label', { text: `Model for ${agentInfo(id).name}'s next sessions` }), model, hint,
+        sendButton('Change model', () => {
+          if (model.value === current) throw new Error('That is already the model.');
+          return { title: `${NOTE_PREFIX}model for ${agentInfo(id).name}: ${modelName(model.value)}`,
+            fields: { kind: 'model', agent: base, model: model.value, text: '' } };
+        })];
+    },
+  };
+  for (const name of Object.keys(forms)) {
+    const b = el('button', { type: 'button', class: 'small', 'aria-expanded': 'false', text: name });
+    b.addEventListener('click', () => {
+      open = open === name ? '' : name;
+      for (const x of buttons.children) x.setAttribute('aria-expanded', String(x.textContent === open));
+      panel.replaceChildren(...(open ? forms[name]() : []));
+      panel.hidden = !open;
+    });
+    buttons.append(b);
+  }
+  wrap.append(buttons, panel);
+  return wrap;
+}
+
+function renderNotes(data) {
+  const list = $('notes');
+  list.replaceChildren();
+  if (data.notesError) {
+    list.append(el('li', { class: 'empty', text: data.notesError }));
+    return;
+  }
+  if (!data.notes.length) {
+    list.append(el('li', { class: 'empty', text: 'No notes yet. Start a mushroom or answer a question to send one.' }));
+    return;
+  }
+  for (const n of data.notes) {
+    const st = noteState(n);
+    list.append(el('li', { class: 'note' },
+      el('span', { class: `badge ${st.cls}`, text: `${st.icon} ${st.word}` }), ' ',
+      el('span', { text: n.title.slice(NOTE_PREFIX.length) }), ' ',
+      el('span', { class: 'when', text: `· ${ago(n.created)} ` }), safeLink(n.url, `#${n.number}`)));
+  }
 }
 
 // ------------------------------------------------------------------ rendering
@@ -335,6 +587,7 @@ function renderNeeds(data) {
     if (it.parts.How) card.append(el('p', { class: 'how' }, el('strong', { text: 'Then: ' }), rich(it.parts.How)));
     const who = it.from ? `${agentLabel(it.from)}, ` : '';
     card.append(el('p', { class: 'source' }, `${who}from `, safeLink(repoFileUrl(it.source), it.source)));
+    card.append(answerForm(it, it.from || 'honey-fungus', data.notes || []));
     list.append(card);
   }
 }
@@ -374,6 +627,12 @@ function renderAgents(data) {
     body.append(el('h3', { text: agentLabel(id) }), el('p', { class: 'role', text: info.role }));
     body.append(el('p', {}, el('span', { class: `badge ${state.cls}`, text: `${state.icon} ${state.word}` }),
       last ? el('span', { class: 'where', text: last.where === 'mac' ? ' · on the Mac' : ' · in the cloud' }) : null));
+    const base = info.id;
+    const session = (data.roster.sessions || {})[id];
+    const modelLine = el('p', { class: 'model' }, el('strong', { text: 'Model: ' }),
+      modelName(data.roster.models[base]), base === 'lions-mane' ? ' (analysis: Haiku 5.5, fixed)' : '');
+    if (session) modelLine.append(' · ', safeLink(session.url, 'its session ↗'));
+    body.append(modelLine);
     if (last) {
       const line = el('p', { class: 'last' }, rich(last.text), ' ');
       if (last.link) line.append(safeLink(last.link, '↗'));
@@ -395,6 +654,7 @@ function renderAgents(data) {
       d.append(el('p', { class: 'source' }, safeLink(repoFileUrl(print.path), 'Open the report')));
       body.append(d);
     }
+    if (data.connected) body.append(agentActions(id, data));
     card.append(body);
     box.append(card);
   }
@@ -460,31 +720,38 @@ function setSetup(open) {
   $('setup').hidden = !open;
 }
 
-async function run() {
+async function run(keepBanner = false) {
   drawSprite($('logo'), 'fly-agaric');
+  if (!keepBanner) showBanner('');
   $('repo-name').textContent = `${CONFIG.owner}/${CONFIG.repo}`;
   const demo = new URLSearchParams(location.search).has('demo');
   const token = localStorage.getItem(TOKEN_KEY);
   let source;
   if (demo) {
     source = new DemoSource();
-    showBanner('Demo: made-up sample data, not your agents. Open the page without "?demo" to see yours.', 'demo');
+    showBanner('Demo: made-up sample data, not your agents. Notes are not sent. Open the page without "?demo" to see yours.', 'demo');
   } else if (token) {
     source = new GitHubSource(token);
   } else {
     setSetup(true);
-    renderNeeds({ brief: null, prints: [] });
-    renderAgents({ events: [], cards: [], prints: [] });
-    renderTimeline({ events: [] });
-    renderBoard({ cards: [] });
+    const empty = { brief: null, prints: [], events: [], cards: [], roster: { models: {}, sessions: {} }, notes: [],
+      notesError: 'Connect first (Settings ⚙).' };
+    renderNeeds(empty);
+    renderAgents(empty);
+    renderNotes(empty);
+    renderTimeline(empty);
+    renderBoard(empty);
     $('foot').textContent = 'Not connected yet.';
     return;
   }
   $('foot').textContent = 'Loading…';
   try {
     const data = await loadAll(source);
+    data.connected = true;
+    sendNote = (title, body) => source.sendNote(title, body);
     renderNeeds(data);
     renderAgents(data);
+    renderNotes(data);
     renderTimeline(data);
     renderBoard(data);
     const where = demo ? 'the sample data' : `${CONFIG.owner}/${CONFIG.repo} (${CONFIG.branch})`;

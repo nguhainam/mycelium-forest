@@ -166,3 +166,25 @@ main { max-width: 1100px; margin: 0 auto; padding: 0 16px 32px; }
   .need dt { margin-top: 4px; }
   .demo-link { margin-left: 0; }
 }
+
+/* Notes: forms to talk to the mushrooms (decision D23). */
+textarea, select { font: inherit; font-size: 16px; width: 100%; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); }
+textarea { resize: vertical; }
+.form { display: grid; gap: 8px; margin-top: 10px; }
+.form label { font-weight: 600; font-size: 0.9rem; margin-bottom: -4px; }
+.answer { margin-top: 12px; padding-top: 10px; border-top: 1px dashed var(--line); }
+.answered { margin: 0 0 6px; }
+.choices { display: flex; flex-wrap: wrap; gap: 8px; }
+.choice { min-width: 48px; font-weight: 700; }
+.choice[aria-pressed="true"] { background: var(--moss); border-color: var(--moss); color: var(--card); }
+button.send { background: var(--moss); border-color: var(--moss); color: var(--card); font-weight: 600; }
+button.send.armed { background: var(--needs); border-color: var(--needs); }
+button.send:disabled { opacity: 0.7; cursor: default; }
+button.small { padding: 4px 10px; font-size: 0.9rem; }
+button.small[aria-expanded="true"] { border-color: var(--moss); background: var(--rest-bg); }
+.sent { color: var(--muted); font-size: 0.85rem; }
+.acts { margin-top: 8px; }
+.model { margin: 2px 0; font-size: 0.9rem; }
+.notes { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; }
+.notes li { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; overflow-wrap: anywhere; }
+.notes .when { color: var(--muted); font-size: 0.85rem; }
