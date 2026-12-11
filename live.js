@@ -5,7 +5,7 @@
 // are counted as unread until opened: a bubble on the mailbox and the notice board, the ✉ button, the tab's title,
 // and a message at the top with a button to read them.
 
-/* global CONFIG, World, collectNeeds, openPanel, run, $, el, agentLabel */
+/* global CONFIG, World, collectNeeds, openPanel, run, refreshOpenWindow, $, el, agentLabel */
 
 const LIVE_EVERY = 10000;
 const SEEN_LETTERS = 'mycelium.seen.letters';
@@ -141,6 +141,9 @@ function liveAfterLoad(data, source, demo) {
 
 /** Is the owner in the middle of writing something? Then the page waits before redrawing. */
 function busyTyping() {
+  // A Send waiting for its second tap, or options picked but not sent yet: a redraw would lose them.
+  if (document.querySelector('#dlg:not([hidden]) button.armed')) return true;
+  if (document.querySelector('#dlg:not([hidden]) .opt[aria-pressed="true"]:not([data-sent])')) return true;
   const open = [...document.querySelectorAll('#dlg:not([hidden]) textarea, #dlg:not([hidden]) select')];
   // A read-only box (the start prompt) and words already sent are not typing.
   return open.some((t) => t === document.activeElement ||
@@ -152,10 +155,20 @@ async function check() {
   Live.checking = true;
   try {
     const changed = Live.demo ? await Live.source.changed() : await githubChanged(Live.source);
-    if (changed) Live.pending = true;
+    if (changed) {
+      Live.pending = true;
+      // GitHub's lists can lag a few seconds behind a change: look again twice more, so nothing stays missing until
+      // the next change.
+      Live.again = [Date.now() + 15000, Date.now() + 45000];
+    }
+    if (!Live.pending && Live.again && Live.again.length && Date.now() >= Live.again[0]) {
+      Live.again.shift();
+      Live.pending = true;
+    }
     if (Live.pending && !busyTyping()) {
       Live.pending = false;
       await run(true, true);
+      refreshOpenWindow();
     }
   } catch {
     // A failed check is tried again on the next round; the page keeps what it shows.
@@ -180,6 +193,16 @@ async function githubChanged(source) {
     if (!res.ok) continue;
     const tag = res.headers.get('ETag');
     if (Live.tags[key] && tag !== Live.tags[key]) changed = true;
+    if (!Live.tags[key]) {
+      // The first look since the page loaded: compare with what the load read, so a change pushed in between counts.
+      try {
+        if (key === 'commit' && source.headSha && (await res.clone().text()).trim() !== source.headSha) changed = true;
+        if (key === 'notes') {
+          const top = (await res.clone().json())[0];
+          if (top && source.notesStamp && top.updated_at > source.notesStamp) changed = true;
+        }
+      } catch { /* an odd answer: the next round looks again */ }
+    }
     if (tag) Live.tags[key] = tag;
   }
   return changed;

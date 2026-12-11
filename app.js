@@ -21,7 +21,12 @@ const MODELS = [
 ];
 const modelName = (id) => (MODELS.find((m) => m.id === id) || { name: id || 'not set' }).name;
 const TOKEN_KEY = 'mycelium.token';
-const CACHE_PREFIX = 'mycelium.blob.';
+// Files are kept by their content's fingerprint (blob sha), read by that same fingerprint, so a copy never goes stale.
+// "blob2": copies kept before 2026-12-11 were read by path and could be stale; they are dropped at start.
+const CACHE_PREFIX = 'mycelium.blob2.';
+try {
+  for (const k of Object.keys(localStorage)) if (k.startsWith('mycelium.blob.')) localStorage.removeItem(k);
+} catch { /* no storage: nothing kept */ }
 
 const AGENTS = [
   // repos: what to pick in Claude for its session; mac: it borrows the Mac (Auto mode, D22). From the role cards.
@@ -200,7 +205,10 @@ class GitHubSource {
   async notes() {
     const url = `${this.base}/issues?state=all&creator=${CONFIG.owner}&sort=created&direction=desc&per_page=60`;
     const res = await this.request(url, 'application/vnd.github+json', {}, 'read the notes (issues) of');
-    const list = (await res.json()).filter((i) => !i.pull_request && NOTE_TITLE.test(i.title)).slice(0, CONFIG.notes);
+    const raw = await res.json();
+    // The newest change among them, for the live check's first look (live.js).
+    this.notesStamp = raw.reduce((m, i) => (i.updated_at > m ? i.updated_at : m), '');
+    const list = raw.filter((i) => !i.pull_request && NOTE_TITLE.test(i.title)).slice(0, CONFIG.notes);
     // The replies: one call for the comments on all these notes (Honey fungus answers each note in a comment).
     const replies = new Map();
     if (list.length) {
@@ -252,8 +260,14 @@ class GitHubSource {
     return { number: i.number, url: i.html_url };
   }
 
+  /** The files of the newest commit. The branch's newest commit first, then that commit's own file list: a list read
+   *  by commit never lags behind, while one read by branch name can, for a few seconds after a push. */
   async tree() {
-    const res = await this.request(`${this.base}/git/trees/${CONFIG.branch}?recursive=1`, 'application/vnd.github+json');
+    const head = await this.request(`${this.base}/commits/${CONFIG.branch}`, 'application/vnd.github.sha');
+    const sha = (await head.text()).trim();
+    const ref = /^[0-9a-f]{40}$/.test(sha) ? sha : CONFIG.branch;
+    this.headSha = ref === sha ? sha : '';
+    const res = await this.request(`${this.base}/git/trees/${ref}?recursive=1`, 'application/vnd.github+json');
     const data = await res.json();
     return data.tree.filter((t) => t.type === 'blob').map((t) => ({ path: t.path, sha: t.sha }));
   }
@@ -262,8 +276,7 @@ class GitHubSource {
     const key = CACHE_PREFIX + file.sha;
     const cached = localStorage.getItem(key);
     if (cached != null) return cached;
-    const path = file.path.split('/').map(encodeURIComponent).join('/');
-    const res = await this.request(`${this.base}/contents/${path}?ref=${CONFIG.branch}`, 'application/vnd.github.raw+json');
+    const res = await this.request(`${this.base}/git/blobs/${file.sha}`, 'application/vnd.github.raw+json');
     const body = await res.text();
     try { localStorage.setItem(key, body); } catch { /* storage full: just don't cache */ }
     return body;
@@ -581,6 +594,7 @@ function sendButton(label, collect) {
       btn.textContent = 'Sent ✓';
       // What was sent no longer counts as typing, so the page redraws with news while this window stays open.
       for (const t of document.querySelectorAll('#dlg textarea')) t.dataset.sent = t.value;
+      for (const o of document.querySelectorAll('#dlg .opt[aria-pressed="true"]')) o.dataset.sent = '1';
       status.textContent = r.demo ? '' : `Note #${r.number}`;
       run(true);
     } catch (err) {
@@ -698,7 +712,7 @@ function answerForm(item, target, notes, inGroup = false) {
   const changed = () => { if (box.onChange) box.onChange(choice, words.value.trim()); };
   const choose = (l) => {
     choice = l;
-    for (const r of rows) r.setAttribute('aria-pressed', String(r.dataset.letter === choice));
+    for (const r of rows) { r.setAttribute('aria-pressed', String(r.dataset.letter === choice)); delete r.dataset.sent; }
     changed();
   };
   for (const o of opts) {

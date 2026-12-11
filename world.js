@@ -720,6 +720,7 @@ function openDialog(title, portrait, content) {
   // Panels kept in the store are moved in, and back out on close.
   for (const n of [...body.children]) if (n.dataset.home) $(n.dataset.home).append(n); else n.remove();
   body.append(content);
+  World.redraw = null;
   dlg.hidden = false;
   document.body.classList.add('dlg-open');
   $('dlg-close').focus();
@@ -730,6 +731,7 @@ function closeDialog() {
   const dlg = $('dlg');
   if (dlg.hidden) return;
   dlg.hidden = true;
+  World.redraw = null;
   document.body.classList.remove('dlg-open');
   const body = $('dlg-body');
   for (const n of [...body.children]) if (n.dataset.home) $(n.dataset.home).append(n); else n.remove();
@@ -763,6 +765,7 @@ function openMac() {
   if (mac.last) box.append(el('p', { class: 'last' }, rich(mac.text), el('span', { class: 'when', text: ` · ${ago(mac.last.date)}` })));
   box.append(el('p', { class: 'fine', text: 'The Mac builds and tests pixel. One heavy job at a time (a build, a test run or a measurement); a mushroom borrowing it asks you once in the Claude app.' }));
   openDialog('The Mac', objectPortrait('hut'), box);
+  World.redraw = openMac;
 }
 
 function openAgent(id, opener) {
@@ -770,7 +773,24 @@ function openAgent(id, opener) {
   const portrait = el('canvas', { width: String(CHAR_W), height: String(CHAR_H), class: 'portrait', 'aria-hidden': 'true' });
   drawSprite(portrait, agentInfo(id).sprite);
   openDialog(`${agentLabel(id)} · ${agentInfo(id).role}`, portrait, agentPanel(id, World.data));
+  World.redraw = () => {
+    const body = $('dlg-body');
+    // A form the owner opened (Start, Message, Model) stays as it is.
+    if (body.querySelector('.acts > .form:not([hidden]), details[open]')) return;
+    const top = body.scrollTop;
+    body.replaceChildren(agentPanel(id, World.data));
+    body.scrollTop = top;
+  };
   markSeen('agent', id);
+}
+
+/** After a live refresh: a window drawn once from the data (a mushroom's, the Mac's) is drawn again with the news;
+ *  the letters, notes, journal and task board redraw by themselves. Never while the owner is typing in it. */
+function refreshOpenWindow() {
+  if ($('dlg').hidden || typeof World.redraw !== 'function') return;
+  const keep = $('dlg-body').contains(document.activeElement) ? document.activeElement.id : '';
+  World.redraw();
+  if (keep && $(keep)) $(keep).focus();
 }
 
 $('dlg-close').addEventListener('click', closeDialog);
