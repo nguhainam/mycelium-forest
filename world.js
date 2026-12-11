@@ -352,6 +352,10 @@ function stateKeyFor(id, data, now) {
   const stop = stoppedBy(id, data);
   if (stop && !(woke && woke.closed > stop.date)) return 'stopped';
   if (startedSilent(id, data, now)) return 'starting';
+  // A mushroom still holding its card goes on after a report, a merge or a hand-off: it is between steps, not done.
+  // (If it really stopped, its idle event or Honey fungus's stopped event says so above; D43.)
+  const holds = data.cards.some((c) => c.state === 'taken' && c.takenBy === id);
+  if (holds && ['report', 'handoff', 'pr_merged', 'pr_opened', 'commit', 'tests_run', 'mac_free'].includes(key)) return 'working';
   if (resting.includes(key) && woke) return 'working';
   // Honey fungus hands work on and goes back to listening for notes; it does not wait for the mushroom it started.
   if (id === 'honey-fungus' && !['blocked', 'tests_failed'].includes(key) && data.roster.sessions &&
