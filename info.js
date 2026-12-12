@@ -47,6 +47,7 @@ const INFO_BUBBLES = [
   ['.', '#1f5f7a', 'Working.'],
   ['v', '#3f6b2a', 'Finished: it reported or its pull request merged, and now sleeps.'],
   ['z', '#6d5f4f', 'Asleep: resting, nothing to do.'],
+  ['~', '#8a5a12', 'Listening: Honey fungus waits for your next note; it wakes for each one and checks in every hour.'],
 ];
 
 /** One speech bubble, drawn with the forest's own pixel font. */

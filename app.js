@@ -59,7 +59,7 @@ const STATES = {
   none: { icon: '·', word: 'Not started', cls: 'st-rest' },
   answered: { icon: '✓', word: 'Answered', cls: 'st-rest' },
   starting: { icon: '▶', word: 'Starting', cls: 'st-work' },
-  listening: { icon: '◡', word: 'Listening', cls: 'st-rest' },
+  listening: { icon: '~', word: 'Listening', cls: 'st-rest' },
   asleep: { icon: '⚠', word: 'Asleep?', cls: 'st-needs' },
   stopped: { icon: '■', word: 'Stopped', cls: 'st-needs' },
 };
@@ -480,11 +480,41 @@ function parseCard(text, path) {
   const m = lines[0].match(CARD_HEAD);
   if (!m) return null;
   const parts = {};
-  for (const b of labelled(lines.slice(1), ['What', 'Read', 'Done when', 'Links', 'Wait for', 'Print', 'Made'])) parts[b.label] = b.text;
+  for (const b of labelled(lines.slice(1), ['What', 'Read', 'Done when', 'Links', 'Wait for', 'Print', 'Made', 'After', 'Touches'])) parts[b.label] = b.text;
   const st = m[4].match(/^taken \(([a-z0-9-]+)\)$/);
   const made = parts.Made ? new Date(parts.Made.trim().replace(/Z$/, ':00Z')) : null;
+  const list = (t) => (t || '').split(',').map((x) => x.trim()).filter(Boolean);
   return { id: m[1], for: m[2], from: m[3], state: st ? 'taken' : m[4], takenBy: st ? st[1] : null, parts, path,
-    made: made && !Number.isNaN(made.getTime()) ? made : null };
+    made: made && !Number.isNaN(made.getTime()) ? made : null, after: list(parts.After), touches: list(parts.Touches) };
+}
+
+/** The After cards of a card that are not done yet (a card that no longer exists counts as done; D47). */
+function cardUnmet(c, cards) {
+  return (c.after || []).filter((a) => cards.some((x) => x.id === a && x.state !== 'done'));
+}
+
+/** The order to do cards in (D47), the same as tools/card.py's rank: ready before waiting (an unfinished After card
+ *  or a Wait for line), then must-fix cards, review cards, other fix cards, the rest; oldest first within each. */
+function cardRank(c, cards) {
+  const waiting = cardUnmet(c, cards).length || c.parts['Wait for'] ? 1 : 0;
+  const must = /^must fix/i.test((c.parts.What || '').trim());
+  const kind = c.id.startsWith('fix-') && must ? 0 : c.id.startsWith('review-') ? 1 : c.id.startsWith('fix-') ? 2 : 3;
+  return [waiting, kind, c.made ? c.made.getTime() : Infinity, c.id];
+}
+function byRank(cards) {
+  return (a, b) => {
+    const x = cardRank(a, cards);
+    const y = cardRank(b, cards);
+    for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) return x[i] < y[i] ? -1 : 1;
+    return 0;
+  };
+}
+
+/** Other mushrooms' taken cards that change the same pixel modules as this one (both Touches lines, D47). */
+function cardOverlaps(c, cards) {
+  return cards.filter((x) => x.id !== c.id && x.state === 'taken' && x.takenBy && x.takenBy !== c.takenBy &&
+    (x.touches || []).some((m) => (c.touches || []).includes(m)))
+    .map((x) => ({ card: x, modules: x.touches.filter((m) => c.touches.includes(m)) }));
 }
 
 function parseBrief(text, path) {
@@ -933,11 +963,13 @@ function startForm(id, data, cardId) {
     ...data.cards.filter((c) => c.state === 'taken' && mine(c.takenBy) && !sessions[c.takenBy]),
   ];
   const job = el('select', { 'aria-label': 'Job' });
-  // Newest first, each with the Berlin date and time it was made (its "Made:" line, D33).
-  jobs.sort((a, b) => (b.made ? b.made.getTime() : 0) - (a.made ? a.made.getTime() : 0));
+  // In the order to do them (D47), each with the Berlin date and time it was made (its "Made:" line, D33).
+  jobs.sort(byRank(data.cards));
   for (const c of jobs) {
-    const when = c.made ? `${berlinDay(c.made)} ${clock(c.made)} · ` : '';
-    job.append(el('option', { value: c.id, text: `${when}${c.id}${c.state === 'taken' ? ' (go on with it)' : ''}` }));
+    const when = c.made ? ` · ${berlinDay(c.made)} ${clock(c.made)}` : '';
+    const after = cardUnmet(c, data.cards);
+    const note = c.state === 'taken' ? ' (go on with it)' : after.length ? ` (after ${after.join(', ')})` : c.parts['Wait for'] ? ' (waits)' : '';
+    job.append(el('option', { value: c.id, text: `${c.id}${note}${when}` }));
   }
   job.append(el('option', { value: 'new', text: 'Something else (write it below)' }));
   if (cardId && jobs.some((c) => c.id === cardId)) job.value = cardId;
@@ -966,6 +998,11 @@ function startForm(id, data, cardId) {
     const c = card();
     waits.replaceChildren();
     if (c && c.parts['Wait for']) waits.append(el('strong', { text: 'Waits for: ' }), rich(c.parts['Wait for'].replace(/\s+/g, ' ')), ' Start it only once that is done.');
+    const after = c ? cardUnmet(c, data.cards) : [];
+    if (after.length) waits.append(el('span', {}, el('strong', { text: ' Comes after: ' }), `${after.join(', ')} (not done yet). Its mushroom refuses it until then.`));
+    for (const o of c ? cardOverlaps(c, data.cards) : []) {
+      waits.append(el('span', {}, el('strong', { text: ' Same code: ' }), `${agentLabel(o.card.takenBy)} works on ${o.card.id}, which also changes ${o.modules.join(', ')}. Both can run, but they may get in each other's way.`));
+    }
     const running = sessions[who()];
     if (running && !self) waits.append(el('span', {}, el('strong', { text: ` ${agentLabel(who())} is already running` }),
       ' (', safeLink(running.url, 'its session ↗'), '): the button puts this job in its mailbox, and it takes it within about a ' +
@@ -1652,9 +1689,9 @@ function renderBoard(data) {
     ['taken', 'Being worked on'], ['open', 'Waiting'], ['blocked', 'Blocked'], ['done', 'Done'],
   ];
   for (const [state, title] of groups) {
-    // Newest first, each with the Berlin date and time it was made (its "Made:" line, D33).
+    // Waiting cards in the order to do them (D47); the others newest first. Each shows when it was made (D33).
     const cards = data.cards.filter((c) => c.state === state)
-      .sort((x, y) => (y.made ? y.made.getTime() : 0) - (x.made ? x.made.getTime() : 0));
+      .sort(state === 'open' ? byRank(data.cards) : (x, y) => (y.made ? y.made.getTime() : 0) - (x.made ? x.made.getTime() : 0));
     if (!cards.length) continue;
     const col = el('div', { class: 'col' }, el('h3', { text: `${title} (${cards.length})` }));
     for (const c of cards) {
@@ -1665,6 +1702,9 @@ function renderBoard(data) {
       item.append(el('p', { class: 'for', text: `for ${agentLabel(c.takenBy || c.for)}${made}` }));
       if (c.parts.What) item.append(el('p', { class: 'what' }, rich(c.parts.What.split(/(?<=\.)\s/)[0])));
       if (c.parts['Wait for'] && state === 'open') item.append(el('p', { class: 'wait' }, el('strong', { text: 'Waits for: ' }), rich(c.parts['Wait for'])));
+      const after = state === 'open' ? cardUnmet(c, data.cards) : [];
+      if (after.length) item.append(el('p', { class: 'wait' }, el('strong', { text: 'Comes after: ' }), after.join(', ')));
+      if (c.touches.length && ['open', 'taken'].includes(state)) item.append(el('p', { class: 'for', text: `changes ${c.touches.join(', ')}` }));
       if (data.connected && ['open', 'taken'].includes(state) && c.for && AGENTS.some((a) => a.id === agentInfo(c.for).id)) {
         const who = c.takenBy || c.for;
         const form = el('div', { class: 'form' });

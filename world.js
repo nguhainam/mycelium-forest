@@ -35,6 +35,7 @@ const GLYPHS = {
   x: ['#.#', '#.#', '.#.', '#.#', '#.#'],
   v: ['.....', '....#', '...#.', '#.#..', '.#...'], // a tick, five wide
   '.': ['...', '...', '...', '...', '#.#'],
+  '~': ['.....', '.#...', '#.#.#', '...#.', '.....'], // listening: a sound wave
 };
 function glyph(g, ch, x, y, c) {
   const rows = GLYPHS[ch];
@@ -206,6 +207,7 @@ const EMOTES = {
   pr_merged: { glyph: 'v', color: '#3f6b2a' },
   working: { glyph: '.', color: '#1f5f7a' },
   mac_busy: { glyph: '.', color: '#1f5f7a' },
+  listening: { glyph: '~', color: '#8a5a12' },
 };
 
 /** The lantern is lit only while the mushroom is busy, stuck, or waiting for the owner's answer. A mushroom whose last
@@ -215,6 +217,8 @@ function chamberMood(key) {
   if (['blocked', 'tests_failed'].includes(key)) return { lit: true, worried: true };
   if (['working', 'mac_busy'].includes(key)) return { lit: true, working: true };
   if (key === 'needs_me') return { lit: true, needs: true };
+  // Honey fungus between notes: awake and waiting for the next one, not asleep (its watcher uses no model, D47).
+  if (key === 'listening') return { lit: true, listening: true };
   return { lit: false, asleep: true, done: ['report', 'pr_merged'].includes(key) };
 }
 
