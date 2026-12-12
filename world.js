@@ -364,6 +364,10 @@ function stateKeyFor(id, data, now) {
   // Honey fungus hands work on and goes back to listening for notes; it does not wait for the mushroom it started.
   if (id === 'honey-fungus' && !['blocked', 'tests_failed'].includes(key) && data.roster.sessions &&
       data.roster.sessions['honey-fungus'] && honeyAwake(data).awake) return 'listening';
+  // Holding no card, a hand-off (or a report written in the same second, which sorts either way) is its last word:
+  // it has finished, not working (2026-12-12: Hat thrower showed Working after its card was done).
+  const { last } = agentStateKey(id, data.events, now);
+  if (!holds && last && last.kind === 'handoff' && key === 'working') return 'report';
   // Its last word was a question, but every letter it sent is answered: it has not read the answer yet.
   return key === 'needs_me' ? 'answered' : key;
 }
