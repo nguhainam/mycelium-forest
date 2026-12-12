@@ -223,14 +223,49 @@ function openStars(focus) {
 
 // ------------------------------------------------------------------ the Journal's "Today in brief"
 
+/** The pull requests merged on a Berlin day, by milestone (counted here, never by Haiku; the same rule as
+ *  tools/stars.py merged_on): a build card names its milestone (build-pixel-m14-5 is pixel milestone 14.5), a fix
+ *  card for pull request #N counts where #N counts, the rest are "other". Biggest group first, "other" last. */
+function mergedGroups(data, day) {
+  const prTask = new Map();
+  for (const e of data.events) {
+    const m = e.kind === 'pr_merged' && /\/pull\/(\d+)$/.exec(e.link || '');
+    if (m && !prTask.has(m[1])) prTask.set(m[1], e.task || '');
+  }
+  const groupOf = (task, deep) => {
+    let m = /^build-([a-z0-9]+(?:-[a-z]+)*?)-m(\d+)(?:-(\d+))?$/.exec(task || '');
+    if (m) return `${m[1]} milestone ${m[2]}${m[3] ? '.' + m[3] : ''}`;
+    m = /^fix-[a-z0-9-]+?-(\d+)-\d+$/.exec(task || '');
+    if (m && deep && prTask.get(m[1]) && prTask.get(m[1]) !== task) return groupOf(prTask.get(m[1]), false);
+    return 'other';
+  };
+  const groups = new Map();
+  for (const e of data.events) {
+    if (e.kind !== 'pr_merged' || berlinDay(e.date) !== day) continue;
+    const g = groupOf(e.task, true);
+    groups.set(g, (groups.get(g) || 0) + 1);
+  }
+  return [...groups].sort((a, b) => (a[0] === 'other') - (b[0] === 'other') || b[1] - a[1]);
+}
+
 function renderDayBrief(data, day) {
   const box = $('day-brief');
   if (!box) return;
   const r = data.roadmap;
+  const groups = mergedGroups(data, day);
+  const total = groups.reduce((n, g) => n + g[1], 0);
+  const points = r && r.day === day && Array.isArray(r.summary) ? r.summary : [];
   box.replaceChildren();
-  box.hidden = !(r && r.day === day && Array.isArray(r.summary) && r.summary.length);
+  box.hidden = !total && !points.length;
   if (box.hidden) return;
-  box.append(el('h3', { text: day === berlinDay(new Date()) ? 'Today in brief' : `${day} in brief` }),
-    el('ul', {}, ...r.summary.map((t) => el('li', {}, rich(t)))),
-    el('p', { class: 'fine', text: `Written by the Stargazer from the day's events, ${ago(new Date(utc(r.checked)))}.` }));
+  box.append(el('h3', { text: day === berlinDay(new Date()) ? 'Today in brief' : `${day} in brief` }));
+  if (total) {
+    box.append(el('p', { class: 'brief-count', title: 'Counted from the merged pull requests in the day\'s events' },
+      el('b', { text: `${total} pull request${total === 1 ? '' : 's'} merged` }),
+      ...groups.map(([g, n]) => el('span', { class: 'chip', text: `${g}: ${n}` }))));
+  }
+  if (points.length) {
+    box.append(el('ul', {}, ...points.map((t) => el('li', {}, rich(t)))),
+      el('p', { class: 'fine', text: `Written by the Stargazer from the day's events, ${ago(new Date(utc(r.checked)))}.` }));
+  }
 }

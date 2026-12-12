@@ -704,9 +704,10 @@ function drawBackgroundStatic() {
   if (tod === 'night' || tod === 'dusk') {
     for (let i = 0; i < W / 4; i++) px(g, Math.floor(r() * W), Math.floor(r() * groundY * 0.7), r() > 0.8 ? '#fff6d8' : '#9fb0d8');
   }
-  // Sun or moon.
+  // Sun or moon: at the top of the sky, above the star path (the owner, 2026-12-12: not overlapping it).
+  const skyBox = $('sky') ? $('sky').getBoundingClientRect() : null;
   const sx = Math.round(W * 0.82);
-  const sy = Math.round(groundY * 0.22);
+  const sy = skyBox ? Math.round((skyBox.top - wr.top + 22) / WORLD_SCALE) : Math.round(groundY * 0.22);
   const sun = tod === 'night' ? '#efe8d0' : tod === 'day' ? '#fff3b0' : '#ffd08a';
   for (let y = -5; y <= 5; y++) for (let x = -5; x <= 5; x++) if (x * x + y * y <= 25) px(g, sx + x, sy + y, sun);
   if (tod === 'night') for (let y = -5; y <= 5; y++) for (let x = -5; x <= 5; x++) if ((x - 2) ** 2 + (y + 1) ** 2 <= 16) px(g, sx + x, sy + y, sky.top);
