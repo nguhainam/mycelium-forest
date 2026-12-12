@@ -554,9 +554,10 @@ async function loadAll(source) {
   const rosterFile = pick(/^state\/roster\.json$/)[0];
   const macFile = pick(/^state\/mac\.json$/)[0]; // the Mac lock (D45), written by tools/mac.py
   const lookFile = pick(/^state\/sessions\.json$/)[0]; // what each session is doing (D52), written by tools/lookout.py
+  const starFile = pick(/^state\/roadmap\.json$/)[0]; // the star path's next steps and today in brief (D54), tools/stars.py
 
   const files = [...eventFiles, ...printFiles, ...cardFiles, ...(briefFile ? [briefFile] : []), ...(rosterFile ? [rosterFile] : []),
-    ...(macFile ? [macFile] : []), ...(lookFile ? [lookFile] : [])];
+    ...(macFile ? [macFile] : []), ...(lookFile ? [lookFile] : []), ...(starFile ? [starFile] : [])];
   const texts = await mapLimit(files, 6, (f) => source.text(f));
   const content = new Map(files.map((f, i) => [f.path, texts[i]]));
 
@@ -570,11 +571,13 @@ async function loadAll(source) {
   try { if (macFile) mac = JSON.parse(content.get(macFile.path)); } catch { /* tools/check.py reports it */ }
   let looked = null;
   try { if (lookFile) looked = JSON.parse(content.get(lookFile.path)); } catch { /* tools/check.py reports it */ }
+  let roadmap = null;
+  try { if (starFile) roadmap = JSON.parse(content.get(starFile.path)); } catch { /* tools/check.py reports it */ }
   // Notes need "Issues" on the token; without it the rest of the page still works.
   let notes = [];
   let notesError = '';
   try { notes = (await source.notes()).map(parseNote); } catch (err) { notesError = err.message; }
-  return { events, prints, cards, brief, roster, mac, looked, notes, notesError };
+  return { events, prints, cards, brief, roster, mac, looked, roadmap, notes, notesError };
 }
 
 
@@ -1727,6 +1730,7 @@ function renderTimeline(data) {
   const day = data.events.filter((e) => berlinDay(e.date) === lastDay).reverse();
   $('today-h').textContent = lastDay === berlinDay(new Date())
     ? 'What happened today?' : `What happened on ${lastDay}?`;
+  renderDayBrief(data, lastDay);
   for (const e of day) {
     const info = agentInfo(e.agent);
     const li = el('li', { class: e.needs_me ? 'ev needs' : 'ev' });
@@ -1934,6 +1938,7 @@ async function run(keepBanner = false, quiet = false) {
       renderTimeline(data);
       renderBoard(data);
       buildWorld(data);
+      renderStars(data);
       showAsleep(data, demo);
     });
     const where = demo ? 'the sample data' : `${CONFIG.owner}/${CONFIG.repo} (${CONFIG.branch})`;

@@ -536,8 +536,13 @@ function nowBox(id, data, now, say) {
   const box = el('div', { class: `now${waiting ? ' now-waiting' : ''}` });
   box.append(el('div', { class: 'now-head' }, el('span', { class: `badge ${st.cls}`, text: `${st.icon} ${st.word}` }),
     when && !Number.isNaN(when.getTime()) ? el('span', { class: 'when', text: ago(when) }) : null));
-  const text = waiting ? s.needs || 'an approval or an answer' : fromSession ? s.did || s.doing : say || 'Not started yet.';
-  box.append(el('p', { class: 'now-text' }, waiting ? el('strong', { text: 'It asks: ' }) : null, text));
+  const exact = waiting ? s.needs || 'an approval or an answer' : fromSession ? s.did || s.doing : say || 'Not started yet.';
+  // The Stargazer's plain sentence (D54, Haiku) while it is newer than the words it would replace; the exact words stay
+  // as the hover tip. A waiting session's ask is always shown exactly.
+  const plain = data.roadmap && data.roadmap.plain ? data.roadmap.plain[id] : '';
+  const planAt = data.roadmap ? utc(data.roadmap.checked) : NaN;
+  const usePlain = Boolean(plain && !waiting && planAt >= (when && !Number.isNaN(when.getTime()) ? when.getTime() - 60000 : 0));
+  box.append(el('p', { class: 'now-text', title: usePlain ? exact : '' }, waiting ? el('strong', { text: 'It asks: ' }) : null, usePlain ? plain : exact));
   if (s) {
     const word = stale ? '⚠ not looked at lately' : (NOW[s.state] || NOW.unknown).foot;
     box.append(el('div', { class: 'now-foot' },

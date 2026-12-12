@@ -12,6 +12,16 @@ const INFO_ROLES = {
   'fly-agaric': 'The planner: turns the research into proposals for pixel\'s plan, for you to approve. Cloud only.',
 };
 
+// Why each mushroom has its role: a real fact about the fungus (docs/CONCEPT.md section 3).
+const INFO_WHY = {
+  'honey-fungus': 'One of the largest living things on Earth: a single honey fungus can link a whole forest underground. So it sits at the hub and connects everyone.',
+  'turkey-tail': 'It grows in shelves, layer on layer, like pixel growing one merged change at a time. So it builds.',
+  oyster: 'It really traps and eats tiny worms (nematodes): a natural bug catcher. So it hunts the bugs in each change.',
+  'hat-thrower': 'It shoots its spores metres away, one of the fastest launches in nature. So it is the speed expert.',
+  'lions-mane': 'It looks like brain cells and stands for knowledge and exploring. So it scouts what game makers want.',
+  'fly-agaric': "It lives in partnership with trees and trades between them. So it carries the research over into pixel's plan.",
+};
+
 // Who borrows the Mac (decision D3: cloud wherever possible; pixel's builds and tests need the Mac).
 const INFO_MAC = {
   'honey-fungus': ['Never', 'st-rest'],
@@ -85,6 +95,7 @@ function openInfo() {
     const [mac, cls] = INFO_MAC[a.id] || ['Never', 'st-rest'];
     roles.append(el('li', {}, sprite(a.sprite, 'small'),
       el('div', {}, el('strong', { text: `${a.name} · ${a.role}` }), el('p', { text: INFO_ROLES[a.id] || '' }),
+        INFO_WHY[a.id] ? el('p', { class: 'why' }, el('strong', { text: 'Why this mushroom: ' }), INFO_WHY[a.id]) : null,
         el('p', { class: 'mac' }, 'Mac: ', el('span', { class: `badge ${cls}`, text: mac })))));
   }
   box.append(infoSection('The mushrooms', roles,
@@ -105,6 +116,7 @@ function openInfo() {
 
   box.append(infoSection('Things in the forest',
     el('dl', { class: 'words' },
+      el('dt', { text: 'Star path (the sky)' }), el('dd', { text: 'Gold stars: the last things done. The shooting star: what is being done now. Pale stars: the next ten things, in the order they will happen (a hollow one is a step expected that has no card yet; orange needs you). ‹ › step through them; tap a star to read it, tap again for all the details. The order is written by the Stargazer, a small Haiku helper.' }),
       el('dt', { text: 'Spores (puffball)' }), el('dd', { text: 'Everything between you and the mushrooms, in one place. "For you": their questions; one leaves once you answer it, "No longer needed" drops one. "From you": everything you sent (starts, answers, messages) with the replies. Archive puts one away.' }),
       el('dt', { text: 'Box under a chamber' }), el('dd', { text: 'What its Claude session is doing now, looked at every 5 minutes: working, waiting for you (an approval or a question in its chat: tap "Answer in its session"), idle (its turn ended; its own watcher or timer wakes it), or turn ended (nothing wakes it but you), with its last words.' }),
       el('dt', { text: 'Task board' }), el('dd', { text: 'One card per job, for one mushroom: waiting, being worked on, blocked, done. Start is on each waiting card.' }),
