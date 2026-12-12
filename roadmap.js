@@ -79,11 +79,16 @@ function drawStar(canvas, kind) {
   g.clearRect(0, 0, canvas.width, canvas.height);
   const dot = (x, y, c, w = 1, h = 1) => { g.fillStyle = c; g.fillRect(x, y, w, h); };
   if (kind === 'now') {
-    // A shooting star: a fading trail from the lower left, a big bright star at the upper right.
-    const trail = ['#5a6aa8', '#7a8ac8', '#a8b4e8', '#d0d8ff', '#fff2c0'];
-    for (let i = 0; i < 12; i++) dot(1 + i, 13 - Math.floor(i * 0.7), trail[Math.min(4, Math.floor(i / 2.6))], 1 + (i > 6 ? 1 : 0), 1);
+    // A shooting star: a fading trail from the lower left that runs straight into the middle of a big bright star at
+    // the upper right (the owner, 2026-12-12); the star is drawn over the trail's end.
     const cx = 16;
     const cy = 5;
+    const trail = ['#5a6aa8', '#7a8ac8', '#a8b4e8', '#d0d8ff', '#fff2c0'];
+    const [x0, y0, x1, y1] = [1, 13, cx - 0.5, cy - 0.5];
+    const steps = Math.round(x1 - x0);
+    for (let i = 0; i <= steps; i++) {
+      dot(x0 + i, Math.round(y0 + (y1 - y0) * (i / steps)), trail[Math.min(4, Math.floor(i / (steps / 5)))], i > steps / 2 ? 2 : 1, 1);
+    }
     dot(cx - 1, cy - 4, '#ffe9a0', 2, 9); dot(cx - 4, cy - 1, '#ffe9a0', 9, 2);
     dot(cx - 2, cy - 2, '#ffd76e', 4, 4); dot(cx - 1, cy - 1, '#fffbe8', 2, 2);
     return;
