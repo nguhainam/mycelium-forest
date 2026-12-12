@@ -2065,5 +2065,28 @@ for (const t of ['for', 'from']) $(`tab-${t}`).addEventListener('click', () => s
 $('hud-letters').addEventListener('click', () => { World.opener = $('hud-letters'); openPanel('letters'); });
 $('refresh').addEventListener('click', () => run());
 
-// world.js loads after this file; start once every script has run.
-document.addEventListener('DOMContentLoaded', () => run());
+// The loading screen (the owner, 2026-12-12): while the page first loads, only the mushrooms show, hopping in a row;
+// no buttons. Once the forest is drawn the screen fades out and the page fades in (style.css, .loading).
+for (const key of Object.keys(PALETTES)) {
+  const c = document.createElement('canvas');
+  drawSprite(c, key);
+  $('loading-row').append(c);
+}
+
+function hideLoading() {
+  const l = $('loading');
+  if (!l || l.classList.contains('gone')) return;
+  // Two frames, so the forest has been painted before it shows.
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    document.body.classList.remove('booting');
+    l.classList.add('gone');
+    setTimeout(() => l.remove(), 600);
+  }));
+}
+
+// world.js loads after this file; start once every script has run. If GitHub is very slow, the page shows after 20
+// seconds anyway, with "Loading…" at its foot.
+document.addEventListener('DOMContentLoaded', () => {
+  setTimeout(hideLoading, 20000);
+  run().finally(hideLoading);
+});
