@@ -105,8 +105,8 @@ function openInfo() {
 
   box.append(infoSection('Things in the forest',
     el('dl', { class: 'words' },
-      el('dt', { text: '✉ Mailbox (Letters)' }), el('dd', { text: 'Questions the mushrooms ask you. A letter leaves once you answer it; "No longer needed" drops one.' }),
-      el('dt', { text: 'Board (Notes)' }), el('dd', { text: 'Everything you sent (starts, answers, messages) with the replies, as conversations. Archive puts one away.' }),
+      el('dt', { text: 'Spores (puffball)' }), el('dd', { text: 'Everything between you and the mushrooms, in one place. "For you": their questions; one leaves once you answer it, "No longer needed" drops one. "From you": everything you sent (starts, answers, messages) with the replies. Archive puts one away.' }),
+      el('dt', { text: 'Box under a chamber' }), el('dd', { text: 'What its Claude session is doing now, looked at every 5 minutes: working, waiting for you (an approval or a question in its chat: tap "Answer in its session"), idle (its turn ended; its own watcher or timer wakes it), or turn ended (nothing wakes it but you), with its last words.' }),
       el('dt', { text: 'Task board' }), el('dd', { text: 'One card per job, for one mushroom: waiting, being worked on, blocked, done. Start is on each waiting card.' }),
       el('dt', { text: 'Journal' }), el('dd', { text: 'What happened today, line by line.' }),
       el('dt', { text: 'The Mac' }), el('dd', { text: 'Your Mac, shared by the mushrooms that build, test and measure. One heavy job at a time.' }),
@@ -114,8 +114,7 @@ function openInfo() {
 
   box.append(infoSection('Words',
     el('dl', { class: 'words' },
-      el('dt', { text: 'Note' }), el('dd', { text: 'Something you send from this page (a GitHub issue in mycelium).' }),
-      el('dt', { text: 'Letter' }), el('dd', { text: 'A question a mushroom sends you.' }),
+      el('dt', { text: 'Spore' }), el('dd', { text: 'A message either way: a question a mushroom sends you, or a note you send (a GitHub issue in mycelium).' }),
       el('dt', { text: 'Spore print' }), el('dd', { text: 'A mushroom\'s report on a piece of work: done, checked, next.' }),
       el('dt', { text: 'Task card' }), el('dd', { text: 'One job for one mushroom, with what to read and when it is done.' }),
       el('dt', { text: 'Brief' }), el('dd', { text: 'Honey fungus\'s daily summary: what needs you, what got done, what comes next.' }))),

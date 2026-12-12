@@ -18,6 +18,7 @@ const SENDER_STALE_MINUTES = 40;
 /** What a device can hear about; the third value is the default. Kinds match tools/notify.py. */
 const ALERT_KINDS = [
   ['needs', 'A question for you', true],
+  ['waiting', 'A session waits for your approval or answer in its own chat', true],
   ['blocked', 'A mushroom is blocked', true],
   ['tests', 'Tests failing', true],
   ['stopped', 'A mushroom stopped, has been quiet for 45 minutes, or holds the Mac past its time', true],

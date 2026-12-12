@@ -79,14 +79,13 @@ function showUnread() {
     b.textContent = String(n);
     box.setAttribute('aria-label', `${box.getAttribute('aria-label').replace(/ · \d+ new.*$/, '')} · ${n} new ${label}`);
   };
-  bubble('obj-letters', u.letters.length, u.letters.length === 1 ? 'letter' : 'letters');
-  bubble('obj-notes', u.replies.length, u.replies.length === 1 ? 'reply' : 'replies');
+  const nNew = u.letters.length + u.replies.length;
+  bubble('obj-letters', nNew, nNew === 1 ? 'spore' : 'spores');
   const hud = $('hud-letters');
   hud.classList.toggle('unread', u.letters.length > 0);
   hud.dataset.unread = u.letters.length ? String(u.letters.length) : '';
   for (const o of World.objects || []) {
-    if (o.kind === 'mailbox') o.state.unread = u.letters.length;
-    if (o.kind === 'board') o.state.unread = u.replies.length;
+    if (o.kind === 'spores') o.state.unread = u.letters.length + u.replies.length;
   }
   const n = u.letters.length + u.replies.length;
   document.title = n ? `(${n}) Mycelium` : 'Mycelium';
@@ -102,8 +101,8 @@ function tellNew(u) {
   const letters = fresh.filter((x) => x.kind === 'letter');
   const replies = fresh.filter((x) => x.kind === 'reply');
   let text;
-  if (letters.length === 1) text = `✉ New letter from ${agentLabel(letters[0].item.from || 'honey-fungus')}: ${letters[0].item.question}`;
-  else if (letters.length) text = `✉ ${letters.length} new letters`;
+  if (letters.length === 1) text = `✉ ${agentLabel(letters[0].item.from || 'honey-fungus')} asks you: ${letters[0].item.question}`;
+  else if (letters.length) text = `✉ ${letters.length} new questions for you`;
   else if (replies.length === 1) text = `💬 ${agentLabel(replyWho(replies[0].item.reply.text))} replied to your note`;
   else text = `💬 ${replies.length} new replies to your notes`;
   const toast = $('toast');
@@ -212,7 +211,7 @@ document.addEventListener('DOMContentLoaded', () => {
   $('toast-open').addEventListener('click', () => {
     const where = $('toast').dataset.open;
     $('toast').hidden = true;
-    World.opener = $(where === 'letters' ? 'obj-letters' : 'obj-notes');
+    World.opener = $('obj-letters');
     openPanel(where);
   });
   $('toast-x').addEventListener('click', () => { $('toast').hidden = true; });

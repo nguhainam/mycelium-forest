@@ -13,7 +13,7 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Mycelium">
   <meta name="theme-color" content="#2a1a12">
-  <link rel="stylesheet" href="style.css?v=50">
+  <link rel="stylesheet" href="style.css?v=51">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8' shape-rendering='crispEdges'%3E%3Cpath fill='%23c8352b' d='M2 1h4v1h1v1h1v1H0V3h1V2h1z'/%3E%3Cpath fill='%23f4efe4' d='M3 2h1v1H3zM5 3h1v1H5zM3 4h2v3H3z'/%3E%3C/svg%3E">
 </head>
 <body>
@@ -50,7 +50,6 @@
       <div id="tree" class="tree">
         <span class="plate small"><span class="name">Mother Tree</span><span class="chip st-rest">you</span></span>
       </div>
-      <button type="button" id="obj-notes" class="obj"></button>
     </section>
 
     <section class="soil" aria-label="The mushrooms' chambers">
@@ -100,8 +99,12 @@
         who can use this browser can use it: on a shared device, choose "Forget the token" when done.</p>
     </section>
     <section id="alerts" class="store-item alerts"></section>
-    <div id="needs-list" class="stack store-item"></div>
-    <ul id="notes" class="notes store-item"></ul>
+    <div id="spores" class="spores store-item">
+      <h3 id="spores-for" class="spores-h">For you: what the mushrooms ask</h3>
+      <div id="needs-list" class="stack"></div>
+      <h3 id="spores-from" class="spores-h">From you: your notes and their replies</h3>
+      <ul id="notes" class="notes"></ul>
+    </div>
     <div id="today" class="store-item">
       <h3 id="today-h">What happened today?</h3>
       <ol id="timeline" class="timeline"></ol>
@@ -132,12 +135,12 @@
     </div>
   </div>
 
-  <script src="characters.js?v=50"></script>
-  <script src="app.js?v=50"></script>
-  <script src="reader.js?v=50"></script>
-  <script src="world.js?v=50"></script>
-  <script src="info.js?v=50"></script>
-  <script src="live.js?v=50"></script>
-  <script src="push.js?v=50"></script>
+  <script src="characters.js?v=51"></script>
+  <script src="app.js?v=51"></script>
+  <script src="reader.js?v=51"></script>
+  <script src="world.js?v=51"></script>
+  <script src="info.js?v=51"></script>
+  <script src="live.js?v=51"></script>
+  <script src="push.js?v=51"></script>
 </body>
 </html>

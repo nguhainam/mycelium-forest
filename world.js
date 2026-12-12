@@ -1,5 +1,5 @@
 // The forest: a cut through the ground. Sky and the Mother Tree on top (day and night follow the clock), the forest
-// floor with the mailbox (what needs me), the notice board (my notes) and the Mac's hut, and below the soil each
+// floor with the Spores (what needs me and my notes, D52) and the Mac's hut, and below the soil each
 // mushroom's chamber, joined by mycelium threads on which pulses travel when the mushrooms work. Everything is drawn
 // in code as pixel art; text stays real text. Tapping anything opens a window (a dialog) with the details.
 'use strict';
@@ -311,6 +311,22 @@ const OBJECTS = {
     if (s.waiting) px(g, 18, 3, '#ffd76e', 2, 2);
     if (s.unread && (REDUCED_MOTION || t % 4 < 2)) { px(g, 0, 0, '#ffe27a', 22, 1); px(g, 0, 13, '#ffe27a', 22, 1); }
   } },
+  // Spores (D52): a puffball that breathes out a cloud when something is for you, and shows a gold spore while a note
+  // of yours waits to be read. Spores travel both ways: the mushrooms' questions and the owner's notes.
+  spores: { w: 16, h: 20, draw(g, s, t) {
+    px(g, 4, 8, '#d9c9a8', 8, 11); px(g, 2, 10, '#d9c9a8', 12, 8); px(g, 3, 9, '#d9c9a8', 10, 10);
+    px(g, 5, 10, '#f3ead6', 3, 2); px(g, 3, 18, '#a8946e', 10, 2); px(g, 2, 16, '#c4b28c', 12, 2);
+    px(g, 7, 8, '#6b5a3a', 2, 1);
+    px(g, 4, 13, '#b8a47e'); px(g, 9, 11, '#b8a47e'); px(g, 11, 14, '#b8a47e'); px(g, 6, 15, '#b8a47e'); px(g, 8, 13, '#c4b28c');
+    if (s.unread && (REDUCED_MOTION || t % 4 < 2)) { px(g, 1, 12, '#ffe27a', 1, 5); px(g, 14, 12, '#ffe27a', 1, 5); px(g, 4, 7, '#ffe27a', 8, 1); }
+    if (s.count) {
+      for (let i = 0; i < 3; i++) {
+        const k = REDUCED_MOTION ? i * 2 : (t + i * 3) % 8;
+        px(g, 6 + ((i * 3 + (k >> 1)) % 5) - 1, 6 - k, s.unread ? '#fff6c8' : '#efe6cf');
+      }
+    }
+    if (s.waiting) px(g, 13, 4, '#ffd76e', 2, 2);
+  } },
   hut: { w: 26, h: 20, draw(g, s, t) {
     for (let i = 0; i < 9; i++) px(g, 3 + i, 8 - i, '#8f2219', 20 - i * 2, 1);
     px(g, 4, 8, '#a8794e', 18, 12); px(g, 4, 19, '#7a5536', 18, 1);
@@ -349,6 +365,9 @@ function stateKeyFor(id, data, now) {
   const { key } = agentStateKey(id, data.events, now);
   const needs = collectNeeds(data).some((n) => (n.from || 'honey-fungus') === id);
   if (needs) return 'needs_me';
+  // Its session waits in its own chat for an approval or an answer, as the lookout saw it lately (D52).
+  const look = data.looked && data.looked.sessions && data.looked.sessions[id];
+  if (look && look.state === 'waiting' && Date.now() - utc(data.looked.checked) < LOOKOUT_STALE_MINUTES * 60000) return 'needs_me';
   if ((data.notes || []).some((n) => handler(n.fields || {}) === id && stuck(n))) return 'asleep';
   // It handled one of your notes after its last event, so it is awake and acting on it (wokeByNote).
   const resting = ['report', 'pr_merged', 'handoff', 'idle', 'mac_free', 'quiet', 'needs_me', 'none'];
@@ -462,8 +481,12 @@ function buildWorld(data) {
       el('span', { class: `chip ${st.cls}`, text: `${st.icon} ${st.word}` })),
     el('span', { class: 'say', text: say }));
     btn.addEventListener('click', () => openAgent(id, btn));
-    list.append(btn);
-    World.rooms.push({ id, character: info.sprite, props: info.id, stateKey: key, canvas, el: btn, seed: Math.floor(rng(id)() * 40) });
+    // The chamber and, under it, what its session is doing now (D52).
+    const cell = el('div', { class: `cell ${info.id === 'honey-fungus' ? 'hub' : ''}`, 'data-agent': id }, btn);
+    const nb = nowBox(id, data, now);
+    if (nb) cell.append(nb);
+    list.append(cell);
+    World.rooms.push({ id, character: info.sprite, props: info.id, stateKey: key, canvas, el: btn, cell, seed: Math.floor(rng(id)() * 40) });
   }
   // The deep rooms: the task board and the day's journal.
   const deep = $('deep');
@@ -482,6 +505,42 @@ function buildWorld(data) {
   buildFloor(data);
   layoutWorld();
   start();
+}
+
+// ------------------------------------------------------------------ what each session is doing now (D52)
+
+/** The lookout's words for a session's state (tools/lookout.py). */
+const NOW = {
+  working: { icon: '●', word: 'Working now', cls: 'st-work' },
+  idle: { icon: '◡', word: 'Idle', cls: 'st-rest' }, // its turn ended; its own watcher or timer wakes it
+  waiting: { icon: '!', word: 'Waiting for you', cls: 'st-needs' },
+  finished: { icon: '✓', word: 'Turn ended', cls: 'st-done' },
+  failed: { icon: '✗', word: 'Turn failed', cls: 'st-needs' },
+  unknown: { icon: '?', word: 'Unknown', cls: 'st-rest' },
+};
+const LOOKOUT_STALE_MINUTES = 45;
+
+/** The box under a chamber: what Claude says its session is doing, its own last words, and a link to open it.
+ *  Nothing for a mushroom with no running session the lookout has seen. */
+function nowBox(id, data, now) {
+  const looked = data.looked && data.looked.sessions ? data.looked : null;
+  const s = looked ? looked.sessions[id] : null;
+  if (!s || !/^session_[A-Za-z0-9]+$/.test(s.session || '')) return null;
+  const st = NOW[s.state] || NOW.unknown;
+  const checked = utc(looked.checked);
+  const stale = !(now - checked < LOOKOUT_STALE_MINUTES * 60000);
+  const box = el('div', { class: `now now-${s.state}${stale ? ' stale' : ''}` });
+  box.append(el('p', { class: 'now-state' }, el('span', { class: `badge ${st.cls}`, text: `${st.icon} ${st.word}` }),
+    el('span', { class: 'when', text: ` ${['finished', 'failed'].includes(s.state) ? 'at' : 'since'} ${lockTime(utc(s.since))}` })));
+  if (s.state === 'waiting') box.append(el('p', { class: 'now-needs' }, el('strong', { text: 'It asks: ' }), s.needs || 'an approval or an answer'));
+  const line = s.did || s.doing;
+  if (line) box.append(el('p', { class: 'now-did' }, el('strong', { text: s.did ? 'Last: ' : 'On: ' }), line));
+  const url = `https://claude.ai/code/${s.session}`;
+  box.append(el('p', { class: 'now-foot' },
+    el('a', { href: url, target: '_blank', rel: 'noopener noreferrer', class: s.state === 'waiting' ? 'now-go' : '',
+      text: s.state === 'waiting' ? 'Answer in its session ↗' : 'Open its session ↗' }),
+    stale ? el('span', { class: 'when', text: ` · ⚠ the lookout has not looked since ${checked ? lockTime(checked) : 'ever'}` }) : null));
+  return box;
 }
 
 /** The line under a mushroom's plate. */
@@ -517,6 +576,11 @@ function updateChamber(room, data, now) {
   line.textContent = say;
   room.el.setAttribute('aria-label', `${agentLabel(id)}, ${info.role}: ${st.word}. ${say}`);
   room.stateKey = key;
+  const was = room.cell && room.cell.querySelector('.now');
+  const nb = room.cell ? nowBox(id, data, now) : null;
+  if (was && nb) { if (was.textContent !== nb.textContent) was.replaceWith(nb); }
+  else if (was) was.remove();
+  else if (nb) room.cell.append(nb);
 }
 
 /** The task board's and journal's plates, in place. */
@@ -573,10 +637,10 @@ function buildFloor(data) {
   const mac = macState(data);
   World.objects = [];
   const spec = [
-    ['obj-letters', 'mailbox', 'Letters', needs ? `! ${needs}` : 'empty', needs ? 'st-needs' : 'st-rest', { count: needs }, () => openPanel('letters')],
+    ['obj-letters', 'spores', 'Spores', needs ? `! ${needs} for you` : waiting ? `⏳ ${waiting} sent` : 'quiet',
+      needs ? 'st-needs' : waiting ? 'st-work' : 'st-rest', { count: needs, waiting }, () => openPanel('spores')],
     ['obj-mac', 'hut', 'The Mac', mac.busy ? (mac.late ? '! overdue' : mac.queue && mac.queue.length ? `▶ busy +${mac.queue.length}` : '▶ busy') : '◡ free',
       mac.busy ? (mac.late ? 'st-needs' : 'st-work') : 'st-rest', { busy: mac.busy }, () => openPanel('mac')],
-    ['obj-notes', 'board', 'Notes', waiting ? `⏳ ${waiting}` : `${data.notes.length}`, waiting ? 'st-work' : 'st-rest', { count: data.notes.length, waiting }, () => openPanel('notes')],
   ];
   for (const [id, kind, label, sub, cls, state, open] of spec) {
     const box = $(id);
@@ -595,7 +659,7 @@ function buildFloor(data) {
   }
   $('hud-letters').hidden = !needs;
   $('hud-letters').textContent = `✉ ${needs}`;
-  $('hud-letters').setAttribute('aria-label', `${needs} letters need you`);
+  $('hud-letters').setAttribute('aria-label', `${needs} spores for you`);
 }
 
 /** Sizes chambers to whole-pixel scales and redraws the background to fit. */
@@ -724,7 +788,7 @@ function drawBackgroundStatic() {
     const band = H_((plateBottom + firstTop) / 2);
     const treePlate = $('tree').querySelector('.plate').getBoundingClientRect();
     World.threads.push({ id: 'honey-fungus', pts: path([{ x: tx, y: H_(treePlate.bottom) + 1 }, { x: tx, y: band }, { x: hub.x, y: band }, hub]) });
-    for (const o of ['obj-letters', 'obj-mac', 'obj-notes']) {
+    for (const o of ['obj-letters', 'obj-mac']) {
       const q = $(o).querySelector('.plate').getBoundingClientRect();
       const ox = W_(q.left + q.width / 2);
       World.threads.push({ id: o, pts: path([{ x: ox, y: H_(q.bottom) + 1 }, { x: ox, y: band }, { x: tx, y: band }]) });
@@ -848,8 +912,7 @@ setInterval(() => { if (World.data && timeOfDay() !== World.tod) drawBackgroundS
 // ------------------------------------------------------------------ windows (dialogs)
 
 const PANELS = {
-  letters: { title: 'Letters: what needs you', node: 'needs-list', art: 'mailbox' },
-  notes: { title: 'Notes to the mushrooms', node: 'notes', art: 'board' },
+  spores: { title: 'Spores: to you and from you', node: 'spores', art: 'spores' },
   today: { title: 'Journal: what happened', node: 'timeline', art: null },
   tasks: { title: 'Task board: what is waiting', node: 'board', art: null },
   settings: { title: 'Connect to your Mycelium', node: 'setup', art: null },
@@ -887,13 +950,24 @@ function closeDialog() {
 
 function openPanel(name) {
   if (name === 'mac') return openMac();
+  // Letters and notes are one place now, the Spores (D52); the old names open it at their part.
+  if (name === 'letters' || name === 'notes' || name === 'spores') {
+    openPanel_('spores');
+    markSeen('letters');
+    markSeen('notes');
+    if (name === 'notes') $('spores-from').scrollIntoView({ block: 'start' });
+    return;
+  }
+  openPanel_(name);
+}
+
+function openPanel_(name) {
   const p = PANELS[name];
   const node = $(p.node);
   node.dataset.home = 'store';
   const wrap = node.closest('.store-item') || node;
   wrap.dataset.home = 'store';
   openDialog(p.title, p.art ? objectPortrait(p.art) : null, wrap);
-  if (name === 'letters' || name === 'notes') markSeen(name);
 }
 
 function objectPortrait(kind) {

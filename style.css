@@ -107,7 +107,6 @@ button, input, textarea, select { font: inherit; font-size: 16px; }
 #obj-letters { left: 10%; }
 #obj-mac { left: 28%; }
 .tree { left: 52%; width: 40px; height: 1px; cursor: default; }
-#obj-notes { left: 84%; }
 
 /* Chambers in the soil. */
 .soil { position: relative; z-index: 1; padding: 64px 8px 24px; }
@@ -131,6 +130,36 @@ button, input, textarea, select { font: inherit; font-size: 16px; }
   cursor: pointer;
   min-width: 0;
 }
+.chambers > .cell { display: flex; flex-direction: column; align-items: center; gap: 8px; min-width: 0; }
+.chambers > .cell > .chamber { width: 100%; }
+/* What the session is doing now (D52): a small card under the chamber. */
+.now {
+  width: 100%;
+  max-width: 300px;
+  padding: 6px 8px;
+  background: rgba(26, 16, 10, 0.72);
+  border: 1px solid #5a3c26;
+  border-radius: 6px;
+  font-size: 0.78rem;
+  line-height: 1.35;
+  color: #eadcc0;
+  text-align: left;
+}
+.now p { margin: 0 0 3px; overflow-wrap: anywhere; }
+.now p:last-child { margin-bottom: 0; }
+.now .badge { font-size: 0.74rem; }
+.now .when { color: #b8a888; }
+.now-did, .now-needs { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.now-waiting { border-color: var(--gold); box-shadow: 0 0 0 1px var(--gold); }
+.now-needs { color: #fff1c8; }
+.now a { color: #ffe08a; }
+.now a.now-go { font-weight: 700; }
+.now.stale { opacity: 0.75; }
+.dlg .now { max-width: none; margin: 6px 0 10px; background: #fffaf0; color: inherit; border-color: #2a1a10; font-size: 0.88rem; }
+.dlg .now .when { color: #6b5a3a; }
+.dlg .now .now-needs { color: inherit; }
+.dlg .now a { color: inherit; }
+.dlg .now-waiting { border-color: #b8860b; box-shadow: 0 0 0 1px #b8860b; }
 .chamber canvas { display: block; max-width: 100%; filter: drop-shadow(0 3px 0 rgba(0, 0, 0, 0.35)); transition: transform 0.12s; }
 .chamber:hover canvas, .obj:hover canvas { transform: translateY(-2px); }
 .chamber:focus-visible, .obj:focus-visible, .hud-btn:focus-visible, .dlg-close:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
@@ -388,12 +417,11 @@ p.a-q, p.a-a { margin: 0; }
 
 @media (max-width: 640px) {
   .chambers { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px 8px; }
-  .chamber.hub { grid-column: 1 / -1; order: -1; }
+  .cell.hub { grid-column: 1 / -1; order: -1; }
   .surface { height: 220px; }
   #obj-letters { left: 12%; }
   #obj-mac { left: 34%; }
   .tree { left: 60%; }
-  #obj-notes { left: 87%; }
   .plate.small { flex-direction: column; gap: 3px; padding: 4px 6px; }
   .plate.small .name { font-size: 0.66rem; }
   .brand h1 { font-size: 0.95rem; }
@@ -614,3 +642,9 @@ p.a-q, p.a-a { margin: 0; }
 /* Dropping a card (D51): the fold reads as a quiet action; the Dropped column stays folded at the end. */
 .dlg details.drop-card > summary { color: var(--muted); font-weight: 400; }
 details.col.dropped > summary { cursor: pointer; font-weight: 700; margin: 0 0 6px; }
+
+/* Spores (D52): the mushrooms' questions and the owner's notes, in one window. */
+.spores-h { margin: 4px 0 10px; font: 700 0.9rem/1.3 var(--pixel); letter-spacing: 0.04em; }
+.spores-h + .stack, .spores-h + .notes { margin-bottom: 18px; }
+#spores-from { padding-top: 12px; border-top: 1px dashed currentColor; }
+.dlg .now-did, .dlg .now-needs { display: block; -webkit-line-clamp: unset; }

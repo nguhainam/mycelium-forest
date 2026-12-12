@@ -543,9 +543,10 @@ async function loadAll(source) {
   const briefFile = pick(/^briefs\/\d{4}-\d{2}-\d{2}\.md$/).sort(byName).pop();
   const rosterFile = pick(/^state\/roster\.json$/)[0];
   const macFile = pick(/^state\/mac\.json$/)[0]; // the Mac lock (D45), written by tools/mac.py
+  const lookFile = pick(/^state\/sessions\.json$/)[0]; // what each session is doing (D52), written by tools/lookout.py
 
   const files = [...eventFiles, ...printFiles, ...cardFiles, ...(briefFile ? [briefFile] : []), ...(rosterFile ? [rosterFile] : []),
-    ...(macFile ? [macFile] : [])];
+    ...(macFile ? [macFile] : []), ...(lookFile ? [lookFile] : [])];
   const texts = await mapLimit(files, 6, (f) => source.text(f));
   const content = new Map(files.map((f, i) => [f.path, texts[i]]));
 
@@ -557,11 +558,13 @@ async function loadAll(source) {
   try { if (rosterFile) roster = JSON.parse(content.get(rosterFile.path)); } catch { /* tools/check.py reports it */ }
   let mac = null;
   try { if (macFile) mac = JSON.parse(content.get(macFile.path)); } catch { /* tools/check.py reports it */ }
+  let looked = null;
+  try { if (lookFile) looked = JSON.parse(content.get(lookFile.path)); } catch { /* tools/check.py reports it */ }
   // Notes need "Issues" on the token; without it the rest of the page still works.
   let notes = [];
   let notesError = '';
   try { notes = (await source.notes()).map(parseNote); } catch (err) { notesError = err.message; }
-  return { events, prints, cards, brief, roster, mac, notes, notesError };
+  return { events, prints, cards, brief, roster, mac, looked, notes, notesError };
 }
 
 
@@ -697,7 +700,7 @@ function sendButton(label, collect) {
       const r = await sendNote(note.title, noteBody(note.fields), mailbox ? ['waiting'] : []);
       const who = handler(note.fields);
       const running = World.data && World.data.roster && (World.data.roster.sessions || {})[who];
-      showBanner(r.demo ? 'Demo: the note is shown under "My notes", but nothing was sent.'
+      showBanner(r.demo ? 'Demo: the note is shown in the Spores under "From you", but nothing was sent.'
         : mailbox && (r.labels || []).includes('waiting')
           ? running
             ? `Sent as note #${r.number} into ${agentLabel(who)}'s mailbox: it reads it within about a minute; the note shows "Handled" when it is done.`
@@ -1195,7 +1198,7 @@ function renderNotes(data) {
     return;
   }
   if (!data.notes.length) {
-    list.append(el('li', { class: 'empty', text: 'No notes yet. Send a message to a mushroom or answer a letter to send one.' }));
+    list.append(el('li', { class: 'empty', text: 'Nothing sent yet. Send a message to a mushroom, or answer a question above.' }));
     return;
   }
   const roots = threads(data.notes).roots;
@@ -1413,7 +1416,7 @@ function collectNeeds(data) {
     for (const n of p.needs) if (!seen.has(n.question)) { seen.add(n.question); items.push({ ...n, from: p.agent }); }
   }
   // Answered (sent, even if the mushroom has not read it yet) or marked "No longer needed": no longer needs the owner.
-  // The answer stays visible under My notes until the mushroom handles it; archiving it only tidies My notes.
+  // The answer stays visible in the Spores under "From you" until the mushroom handles it; archiving only tidies them.
   const answered = answeredQuestions(data.notes);
   return items.filter((i) => !answered.has(i.question));
 }
@@ -1423,7 +1426,7 @@ function renderNeeds(data) {
   list.replaceChildren();
   const items = collectNeeds(data);
   if (!items.length) {
-    list.append(el('p', { class: 'empty', text: 'The mailbox is empty: nothing needs you right now.' }));
+    list.append(el('p', { class: 'empty', text: 'Nothing for you right now: no mushroom is asking anything.' }));
     return;
   }
   // One mushroom's question list (one spore print) stays together: explained together, answered together (D30).
@@ -1623,6 +1626,8 @@ function agentPanel(id, data) {
   } else {
     body.append(el('p', { class: 'speech' }, 'Not started yet. Press Start to give me a job.'));
   }
+  const now_ = nowBox(id, data, now);
+  if (now_) body.append(now_);
   const base = info.id;
   const session = (data.roster.sessions || {})[id];
   const modelLine = el('p', { class: 'model' }, el('strong', { text: 'Model: ' }),
