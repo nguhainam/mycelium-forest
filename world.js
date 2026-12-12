@@ -521,8 +521,30 @@ function eventsOfLastDay(data) {
 function macState(data) {
   const macs = data.events.filter((e) => e.kind === 'mac_busy' || e.kind === 'mac_free');
   const last = macs[macs.length - 1];
+  const lock = data.mac; // the Mac lock (D45): who holds it and who waits, as tools/mac.py wrote it
+  if (lock) {
+    const now = Date.now();
+    const queue = (lock.queue || []).filter((q) => utc(q.expires) > now);
+    const h = lock.holder;
+    if (h) {
+      const late = now > utc(h.until);
+      return { busy: true, lock: true, holder: h, queue, late, stale: now > utc(h.until) + 60 * 60000, last,
+        word: `Busy: ${agentLabel(h.agent)}`, text: h.what };
+    }
+    return { busy: false, lock: true, queue, freed: lock.last || null, last, word: 'Free', text: '' };
+  }
   if (last && last.kind === 'mac_busy') return { busy: true, word: `Busy: ${agentLabel(last.agent)}`, text: last.text, last };
   return { busy: false, word: last ? 'Free' : 'No news', text: last ? last.text : 'No agent has used the Mac yet.', last };
+}
+
+/** A lock time ("2026-12-12T10:05Z") as milliseconds. */
+function utc(s) { return Date.parse(String(s).replace(/Z$/, ':00Z')); }
+
+/** A lock time in Berlin time: "10:05" today, "11.12. 10:05" on another day. */
+function lockTime(ms) {
+  const d = new Date(ms);
+  const day = berlinDay(d);
+  return day === berlinDay(new Date()) ? clock(d) : `${day.slice(8, 10)}.${day.slice(5, 7)}. ${clock(d)}`;
 }
 
 function buildFloor(data) {
@@ -532,7 +554,8 @@ function buildFloor(data) {
   World.objects = [];
   const spec = [
     ['obj-letters', 'mailbox', 'Letters', needs ? `! ${needs}` : 'empty', needs ? 'st-needs' : 'st-rest', { count: needs }, () => openPanel('letters')],
-    ['obj-mac', 'hut', 'The Mac', mac.busy ? '▶ busy' : '◡ free', mac.busy ? 'st-work' : 'st-rest', { busy: mac.busy }, () => openPanel('mac')],
+    ['obj-mac', 'hut', 'The Mac', mac.busy ? (mac.late ? '! overdue' : mac.queue && mac.queue.length ? `▶ busy +${mac.queue.length}` : '▶ busy') : '◡ free',
+      mac.busy ? (mac.late ? 'st-needs' : 'st-work') : 'st-rest', { busy: mac.busy }, () => openPanel('mac')],
     ['obj-notes', 'board', 'Notes', waiting ? `⏳ ${waiting}` : `${data.notes.length}`, waiting ? 'st-work' : 'st-rest', { count: data.notes.length, waiting }, () => openPanel('notes')],
   ];
   for (const [id, kind, label, sub, cls, state, open] of spec) {
@@ -864,10 +887,29 @@ function openMac() {
   const data = World.data;
   const mac = macState(data);
   const box = el('div', { class: 'mac-panel' });
-  box.append(el('p', {}, el('span', { class: `badge ${mac.busy ? 'st-work' : 'st-rest'}`, text: mac.busy ? '▶ Busy' : '◡ Free' }),
-    ' ', mac.busy ? `${agentLabel(mac.last.agent)} is using it.` : 'No agent holds it now.'));
-  if (mac.last) box.append(el('p', { class: 'last' }, rich(mac.text), el('span', { class: 'when', text: ` · ${ago(mac.last.date)}` })));
-  box.append(el('p', { class: 'fine', text: 'The Mac builds and tests pixel. One heavy job at a time (a build, a test run or a measurement); a mushroom borrowing it asks you once in the Claude app.' }));
+  if (mac.lock) {
+    const h = mac.holder;
+    box.append(el('p', {}, el('span', { class: `badge ${mac.busy ? (mac.late ? 'st-needs' : 'st-work') : 'st-rest'}`,
+      text: mac.busy ? (mac.late ? '! Overdue' : '▶ Busy') : '◡ Free' }), ' ',
+    h ? `${agentLabel(h.agent)} holds it: ${h.what}.` : 'No mushroom holds it now.'));
+    if (h) {
+      box.append(el('p', { class: 'last', text: `Since ${lockTime(utc(h.since))}, until about ${lockTime(utc(h.until))}${h.task ? ` · card ${h.task}` : ''}` }));
+      if (mac.stale) box.append(el('p', { class: 'fine', text: 'Over an hour past its time: another mushroom may take it over, and Honey fungus frees it at its check-in if the session has ended.' }));
+      else if (mac.late) box.append(el('p', { class: 'fine', text: 'Past its time: the job may just be slow. After one more hour others may take it over.' }));
+    } else if (mac.freed) {
+      box.append(el('p', { class: 'last', text: `Last: ${agentLabel(mac.freed.agent)} (${mac.freed.what}), freed ${lockTime(utc(mac.freed.freed))}${mac.freed.by !== mac.freed.agent ? ` by ${agentLabel(mac.freed.by)}` : ''}` }));
+    }
+    if (mac.queue.length) {
+      box.append(el('p', { class: 'fine', text: 'Waiting, in this order:' }));
+      box.append(el('ol', { class: 'mac-queue' }, ...mac.queue.map((q) =>
+        el('li', { text: `${agentLabel(q.agent)}: ${q.what} (since ${lockTime(utc(q.since))})` }))));
+    }
+  } else {
+    box.append(el('p', {}, el('span', { class: `badge ${mac.busy ? 'st-work' : 'st-rest'}`, text: mac.busy ? '▶ Busy' : '◡ Free' }),
+      ' ', mac.busy ? `${agentLabel(mac.last.agent)} is using it.` : 'No agent holds it now.'));
+    if (mac.last) box.append(el('p', { class: 'last' }, rich(mac.text), el('span', { class: 'when', text: ` · ${ago(mac.last.date)}` })));
+  }
+  box.append(el('p', { class: 'fine', text: 'The Mac builds and tests pixel. One heavy job at a time (a build, a test run or a measurement): a mushroom takes the Mac lock first, others wait their turn in order (tools/mac.py, D45).' }));
   openDialog('The Mac', objectPortrait('hut'), box);
   World.redraw = openMac;
 }

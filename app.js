@@ -512,8 +512,10 @@ async function loadAll(source) {
   const cardFiles = pick(/^tasks\/.+\.md$/).filter((f) => !f.path.endsWith('README.md'));
   const briefFile = pick(/^briefs\/\d{4}-\d{2}-\d{2}\.md$/).sort(byName).pop();
   const rosterFile = pick(/^state\/roster\.json$/)[0];
+  const macFile = pick(/^state\/mac\.json$/)[0]; // the Mac lock (D45), written by tools/mac.py
 
-  const files = [...eventFiles, ...printFiles, ...cardFiles, ...(briefFile ? [briefFile] : []), ...(rosterFile ? [rosterFile] : [])];
+  const files = [...eventFiles, ...printFiles, ...cardFiles, ...(briefFile ? [briefFile] : []), ...(rosterFile ? [rosterFile] : []),
+    ...(macFile ? [macFile] : [])];
   const texts = await mapLimit(files, 6, (f) => source.text(f));
   const content = new Map(files.map((f, i) => [f.path, texts[i]]));
 
@@ -523,11 +525,13 @@ async function loadAll(source) {
   const brief = briefFile ? parseBrief(content.get(briefFile.path), briefFile.path) : null;
   let roster = { models: {}, sessions: {} };
   try { if (rosterFile) roster = JSON.parse(content.get(rosterFile.path)); } catch { /* tools/check.py reports it */ }
+  let mac = null;
+  try { if (macFile) mac = JSON.parse(content.get(macFile.path)); } catch { /* tools/check.py reports it */ }
   // Notes need "Issues" on the token; without it the rest of the page still works.
   let notes = [];
   let notesError = '';
   try { notes = (await source.notes()).map(parseNote); } catch (err) { notesError = err.message; }
-  return { events, prints, cards, brief, roster, notes, notesError };
+  return { events, prints, cards, brief, roster, mac, notes, notesError };
 }
 
 

@@ -606,3 +606,7 @@ p.a-q, p.a-a { margin: 0; }
 .alerts .notice .to { font-size: 12px; opacity: 0.7; }
 .alerts .notice.new strong::before { content: '● '; color: var(--accent, #b5562b); }
 .hud-btn.has-new { font-weight: 700; }
+
+/* The Mac window: who waits for the Mac lock, in order (D45). */
+.mac-queue { margin: 0.2rem 0 0.6rem 1.4rem; padding: 0; }
+.mac-queue li { margin: 0.15rem 0; overflow-wrap: anywhere; }
