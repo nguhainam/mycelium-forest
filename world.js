@@ -777,7 +777,7 @@ function drawBackgroundStatic() {
     const base = Math.round(groundY - 7 - 3 * Math.sin(x / 15 + 2));
     for (let j = 0; j < 7; j++) px(g, x - Math.floor(j / 2), base - 7 + j, sky.hill2, 1 + Math.floor(j / 2) * 2, 1);
   }
-  // The Mother Tree (the owner), with roots going down into the soil.
+  // The Mother Tree (the owner). No roots drawn below it (the owner, 2026-12-13): the mycelium threads start there.
   const tree = $('tree').getBoundingClientRect();
   const tx = Math.round((tree.left + tree.width / 2 - wr.left) / WORLD_SCALE);
   const leaf = tod === 'night' ? ['#1f3a2a', '#2c4d36', '#3b6244'] : ['#3d6b2f', '#4f8a3a', '#6fae4a'];
@@ -816,14 +816,6 @@ function drawBackgroundStatic() {
     const y = groundY + 4 + Math.floor(r() * deep);
     const w = 1 + Math.floor(r() * 3);
     px(g, x, y, r() > 0.5 ? '#7a5a3e' : '#2a1c13', w, Math.max(1, w - 1));
-  }
-  // Roots of the Mother Tree.
-  for (let k = 0; k < 5; k++) {
-    let x = tx + (k - 2) * 2;
-    for (let y = groundY + 2; y < groundY + 14 + k * 4; y++) {
-      x += Math.round((k - 2) * 0.5 + (r() - 0.5));
-      px(g, x, y, '#3a2618', 2, 1);
-    }
   }
   // Mycelium threads, routed only through the gaps between chambers so they never cross a name or a line of text:
   // a trunk from the Mother Tree into the hub, the surface objects joining the trunk in the strip of soil under the
