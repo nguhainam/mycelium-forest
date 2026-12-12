@@ -110,7 +110,7 @@ button, input, textarea, select { font: inherit; font-size: 16px; }
 .tree { left: 50%; width: 40px; height: 1px; cursor: default; }
 
 /* Chambers in the soil. */
-.soil { position: relative; z-index: 1; padding: 64px 8px 24px; }
+.soil { position: relative; z-index: 1; padding: 104px 8px 24px; }
 .chambers {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
