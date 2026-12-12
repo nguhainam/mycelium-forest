@@ -6,7 +6,7 @@
 /** One step of a flow: who (a mushroom id, 'you', or a helper), what it does, and what it passes on. */
 const FLOW_MILESTONE = [
   { who: 'you', title: 'You start the milestone',
-    text: 'Start Turkey tail with the milestone card once you have given the go-ahead. Start Oyster and Hat thrower once too: both stay on for the whole milestone and wake by themselves when work arrives.',
+    text: 'Start Turkey tail with the milestone card once you have given the go-ahead. Oyster and Hat thrower need a job to start with: start each when you get its first "waits for your Start" (the first review card, the first ready speed card). From then on it stays on for the milestone and wakes by itself when work arrives.',
     pass: 'the milestone card' },
   { who: 'turkey-tail', title: 'Turkey tail builds a step',
     text: 'Builds one step on the Mac, runs the tests the change touches, opens a pull request and merges it under the milestone\'s permission record. It does not wait for the review (D13).',
@@ -60,8 +60,8 @@ const FLOW_ALWAYS = [
 const FLOW_STARTS = [
   ['Honey fungus', 'Once; each one starts its successor', 'Start on its chamber, or paste its start prompt into a new Claude session'],
   ['Turkey tail', 'Each milestone, after your go-ahead', 'Start, pick the milestone card; then allow the Mac in the Claude app'],
-  ['Oyster', 'Once per milestone (it stays on); a Start for each Mac job (full run, unsteady tests)', 'Start when you get "Oyster: a review waits for your Start"'],
-  ['Hat thrower', 'Once per milestone (it stays on, D56)', 'Start when you get "Hat thrower: a job waits for your Start"; allow the Mac'],
+  ['Oyster', 'Once per milestone, at its first review card (then it stays on); a Start for each Mac job (full run, unsteady tests)', 'Start when you get "Oyster: a review waits for your Start"'],
+  ['Hat thrower', 'Once per milestone, at its first ready speed card (then it stays on, D56)', 'Start when you get "Hat thrower: a job waits for your Start"; allow the Mac'],
   ['Lion\'s mane', 'Sundays after the analyse job', 'Start with the weekly card'],
   ['Fly agaric', 'When Lion\'s mane hands on, or before a milestone', 'Start when you get its notification'],
   ['Lookout, Stargazer', 'Never', 'Honey fungus starts them and starts new ones when they stop or get long'],
