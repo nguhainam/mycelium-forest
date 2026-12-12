@@ -24,6 +24,7 @@ const ALERT_KINDS = [
   ['stopped', 'A mushroom stopped, has been quiet for 45 minutes, or holds the Mac past its time', true],
   ['asleep', 'A note not picked up in 5 minutes (asleep?)', true],
   ['start', 'A job waiting for your Start (reviews while Oyster is off, test runs on the Mac, speed checks)', true],
+  ['reply', 'A reply to your note (Honey fungus or a mushroom answered your message)', true],
   ['done', 'A task card done', true],
   ['merged', 'A pull request merged', false],
   ['handoff', 'A hand-off between mushrooms', false],
@@ -84,7 +85,7 @@ function unseen(since) {
 
 /** Which group a kind belongs to, its icon, and the filter it shows under (D53). */
 const KIND_LOOK = {
-  needs: ['?', 'you'], waiting: ['✋', 'you'], start: ['▶', 'you'],
+  needs: ['?', 'you'], waiting: ['✋', 'you'], start: ['▶', 'you'], reply: ['✉', 'you'],
   blocked: ['⛔', 'trouble'], tests: ['✗', 'trouble'], stopped: ['⏸', 'trouble'], asleep: ['☾', 'trouble'],
   done: ['✓', 'news'], merged: ['⇄', 'news'], handoff: ['→', 'news'],
 };
@@ -389,7 +390,8 @@ function renderSettings(box) {
   } else {
     const f = d.f;
     const known = (f.known || '').split(',');
-    const later = f.known ? [] : ['start']; // kinds added after this device saved: on until it saves again
+    // Kinds added after this device saved (not in its known list): on until it saves again, as tools/notify.py does.
+    const later = ['start', 'waiting', 'reply'];
     const kinds = checks(ALERT_KINDS.map(([k, label]) => [k, `${(KIND_LOOK[k] || ['•'])[0]}  ${label}`]), [...(f.wants || '').split(','), ...later.filter((k) => !known.includes(k))]);
     const muted = (f.mute || '').split(',').filter(Boolean);
     const ids = (World.data ? World.rooms.filter((r) => r.character).map((r) => r.id) : []);
