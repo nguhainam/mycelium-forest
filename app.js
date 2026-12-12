@@ -906,6 +906,7 @@ function startPrompt(id, card, words) {
     lines.push(card.parts.Start
       ? `Your job: ${card.parts.Start.replace(/\s+/g, ' ')}`
       : `Your job: your task card ${card.id} (its What; Done when says when it ends). If you worked on it before, go on from your last spore print's Next.`);
+    lines.push(`First take it with \`python3 tools/card.py take ${card.id} --agent ${id}\` (COMMON.md 2.3, D46): if it says STOP, do not work on it; report why and end.`);
   } else {
     lines.push('Your job: the owner\'s words below. Write it up as a task card for yourself first (from: owner).');
   }
@@ -944,13 +945,16 @@ function startForm(id, data, cardId) {
   const words = textBox('What to do, or anything to add (optional for a card)');
   const prompt = el('textarea', { class: 'prompt', rows: '8', readonly: '', 'aria-label': 'Start prompt' });
   const card = () => data.cards.find((c) => c.id === job.value) || null;
-  /** Who starts: the card's holder, or the one it is for; if that one is already running, the next free number
-   *  (Turkey tail 2 beside Turkey tail 1). */
+  /** Who starts: the card's holder, or the one it is for. A card meant for one numbered mushroom (Oyster's fix cards
+   *  for Turkey tail 1) stays with it while it runs: the button then gives it the card (D46). Otherwise, if that one is
+   *  already running, the next free number (Turkey tail 2 beside Turkey tail 1). */
   const free = () => { let n = 1; while (sessions[`${base}-${n}`]) n++; return `${base}-${n}`; };
   const who = () => {
     const c = card();
     const want = c ? (c.takenBy || c.for || id) : id;
+    if (info.many && want === base) return free(); // a card for the kind ("for: turkey-tail"): the next free number
     if (!sessions[want] || self) return want;
+    if (c && /-\d+$/.test(want)) return want;
     return info.many ? free() : want;
   };
   const waits = el('p', { class: 'fine waits' });
