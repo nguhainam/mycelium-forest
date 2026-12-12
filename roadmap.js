@@ -142,8 +142,6 @@ function renderStars(data) {
     });
     box.append(node);
   });
-  const sub = $('star-sub');
-  if (sub) sub.textContent = p.now.length ? `${p.now.length} now · ${p.next.length} next` : `${p.next.length} next`;
   pickStar(World.starPick, first);
   if (!first) box.scrollLeft = keep;
 }
