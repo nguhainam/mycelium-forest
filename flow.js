@@ -1,0 +1,182 @@
+// "How it works" (D57): the whole flow in one window, from the deep room of the same name. Who passes what to whom,
+// where the owner starts sessions, what checks what and how often, what each job costs, and the rules that hold it
+// together. Plain text written from the role cards (agents/), docs/CONCEPT.md and setup/; update it with them.
+'use strict';
+
+/** One step of a flow: who (a mushroom id, 'you', or a helper), what it does, and what it passes on. */
+const FLOW_MILESTONE = [
+  { who: 'you', title: 'You start the milestone',
+    text: 'Start Turkey tail with the milestone card once you have given the go-ahead. Start Oyster and Hat thrower once too: both stay on for the whole milestone and wake by themselves when work arrives.',
+    pass: 'the milestone card' },
+  { who: 'turkey-tail', title: 'Turkey tail builds a step',
+    text: 'Builds one step on the Mac, runs the tests the change touches, opens a pull request and merges it under the milestone\'s permission record. It does not wait for the review (D13).',
+    pass: 'a review card for each pull request → Oyster' },
+  { who: 'oyster', title: 'Oyster reviews it',
+    text: 'Its watcher wakes it within a minute; it reads the pull request (no Mac) and writes the review into Mycelium, not on GitHub.',
+    pass: 'fix cards (must fix, should fix) → Turkey tail' },
+  { who: 'turkey-tail', title: 'Turkey tail fixes',
+    text: 'Must-fix cards first, as small pull requests (they get reviewed too); should-fix ones go into the next step. When a step with speed work is merged, it deletes the speed card\'s "Wait for" line.',
+    pass: 'a ready speed card → Hat thrower' },
+  { who: 'hat-thrower', title: 'Hat thrower measures',
+    text: 'Its watcher wakes it once the speed card is ready and Oyster has no review or fix card left (D56). It takes the Mac lock (nothing builds meanwhile), runs three times and judges the median.',
+    pass: 'the numbers → Turkey tail (the hand-off wakes it); a missed target → speed cards with an approach → Turkey tail, who builds it and hands it back for measuring (at most three extra tries, then a new target for you)' },
+  { who: 'turkey-tail', title: 'The exit',
+    text: 'Every step merged: Oyster\'s full run on the Mac (a Mac job: it needs your Start), Hat thrower\'s exit measuring (its card waits for this moment), then Turkey tail writes the exit report and the closing record.',
+    pass: 'decisions to approve → you' },
+  { who: 'you', title: 'You approve',
+    text: 'Read the exit report, approve or change its decisions, and give the go-ahead for the next milestone.',
+    pass: '' },
+];
+
+const FLOW_RESEARCH = [
+  { who: 'script', title: 'Sunday: collect and analyse',
+    text: 'GitHub Actions in Game-Research collect at 04:00 Berlin (a script), then the analyse job reads the new items with Haiku at 06:00, through your Claude plan.',
+    pass: '' },
+  { who: 'you', title: 'You start Lion\'s mane',
+    text: 'On Sunday after the analyse job, with the weekly card; on the first Sunday of a month also the monthly one. You get "Lion\'s mane: a job waits for your Start".',
+    pass: '' },
+  { who: 'lions-mane', title: 'Lion\'s mane writes the digest',
+    text: 'The weekly digest (/weekly) or monthly report in Game-Research; a study when a card asks for one.',
+    pass: 'findings → Fly agaric (a card and a hand-off)' },
+  { who: 'fly-agaric', title: 'Fly agaric turns findings into proposals',
+    text: 'Checks the research against pixel\'s plan (also before a milestone starts) and writes proposals. It never changes pixel.',
+    pass: 'proposals → you (Needs you)' },
+  { who: 'you', title: 'You decide',
+    text: 'What goes into pixel\'s plan; Turkey tail builds it in a milestone.',
+    pass: '' },
+];
+
+const FLOW_ALWAYS = [
+  { who: 'honey-fungus', title: 'Honey fungus · coordinator',
+    text: 'Reads your notes within about 30 seconds (its watcher uses no model while it waits), starts the sessions you ask for, passes your answers on, and every hour checks the lookout, the Stargazer, the Mac lock and stuck mushrooms.' },
+  { who: 'lookout', title: 'The lookout · helper',
+    text: 'Every 5 minutes while a session works or waits for you (every 10 otherwise) it asks Claude what each session is doing: the box under each chamber and "Needs you".' },
+  { who: 'stargazer', title: 'The Stargazer · helper',
+    text: 'When cards or events change (at most every 15 minutes, else every 100): the order of the next steps on the star path, Today in brief, one plain sentence per mushroom.' },
+  { who: 'script', title: 'Watchers and the sender · scripts',
+    text: 'Every 30 seconds each running mushroom\'s note watcher looks for your notes, new cards and hand-offs, and wakes it. The sender pushes notifications to your phone and Mac. No model.' },
+];
+
+const FLOW_STARTS = [
+  ['Honey fungus', 'Once; each one starts its successor', 'Start on its chamber, or paste its start prompt into a new Claude session'],
+  ['Turkey tail', 'Each milestone, after your go-ahead', 'Start, pick the milestone card; then allow the Mac in the Claude app'],
+  ['Oyster', 'Once per milestone (it stays on); a Start for each Mac job (full run, unsteady tests)', 'Start when you get "Oyster: a review waits for your Start"'],
+  ['Hat thrower', 'Once per milestone (it stays on, D56)', 'Start when you get "Hat thrower: a job waits for your Start"; allow the Mac'],
+  ['Lion\'s mane', 'Sundays after the analyse job', 'Start with the weekly card'],
+  ['Fly agaric', 'When Lion\'s mane hands on, or before a milestone', 'Start when you get its notification'],
+  ['Lookout, Stargazer', 'Never', 'Honey fungus starts them and starts new ones when they stop or get long'],
+];
+
+/** Plan usage: 3 high, 2 medium, 1 low, 0 none. Estimates from the model and how often it runs, not measured, except
+ *  where the note says measured (agents/lookout.md, 2026-12-12). */
+const FLOW_COST = [
+  ['Turkey tail', 'Opus', 'Hours per step, while it builds', 3, 'The biggest share: long sessions writing code and reading test output.'],
+  ['Oyster', 'Opus', 'A few minutes per pull request', 2, 'Short reads, but on Opus; Mac runs wait without the model.'],
+  ['Honey fungus', 'Sonnet', 'Each note, and once an hour', 2, 'On all day; waiting for notes uses no model.'],
+  ['Lookout', 'Haiku', 'Every 5 to 10 minutes, all day', 2, 'Measured 2026-12-12: about $0.05 per look at API prices, so about $0.30 to $0.60 an hour at API prices. A new lookout past 200,000 tokens keeps each look cheap.'],
+  ['Hat thrower', 'Sonnet', 'A few minutes per measurement', 1, 'The Mac runs (hours) wait in the background without the model.'],
+  ['Stargazer', 'Haiku', 'At most every 15 minutes', 1, 'Only when cards or events change.'],
+  ['Lion\'s mane', 'Sonnet', 'Weekly, monthly', 1, ''],
+  ['Fly agaric', 'Sonnet', 'Per milestone or digest', 1, ''],
+  ['Analyse job (Game-Research)', 'Haiku', 'Weekly, Sunday 06:00', 1, 'GitHub Actions, logged in with your plan.'],
+  ['Watchers, sender, clocks, collecting', 'No model', 'Every 30 seconds to weekly', 0, 'Scripts; GitHub Actions within its free minutes.'],
+];
+
+const FLOW_RULES = [
+  'A job is a task card. A mushroom takes it with tools/card.py, so no card is done twice (D46); the board lists them in the order of the steps.',
+  'Passing work on = a card for the other mushroom plus a hand-off event. A hand-off that starts "to <mushroom>:" wakes it (D56).',
+  'One heavy Mac job at a time: the Mac lock, with a queue (D45). Nothing builds while Hat thrower measures.',
+  'Mushrooms that use the Mac run in Auto mode (D22). When Auto mode refuses a command, they report it to you and never try another way.',
+  'The builder does not wait for reviews; must-fix cards come first (D13, D48).',
+  'Oyster and Hat thrower never change pixel\'s code; Fly agaric and Lion\'s mane never change pixel.',
+  'Never invent: every number, state and link comes from an event, a file or a command that ran.',
+  'Free and private: €0, no paid services; the repos stay private; your details never go to outside services.',
+];
+
+const FLOW_HELPERS = {
+  you: { name: 'You', sprite: null, mark: '🌳' },
+  lookout: { name: 'Lookout', sprite: null, mark: '👁' },
+  stargazer: { name: 'Stargazer', sprite: null, mark: '★' },
+  script: { name: 'Script', sprite: null, mark: '⚙' },
+};
+
+function flowWho(who) {
+  const h = FLOW_HELPERS[who];
+  if (h) return el('span', { class: `flow-mark${who === 'you' ? ' you' : ''}`, 'aria-hidden': 'true', text: h.mark });
+  return sprite(agentInfo(who).sprite, 'small');
+}
+
+function flowName(who) {
+  return FLOW_HELPERS[who] ? FLOW_HELPERS[who].name : agentInfo(who).name;
+}
+
+function flowSteps(steps) {
+  const list = el('ol', { class: 'flow' });
+  for (const s of steps) {
+    const box = el('div', { class: `flow-box${s.who === 'you' ? ' you' : ''}` },
+      el('p', { class: 'flow-head' }, flowWho(s.who), el('strong', { text: s.title }),
+        s.who === 'you' ? el('span', { class: 'badge st-needs', text: '✋ you' }) : null),
+      el('p', { class: 'flow-text', text: s.text }));
+    const li = el('li', {}, box);
+    if (s.pass) li.append(el('p', { class: 'flow-pass' }, el('span', { class: 'flow-arrow', 'aria-hidden': 'true', text: '↓' }), ` passes: ${s.pass}`));
+    else if (s !== steps[steps.length - 1]) li.append(el('p', { class: 'flow-pass' }, el('span', { class: 'flow-arrow', 'aria-hidden': 'true', text: '↓' })));
+    list.append(li);
+  }
+  return list;
+}
+
+function flowSection(title, intro, ...content) {
+  const d = el('details', { class: 'flow-sec' }, el('summary', { text: title }));
+  if (intro) d.append(el('p', { class: 'fine', text: intro }));
+  d.append(...content);
+  return d;
+}
+
+function openFlow() {
+  const body = el('div', { class: 'flow-panel' });
+  body.append(el('p', { class: 'fine', text: 'Who passes what to whom, where you come in, what checks what and how often, and what each job costs. Tap a part to open it. The full rules are in the Mycelium repo: agents/ and docs/CONCEPT.md.' }));
+  body.append(el('p', { class: 'fine', text: 'Hat thrower staying on and hand-offs waking the builder (D56) work once pull request #38 in mycelium is merged.' }));
+
+  // The loop at a glance: who hands to whom in a milestone.
+  const glance = el('p', { class: 'flow-glance', 'aria-label': 'You start, Turkey tail builds, Oyster reviews, Turkey tail fixes, Hat thrower measures, Turkey tail finishes, you approve' });
+  [['you', 'start'], ['turkey-tail', 'builds'], ['oyster', 'reviews'], ['turkey-tail', 'fixes'], ['hat-thrower', 'measures'],
+    ['turkey-tail', 'finishes'], ['you', 'approve']].forEach(([who, verb], i) => {
+    if (i) glance.append(el('span', { class: 'flow-arrow', 'aria-hidden': 'true', text: '→' }));
+    glance.append(el('span', { class: 'flow-chip', 'aria-hidden': 'true' }, flowWho(who), el('span', { text: `${flowName(who)} ${verb}` })));
+  });
+  body.append(glance);
+
+  const always = el('div', { class: 'flow-grid' });
+  for (const s of FLOW_ALWAYS) {
+    always.append(el('div', { class: 'flow-box' }, el('p', { class: 'flow-head' }, flowWho(s.who), el('strong', { text: s.title })),
+      el('p', { class: 'flow-text', text: s.text })));
+  }
+  body.append(flowSection('Always on', 'These run all day. You start only Honey fungus; it keeps the two helpers going.', always));
+
+  const milestone = flowSection('A pixel milestone, step by step', 'Steps 2 to 5 repeat for every step of the milestone.', flowSteps(FLOW_MILESTONE));
+  milestone.open = true;
+  body.append(milestone);
+  body.append(flowSection('Research, every week', '', flowSteps(FLOW_RESEARCH)));
+
+  const starts = el('div', { class: 'flow-rows' });
+  for (const [who, when, how] of FLOW_STARTS) {
+    starts.append(el('div', { class: 'flow-row' }, el('strong', { text: who }),
+      el('p', {}, el('span', { class: 'flow-label', text: 'When: ' }), when), el('p', {}, el('span', { class: 'flow-label', text: 'How: ' }), how)));
+  }
+  body.append(flowSection('Where you start sessions', 'How: tap the mushroom\'s chamber, then Start, pick the job and the model, Send. Honey fungus opens the session within about a minute, in Auto mode. A mushroom that uses the Mac then asks the Claude app for the Mac folder: allow it. A question it asks you shows as "Needs you": Answer in its session.', starts));
+
+  const costs = el('div', { class: 'flow-rows' });
+  for (const [who, model, often, level, note] of FLOW_COST) {
+    const dots = el('span', { class: `flow-cost c${level}`, title: ['none', 'low', 'medium', 'high'][level],
+      text: level ? `${'●'.repeat(level)}${'○'.repeat(3 - level)} ${['', 'low', 'medium', 'high'][level]}` : '○○○ none' });
+    costs.append(el('div', { class: 'flow-row' }, el('p', { class: 'flow-cost-head' }, el('strong', { text: who }), dots),
+      el('p', {}, el('span', { class: 'flow-label', text: `${model} · ` }), often), note ? el('p', { class: 'fine', text: note }) : null));
+  }
+  body.append(flowSection('What it costs', 'Everything runs on your Claude plan: €0 extra. The cost is a share of the plan\'s usage limits: Opus uses the most, then Sonnet, then Haiku. Estimates from the model and how often each runs, not measured, except where it says measured. Models are set per mushroom in its window (Model).', costs));
+
+  const rules = el('ul', { class: 'flow-rules' });
+  for (const r of FLOW_RULES) rules.append(el('li', { text: r }));
+  body.append(flowSection('The rules that hold it together', '', rules));
+
+  openDialog('How Mycelium works', null, body);
+}

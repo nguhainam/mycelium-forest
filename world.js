@@ -131,6 +131,16 @@ const PROPS = {
     for (let i = 0; i < 8; i++) px(g, 19 + (i % 4) * 8, f - 27 + Math.floor(i / 4) * 9, '#c8352b');
     px(g, 20, f - 8, '#4a3020', 2, 8); px(g, 42, f - 8, '#4a3020', 2, 8);
   },
+  flow(g, f) {
+    // How it works: a map of the paths on an easel, three mushroom dots joined by dotted lines.
+    px(g, 20, f - 8, '#4a3020', 2, 8); px(g, 42, f - 8, '#4a3020', 2, 8);
+    px(g, 13, f - 33, '#8a6a4a', 38, 26); px(g, 14, f - 32, '#efe1bf', 36, 24);
+    for (let x = 20; x < 30; x += 2) px(g, x, f - 26, '#6b4a2f');
+    for (let y = -25; y < -15; y += 2) px(g, 31, f + y, '#6b4a2f');
+    for (let x = 33; x < 43; x += 2) px(g, x, f - 14, '#6b4a2f');
+    px(g, 16, f - 28, '#c8352b', 4, 4); px(g, 29, f - 17, '#d99a35', 4, 4); px(g, 43, f - 16, '#56718a', 4, 4);
+    px(g, 17, f - 27, '#f6efe2'); px(g, 44, f - 15, '#f6efe2');
+  },
   archive(g, f, t) {
     // The journal of the day: an open book on a stump, and a candle.
     px(g, 18, f - 8, '#7a5536', 28, 8); px(g, 19, f - 9, '#a8794e', 26, 2);
@@ -488,12 +498,13 @@ function buildWorld(data) {
     list.append(cell);
     World.rooms.push({ id, character: info.sprite, props: info.id, stateKey: key, canvas, el: btn, cell, seed: Math.floor(rng(id)() * 40) });
   }
-  // The deep rooms: the task board and the day's journal.
+  // The deep rooms: the task board, the day's journal and how it all works (D57).
   const deep = $('deep');
   deep.replaceChildren();
   for (const [id, label, open, sub] of [
     ['store', 'Task board', () => openPanel('tasks'), `${data.cards.filter((c) => !['done', 'dropped'].includes(c.state)).length} open`],
     ['archive', 'Journal', () => openPanel('today'), `${eventsOfLastDay(data).length} entries`],
+    ['flow', 'How it works', () => openFlow(), 'overview'],
   ]) {
     const canvas = el('canvas', { width: String(CHAMBER.w), height: String(CHAMBER.h), 'aria-hidden': 'true' });
     const btn = el('button', { type: 'button', class: 'chamber room', 'aria-label': `${label}: ${sub}` }, canvas,
