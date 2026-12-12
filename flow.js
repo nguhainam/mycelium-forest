@@ -6,10 +6,10 @@
 /** One step of a flow: who (a mushroom id, 'you', or a helper), what it does, and what it passes on. */
 const FLOW_MILESTONE = [
   { who: 'you', title: 'You start the milestone',
-    text: 'Start Turkey tail with the milestone card once you have given the go-ahead. Oyster and Hat thrower need a job to start with: start each when you get its first "waits for your Start" (the first review card, the first ready speed card). From then on it stays on for the milestone and wakes by itself when work arrives.',
+    text: 'Ask Honey fungus for the milestone card with a Message ("write the milestone card for milestone 16"; it writes it from pixel\'s milestone plan, D58). Then start Turkey tail with it once you have given the go-ahead. Oyster and Hat thrower need a job to start with: start each when you get its first "waits for your Start" (the first review card, the first ready speed card). From then on it stays on for the milestone and wakes by itself when work arrives.',
     pass: 'the milestone card' },
   { who: 'turkey-tail', title: 'Turkey tail builds a step',
-    text: 'Builds one step on the Mac, runs the tests the change touches, opens a pull request and merges it under the milestone\'s permission record. It does not wait for the review (D13).',
+    text: 'First, after the permission record, it writes Hat thrower\'s speed cards for the milestone (D58). Then it builds one step on the Mac, runs the tests the change touches, opens a pull request and merges it under the milestone\'s permission record. It does not wait for the review (D13).',
     pass: 'a review card for each pull request → Oyster' },
   { who: 'oyster', title: 'Oyster reviews it',
     text: 'Its watcher wakes it within a minute; it reads the pull request (no Mac) and writes the review into Mycelium, not on GitHub.',
@@ -135,7 +135,7 @@ function flowSection(title, intro, ...content) {
 function openFlow() {
   const body = el('div', { class: 'flow-panel' });
   body.append(el('p', { class: 'fine', text: 'Who passes what to whom, where you come in, what checks what and how often, and what each job costs. Tap a part to open it. The full rules are in the Mycelium repo: agents/ and docs/CONCEPT.md.' }));
-  body.append(el('p', { class: 'fine', text: 'Hat thrower staying on and hand-offs waking the builder (D56) work once pull request #38 in mycelium is merged.' }));
+  body.append(el('p', { class: 'fine', text: 'Hat thrower staying on, hand-offs waking the builder (D56) and the milestone and speed cards (D58) work once pull request #38 in mycelium is merged.' }));
 
   // The loop at a glance: who hands to whom in a milestone.
   const glance = el('p', { class: 'flow-glance', 'aria-label': 'You start, Turkey tail builds, Oyster reviews, Turkey tail fixes, Hat thrower measures, Turkey tail finishes, you approve' });
