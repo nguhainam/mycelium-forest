@@ -806,3 +806,13 @@ a.arrow-link:hover { border-color: var(--moss, #4a6b2f); }
   .sky { height: 150px; }
 }
 .info ul.roles p.why { font-size: 0.9rem; color: var(--muted); }
+
+/* Questions asked in a mushroom's own session, at the top of "For you" (D55). */
+.asks-h { margin: 4px 0 8px; font: 700 0.8rem/1.3 var(--pixel); color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
+ul.asks { list-style: none; margin: 0 0 14px; padding: 0; display: grid; gap: 8px; }
+.ask-card { padding: 10px 12px; background: var(--needs-bg); border: 1px solid #e2b45c; border-radius: 12px; }
+.ask-head { display: flex; align-items: center; gap: 8px; }
+.ask-head .when { margin-left: auto; font-size: 0.8rem; color: var(--muted); }
+.ask-text { margin: 6px 0 0; overflow-wrap: anywhere; }
+.ask-card .pills { margin: 8px 0 0; align-items: center; }
+.dlg button.quiet-btn { background: transparent; border-color: var(--line); color: var(--muted); }

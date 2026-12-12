@@ -488,6 +488,37 @@ function afterLoad(data, source, demo) {
   updateBell();
 }
 
+/** The bell in real time (D55): the sender writes a notification 20 to 40 seconds after the event behind it, when the
+ *  page has already redrawn, so the page also reads the sender's list on its own every 30 seconds while it is visible.
+ *  A notification new since the last read shows at the top like a letter does, with "Open". */
+const BELL_EVERY = 30000;
+async function bellTick() {
+  if (document.hidden || !Push.source || !Push.source.token || Push.ticking) return;
+  Push.ticking = true;
+  const before = Push.notices[0] ? Push.notices[0].t : null;
+  try {
+    await loadDevices(Push.source);
+    const fresh = before ? Push.notices.filter((n) => n.t > before) : [];
+    updateBell();
+    if ($('alerts').closest('#dlg')) renderNotices();
+    else if (fresh.length) {
+      const n = fresh[0];
+      const toast = $('toast');
+      $('toast-text').textContent = `🔔 ${n.ti || 'New notification'}${fresh.length > 1 ? ` (+${fresh.length - 1} more)` : ''}`;
+      toast.dataset.open = '';
+      toast.dataset.href = new URL(n.u || '#alerts', location.href).href;
+      toast.hidden = false;
+      toast.classList.remove('pop');
+      void toast.offsetWidth;
+      toast.classList.add('pop');
+    }
+  } catch { /* tried again in 30 seconds */ } finally {
+    Push.ticking = false;
+  }
+}
+setInterval(bellTick, BELL_EVERY);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) bellTick(); });
+
 function updateBell() {
   const b = $('hud-bell');
   if (!b) return;

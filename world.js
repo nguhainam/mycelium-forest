@@ -632,7 +632,7 @@ function lockTime(ms) {
 }
 
 function buildFloor(data) {
-  const needs = collectNeeds(data).length;
+  const needs = collectNeeds(data).length + sessionAsks(data).length;
   const waiting = data.notes.filter((n) => n.state === 'open').length;
   const mac = macState(data);
   World.objects = [];
@@ -955,7 +955,7 @@ function openPanel(name) {
     openPanel_('spores');
     markSeen('letters');
     markSeen('notes');
-    sporesTab(name === 'notes' ? 'from' : name === 'letters' ? 'for' : (collectNeeds(World.data).length ? 'for' : 'from'));
+    sporesTab(name === 'notes' ? 'from' : name === 'letters' ? 'for' : (collectNeeds(World.data).length || sessionAsks(World.data).length ? 'for' : 'from'));
     return;
   }
   openPanel_(name);
@@ -971,7 +971,7 @@ function sporesTab(which) {
 
 /** The tabs' counts: questions waiting for the owner, and notes not handled yet. */
 function sporesCounts(data) {
-  const asks = collectNeeds(data).length;
+  const asks = collectNeeds(data).length + sessionAsks(data).length;
   const open = threads(data.notes || []).roots.filter((n) => !isArchived(n) && threadState(n, data.notes).cls !== 'st-done').length;
   $('tab-for').textContent = asks ? `For you · ${asks}` : 'For you';
   $('tab-from').textContent = open ? `From you · ${open} waiting` : 'From you';

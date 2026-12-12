@@ -108,6 +108,7 @@ function tellNew(u) {
   const toast = $('toast');
   $('toast-text').textContent = text;
   toast.dataset.open = letters.length ? 'letters' : 'notes';
+  toast.dataset.href = '';
   toast.hidden = false;
   toast.classList.remove('pop');
   void toast.offsetWidth; // restart the little pop animation
@@ -210,9 +211,10 @@ async function githubChanged(source) {
 document.addEventListener('DOMContentLoaded', () => {
   $('toast-open').addEventListener('click', () => {
     const where = $('toast').dataset.open;
+    const href = $('toast').dataset.href;
     $('toast').hidden = true;
     World.opener = $('obj-letters');
-    openPanel(where);
+    if (href) openTarget(href); else openPanel(where);
   });
   $('toast-x').addEventListener('click', () => { $('toast').hidden = true; });
 });

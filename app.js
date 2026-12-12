@@ -1438,12 +1438,72 @@ function collectNeeds(data) {
   return items.filter((i) => !answered.has(i.question));
 }
 
+const ASKS_HIDDEN = 'mycelium.hiddenAsks';
+
+/** Questions a mushroom asks in its own Claude session (D55): a needs_me event (or a line of Honey fungus's that needs
+ *  you) with no later word from that mushroom, and every session the lookout sees waiting for an approval or an
+ *  answer. They are not letters: the answer goes into the session, so each has "Answer in its session". The owner can
+ *  hide one here; it also leaves once the mushroom writes again. */
+function sessionAsks(data) {
+  const now = Date.now();
+  let hidden;
+  try { hidden = new Set(JSON.parse(localStorage.getItem(ASKS_HIDDEN) || '[]')); } catch { hidden = new Set(); }
+  const looked = data.looked && data.looked.sessions && now - utc(data.looked.checked) < LOOKOUT_STALE_MINUTES * 60000 ? data.looked.sessions : {};
+  const holder = (task) => { const c = (data.cards || []).find((x) => x.id === task); return c && (c.takenBy || c.for); };
+  const out = new Map();
+  const ev = data.events || [];
+  ev.forEach((e, i) => {
+    if (!(e.kind === 'needs_me' || (e.needs_me && e.kind !== 'report')) || now - e.date > 24 * 3600000) return;
+    const about = e.agent === 'honey-fungus' ? holder(e.task) || e.agent : e.agent;
+    // It went on (or asked again): any later line of that mushroom but its Mac lock being freed.
+    if (ev.slice(i + 1).some((x) => x.agent === about && x.kind !== 'mac_free')) return;
+    const key = `${e.agent}|${e.time}`;
+    if (hidden.has(key)) return;
+    out.set(about, { key, agent: about, from: e.agent, text: e.text, date: e.date });
+  });
+  for (const [agent, s] of Object.entries(looked)) {
+    if (s.state !== 'waiting') continue;
+    const had = out.get(agent);
+    const key = had ? had.key : `look|${agent}|${s.since}`;
+    if (hidden.has(key)) continue;
+    out.set(agent, { key, agent, from: had ? had.from : agent, text: had ? had.text : s.needs || 'an approval or an answer',
+      needs: s.needs, date: had ? had.date : new Date(utc(s.since)), session: s.session });
+  }
+  const sessions = (data.roster && data.roster.sessions) || {};
+  return [...out.values()].map((a) => ({ ...a, url: a.session ? `https://claude.ai/code/${a.session}`
+    : looked[a.agent] ? `https://claude.ai/code/${looked[a.agent].session}` : (sessions[a.agent] || {}).url || '' }))
+    .sort((x, y) => y.date - x.date);
+}
+
+function askCard(a) {
+  const hide = el('button', { type: 'button', class: 'small quiet-btn', text: 'Hide' });
+  hide.addEventListener('click', () => {
+    let list;
+    try { list = JSON.parse(localStorage.getItem(ASKS_HIDDEN) || '[]'); } catch { list = []; }
+    localStorage.setItem(ASKS_HIDDEN, JSON.stringify([...list, a.key].slice(-100)));
+    renderNeeds(World.data);
+    sporesCounts(World.data);
+    buildFloor(World.data);
+  });
+  return el('li', { class: 'ask-card' },
+    el('div', { class: 'ask-head' }, sprite(agentInfo(a.agent).sprite, 'small'),
+      el('strong', { text: `${agentLabel(a.agent)} asks in its session` }), el('span', { class: 'when', text: ago(a.date) })),
+    el('p', { class: 'ask-text' }, a.from !== a.agent ? el('span', { class: 'fine-inline', text: `${agentLabel(a.from)}: ` }) : null, rich(a.text)),
+    a.needs && a.needs !== a.text ? el('p', { class: 'fine', text: `Its session shows: ${a.needs}` }) : null,
+    el('p', { class: 'pills' }, a.url ? pill(a.url, '✋', 'Answer in its session', 'hot') : el('span', { class: 'fine', text: 'Its session link is not known.' }), hide));
+}
+
 function renderNeeds(data) {
   const list = $('needs-list');
   list.replaceChildren();
   const items = collectNeeds(data);
+  const asks = sessionAsks(data);
+  if (asks.length) {
+    list.append(el('h4', { class: 'asks-h', text: 'Asked in their own session' }), el('ul', { class: 'asks' }, ...asks.map(askCard)));
+    if (items.length) list.append(el('h4', { class: 'asks-h', text: 'Letters' }));
+  }
   if (!items.length) {
-    list.append(el('p', { class: 'empty', text: 'Nothing for you right now: no mushroom is asking anything.' }));
+    if (!asks.length) list.append(el('p', { class: 'empty', text: 'Nothing for you right now: no mushroom is asking anything.' }));
     return;
   }
   // One mushroom's question list (one spore print) stays together: explained together, answered together (D30).
