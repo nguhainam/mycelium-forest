@@ -20,7 +20,7 @@ const ALERT_KINDS = [
   ['needs', 'A question for you', true],
   ['blocked', 'A mushroom is blocked', true],
   ['tests', 'Tests failing', true],
-  ['stopped', 'A mushroom stopped, or has been quiet for 45 minutes', true],
+  ['stopped', 'A mushroom stopped, has been quiet for 45 minutes, or holds the Mac past its time', true],
   ['asleep', 'A note not picked up in 5 minutes (asleep?)', true],
   ['start', 'A job waiting for your Start (reviews while Oyster is off, test runs on the Mac, speed checks)', true],
   ['done', 'A task card done', true],
