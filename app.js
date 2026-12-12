@@ -1907,8 +1907,7 @@ function setSetup(open) {
 
 function dayLine() {
   const d = new Date();
-  const part = { night: 'night', dawn: 'early morning', day: 'day', dusk: 'evening' }[timeOfDay(d)];
-  return `${d.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'short', timeZone: TZ })} · ${clock(d)} Berlin · ${part}`;
+  return `${d.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'short', timeZone: TZ })} · ${clock(d)} Berlin`;
 }
 
 let DEMO = null;
