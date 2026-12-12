@@ -135,7 +135,6 @@ function flowSection(title, intro, ...content) {
 function openFlow() {
   const body = el('div', { class: 'flow-panel' });
   body.append(el('p', { class: 'fine', text: 'Who passes what to whom, where you come in, what checks what and how often, and what each job costs. Tap a part to open it. The full rules are in the Mycelium repo: agents/ and docs/CONCEPT.md.' }));
-  body.append(el('p', { class: 'fine', text: 'Hat thrower staying on, hand-offs waking the builder (D56) and the milestone and speed cards (D58) work once pull request #38 in mycelium is merged.' }));
 
   // The loop at a glance: who hands to whom in a milestone.
   const glance = el('p', { class: 'flow-glance', 'aria-label': 'You start, Turkey tail builds, Oyster reviews, Turkey tail fixes, Hat thrower measures, Turkey tail finishes, you approve' });
