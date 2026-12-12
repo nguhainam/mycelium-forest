@@ -83,7 +83,16 @@ function el(tag, attrs = {}, ...children) {
 function safeLink(url, label) {
   if (!/^https:\/\/[^\s]+$/.test(url)) return document.createTextNode(label || url);
   // A bare ↗ becomes a small round button (D52).
-  return el('a', { href: url, target: '_blank', rel: 'noopener noreferrer', text: label || shortUrl(url), class: label === '↗' ? 'arrow-link' : '' });
+  return el('a', { ...linkTarget(url), rel: 'noopener noreferrer', text: label || shortUrl(url), class: label === '↗' ? 'arrow-link' : '' });
+}
+
+/** On the Mac, a Claude session opens in the Claude app, not in Chrome (D53): the app answers claude:// links
+ *  (claude://claude.ai/chat/<id> is on its help page; the same form for a Code session is not listed there, so it is
+ *  not verified). The phone's Claude app takes claude.ai links over by itself. */
+const ON_MAC = /Macintosh/.test(navigator.userAgent) && !(navigator.maxTouchPoints > 1);
+function linkTarget(url) {
+  if (ON_MAC && /^https:\/\/claude\.ai\/code\/session_[\w-]+$/.test(url)) return { href: url.replace(/^https:/, 'claude:'), title: 'Opens in the Claude app' };
+  return { href: url, target: '_blank' };
 }
 
 function shortUrl(url) {
@@ -1607,7 +1616,7 @@ function agentStateKey(id, events, now) {
 /** A link as a small rounded button: an icon, a few words, and ↗ when it leaves the page. */
 function pill(url, icon, text, cls = '') {
   if (!/^https:\/\/[^\s]+$/.test(url || '')) return el('span', { class: `pill off ${cls}` }, el('span', { class: 'pill-i', text: icon }), text);
-  return el('a', { class: `pill ${cls}`, href: url, target: '_blank', rel: 'noopener noreferrer' },
+  return el('a', { class: `pill ${cls}`, ...linkTarget(url), rel: 'noopener noreferrer' },
     el('span', { class: 'pill-i', text: icon }), text, el('span', { class: 'pill-out', text: '↗' }));
 }
 
@@ -1663,6 +1672,11 @@ function agentPanel(id, data) {
     data.cards.find((c) => c.state === 'open' && (c.for === id || c.for === base));
   const links = el('p', { class: 'pills' });
   if (sessionUrl && !(look && look.state === 'waiting')) links.append(pill(sessionUrl, '◉', 'Its session'));
+  // On the Mac the session pills open the Claude app (D53); the browser stays one tap away.
+  if (sessionUrl && ON_MAC && /^https:\/\/claude\.ai\//.test(sessionUrl)) {
+    links.append(el('a', { class: 'pill quiet', href: sessionUrl, target: '_blank', rel: 'noopener noreferrer' },
+      el('span', { class: 'pill-i', text: '◌' }), 'In the browser', el('span', { class: 'pill-out', text: '↗' })));
+  }
   if (task) links.append(pill(repoFileUrl(task.path), '▤', `${task.state === 'taken' ? 'On' : 'Next'}: ${task.id}`));
   if (last && last.link) links.append(pill(last.link, '↪', 'Latest link'));
   if (links.children.length) body.append(links);
@@ -1748,9 +1762,18 @@ function dropFold(c) {
   return d;
 }
 
+/** Which board groups are unfolded (D53): Being worked on, Waiting and Blocked by default, Done and Dropped folded.
+ *  A tap changes it, kept on this browser, and the page's redraws keep it. */
+const BOARD_KEY = 'mycelium.boardOpen';
+const BOARD_DEFAULT = { taken: true, open: true, blocked: true, done: false, dropped: false };
+function boardOpen() {
+  try { return { ...BOARD_DEFAULT, ...JSON.parse(localStorage.getItem(BOARD_KEY) || '{}') }; } catch { return { ...BOARD_DEFAULT }; }
+}
+
 function renderBoard(data) {
   const box = $('board');
   box.replaceChildren();
+  const unfolded = boardOpen();
   const groups = [
     ['taken', 'Being worked on'], ['open', 'Waiting'], ['blocked', 'Blocked'], ['done', 'Done'], ['dropped', 'Dropped'],
   ];
@@ -1759,10 +1782,15 @@ function renderBoard(data) {
     const cards = data.cards.filter((c) => c.state === state)
       .sort(state === 'open' ? byRank(data.cards) : (x, y) => (y.made ? y.made.getTime() : 0) - (x.made ? x.made.getTime() : 0));
     if (!cards.length) continue;
-    // Dropped cards (D51) are folded away at the end: off the board, but there to bring back.
-    const col = state === 'dropped'
-      ? el('details', { class: 'col dropped' }, el('summary', { text: `${title} (${cards.length})` }))
-      : el('div', { class: 'col' }, el('h3', { text: `${title} (${cards.length})` }));
+    // Every group folds (D53); Done and Dropped (D51) start folded: off the board, but there to look at or bring back.
+    const col = el('details', { class: `col ${state}` }, el('summary', {},
+      el('span', { class: 'col-title', text: title }), el('span', { class: 'col-n', text: String(cards.length) })));
+    col.open = Boolean(unfolded[state]);
+    col.addEventListener('toggle', () => {
+      const now = boardOpen();
+      now[state] = col.open;
+      localStorage.setItem(BOARD_KEY, JSON.stringify(now));
+    });
     for (const c of cards) {
       const item = el('div', { class: 'card' });
       item.append(el('p', { class: 'cid' }, sprite(agentInfo(c.for).sprite, 'small'),

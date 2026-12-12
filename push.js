@@ -82,36 +82,74 @@ function unseen(since) {
   return Push.notices.filter((n) => n.date.getTime() > seen);
 }
 
-/** The list of recent notifications, newest first: the ones not seen here yet are marked; a tap opens the place. */
+/** Which group a kind belongs to, its icon, and the filter it shows under (D53). */
+const KIND_LOOK = {
+  needs: ['?', 'you'], waiting: ['✋', 'you'], start: ['▶', 'you'],
+  blocked: ['⛔', 'trouble'], tests: ['✗', 'trouble'], stopped: ['⏸', 'trouble'], asleep: ['☾', 'trouble'],
+  done: ['✓', 'news'], merged: ['⇄', 'news'], handoff: ['→', 'news'],
+};
+const NOTICE_FILTERS = [['all', 'All'], ['you', 'For you'], ['trouble', 'Problems'], ['news', 'Done']];
+const NOTICE_PAGE = 15;
+
+function dayLabel(date) {
+  const day = berlinDay(date);
+  if (day === berlinDay(new Date())) return 'Today';
+  if (day === berlinDay(new Date(Date.now() - 86400000))) return 'Yesterday';
+  return day.slice(5).split('-').reverse().join('.') + '.';
+}
+
+/** The list of recent notifications (D38, tidied in D53): filters, grouped by day, newest first; the ones not seen
+ *  here yet are marked; a tap opens the place. */
 function renderNotices() {
   const box = $('notice-list');
   if (!box) return;
   box.replaceChildren();
-  if (!Push.sender) {
-    box.append(el('p', { class: 'fine', text: Push.devices == null ? 'Reading the list…' : 'No notifications yet: the sender has not run.' }));
-    return;
-  }
-  if (!Push.notices.length) {
-    box.append(el('p', { class: 'fine', text: 'No notifications yet.' }));
+  if (!Push.sender || !Push.notices.length) {
+    box.append(el('p', { class: 'empty-line', text: !Push.sender && Push.devices == null ? 'Reading the list…' : 'No notifications yet.' }));
+    updateTabs();
     return;
   }
   // Marked new: newer than what was seen before this window opened (it draws again while open).
   const fresh = new Set(unseen(Push.seenAtOpen));
-  const today = berlinDay(new Date());
-  const list = el('ul', { class: 'notices' });
-  for (const n of Push.notices) {
-    // Today's show the time; older ones the day (Berlin) above it.
-    const when = berlinDay(n.date) === today ? [clock(n.date)] : [berlinDay(n.date).slice(5).split('-').reverse().join('.') + '.', clock(n.date)];
-    const to = n.to && n.to.length ? `sent to ${n.to.join(', ')}` : 'not sent to any device (quiet hours, muted or turned off)';
-    const item = el('button', { type: 'button', class: 'notice' + (fresh.has(n) ? ' new' : '') },
-      el('span', { class: 'when' }, ...when.map((w) => el('span', { text: w }))), sprite(agentInfo(n.a || 'honey-fungus').sprite, 'small'),
-      el('span', { class: 'what' }, el('strong', { text: n.ti || '' }), el('span', { text: n.b || '' }),
-        el('span', { class: 'to', text: to })));
-    item.addEventListener('click', () => openTarget(new URL(n.u || '#alerts', location.href).href));
-    list.append(el('li', {}, item));
+  const filter = Push.filter || 'all';
+  const chips = el('div', { class: 'chips', role: 'group', 'aria-label': 'Show' });
+  for (const [k, label] of NOTICE_FILTERS) {
+    const n = k === 'all' ? Push.notices.length : Push.notices.filter((x) => (KIND_LOOK[x.k] || [, 'news'])[1] === k).length;
+    const c = el('button', { type: 'button', class: 'chip', 'aria-pressed': String(filter === k) }, label, el('span', { class: 'chip-n', text: String(n) }));
+    c.addEventListener('click', () => { Push.filter = k; Push.shown = NOTICE_PAGE; renderNotices(); });
+    chips.append(c);
   }
-  box.append(list);
+  box.append(chips);
+  const list = Push.notices.filter((x) => filter === 'all' || (KIND_LOOK[x.k] || [, 'news'])[1] === filter);
+  const shown = list.slice(0, Push.shown || NOTICE_PAGE);
+  let day = '';
+  let ul = null;
+  for (const n of shown) {
+    const label = dayLabel(n.date);
+    if (label !== day) {
+      day = label;
+      ul = el('ul', { class: 'notices' });
+      box.append(el('h4', { class: 'day', text: label }), ul);
+    }
+    const [icon, group] = KIND_LOOK[n.k] || ['•', 'news'];
+    const sent = n.to && n.to.length ? `Sent to ${n.to.join(', ')}` : 'Not sent to any device (quiet hours, muted or turned off)';
+    const item = el('button', { type: 'button', class: `notice g-${group}` + (fresh.has(n) ? ' new' : ''), title: sent },
+      el('span', { class: 'who' }, sprite(agentInfo(n.a || 'honey-fungus').sprite, 'small'), el('span', { class: 'kind', text: icon })),
+      el('span', { class: 'what' },
+        el('span', { class: 'top' }, el('strong', { text: n.ti || '' }), el('span', { class: 'time', text: clock(n.date) })),
+        n.b ? el('span', { class: 'body', text: n.b }) : null,
+        n.to && n.to.length ? null : el('span', { class: 'unsent', text: '🔕 not sent (quiet hours, muted or off)' })));
+    item.addEventListener('click', () => openTarget(new URL(n.u || '#alerts', location.href).href));
+    ul.append(el('li', {}, item));
+  }
+  if (!list.length) box.append(el('p', { class: 'empty-line', text: 'Nothing of this kind among the last 50.' }));
+  if (list.length > shown.length) {
+    const more = el('button', { type: 'button', class: 'more', text: `Show older (${list.length - shown.length})` });
+    more.addEventListener('click', () => { Push.shown = (Push.shown || NOTICE_PAGE) + NOTICE_PAGE * 2; renderNotices(); });
+    box.append(more);
+  }
   if (Push.notices[0]) localStorage.setItem(SEEN_KEY, Push.notices[0].t);
+  updateTabs();
   updateBell();
 }
 
@@ -213,21 +251,21 @@ function hourSelect(value, label) {
   return s;
 }
 
-function senderLine() {
+/** One line of the status card: an icon, strong words, and fine words after them. */
+function statusRow(ok, strong, fine) {
+  return el('li', { class: ok === true ? 'ok' : ok === false ? 'bad' : '' },
+    el('span', { class: 'si', text: ok === true ? '✓' : ok === false ? '!' : '·' }),
+    el('span', {}, el('strong', { text: strong }), fine ? el('span', { class: 'fine-inline', text: ` ${fine}` }) : null));
+}
+
+function senderRow() {
   const age = senderAge();
-  if (age == null) {
-    return el('p', { class: 'fine' }, el('strong', { text: '⚠ The sender has not started yet. ' }),
-      'Honey fungus starts it (tools/notify.py) next to its note watcher; until then nothing is sent.');
-  }
+  if (age == null) return statusRow(false, 'The sender has not started.', 'Honey fungus starts it (tools/notify.py) next to its note watcher; until then nothing is sent.');
+  const when = ago(new Date(Date.now() - age * 60000));
   if (age > SENDER_STALE_MINUTES) {
-    return el('p', { class: 'fine' }, el('strong', { text: `⚠ The sender last checked in ${ago(new Date(Date.now() - age * 60000))}. ` }),
-      'Honey fungus\'s session is probably asleep, so nothing is sent: open it and send "Check your mailbox".');
+    return statusRow(false, `The sender last checked in ${when}.`, 'Honey fungus\'s session is probably asleep, so nothing is sent: open it and send "Check your mailbox".');
   }
-  const f = Push.sender.f;
-  return el('div', {}, el('p', { class: 'fine' }, el('strong', { text: '✓ The sender is running' }),
-    ` (checked in ${ago(new Date(Date.now() - age * 60000))}).`),
-  f.sent ? el('p', { class: 'fine', text: `Last sent: ${f.sent}.` }) : null,
-  f.error ? el('p', { class: 'fine warn-line', text: `⚠ Last problem: ${f.error}` }) : null);
+  return statusRow(true, 'The sender is running', `(checked in ${when}).`);
 }
 
 /** After "Send a test": reads the sender's issue every 10 seconds for 90 seconds, so its answer shows here. */
@@ -240,41 +278,81 @@ async function watchTest(source) {
   }
 }
 
-function installBox() {
-  if (installed()) return el('p', { class: 'fine', text: '✓ Opened as an app.' });
-  const box = el('div', { class: 'install' }, el('h3', { text: 'Install it as an app' }));
-  if (Push.installPrompt) {
-    const b = el('button', { type: 'button', class: 'small', text: 'Install the app' });
-    b.addEventListener('click', async () => { Push.installPrompt.prompt(); await Push.installPrompt.userChoice; Push.installPrompt = null; b.disabled = true; });
-    box.append(el('p', {}, b));
-  }
-  box.append(el('ul', { class: 'fine' },
+function installRow() {
+  if (installed()) return statusRow(true, 'Opened as an app.');
+  const how = el('details', { class: 'how' }, el('summary', { text: 'How to install it' }), el('ul', {},
     el('li', {}, el('strong', { text: 'Pixel phone: ' }), 'in Chrome, the ⋮ menu → Add to home screen → Install.'),
     el('li', {}, el('strong', { text: 'Mac: ' }), 'in Chrome, the install icon at the right of the address bar (or ⋮ → Cast, save and share → Install page as app).')));
-  return box;
+  const row = statusRow(null, 'Not installed as an app here.', null);
+  if (Push.installPrompt) {
+    const b = el('button', { type: 'button', class: 'small', text: 'Install' });
+    b.addEventListener('click', async () => { Push.installPrompt.prompt(); await Push.installPrompt.userChoice; Push.installPrompt = null; b.disabled = true; });
+    row.lastChild.append(' ', b);
+  }
+  row.lastChild.append(how);
+  return row;
+}
+
+/** The two tabs' labels: how many are new, and a warning on Settings when something is wrong. */
+function updateTabs() {
+  const t = $('alerts-tab-recent');
+  if (!t) return;
+  const n = unseen(Push.seenAtOpen).length;
+  t.textContent = n ? `Recent · ${n} new` : 'Recent';
+  const age = senderAge();
+  const d = myDevice();
+  const bad = Push.source && Push.source.token && Push.devices != null && (age == null || age > SENDER_STALE_MINUTES || !d || d.f.state !== 'on');
+  $('alerts-tab-settings').textContent = bad ? 'Settings ⚠' : 'Settings';
+}
+
+function alertsTab(which) {
+  // Each tab opens at its top (the tabs stay stuck at the window's top while scrolling).
+  const scroller = $('alerts') && $('alerts').closest('.dlg-body');
+  if (scroller && Push.tab !== which) scroller.scrollTop = 0;
+  Push.tab = which;
+  for (const t of ['recent', 'settings']) {
+    const b = $(`alerts-tab-${t}`);
+    if (b) b.setAttribute('aria-selected', String(t === which));
+    const p = $(`alerts-${t}`);
+    if (p) p.hidden = t !== which;
+  }
 }
 
 function renderAlerts() {
   const box = $('alerts');
   if (!box) return;
   box.replaceChildren();
-  box.append(el('h3', { text: 'Recent notifications' }), el('div', { id: 'notice-list' }));
+  const tabs = el('div', { class: 'tabs', role: 'tablist', 'aria-label': 'Notifications' });
+  for (const [t, label] of [['recent', 'Recent'], ['settings', 'Settings']]) {
+    const b = el('button', { type: 'button', role: 'tab', id: `alerts-tab-${t}`, 'aria-controls': `alerts-${t}`, text: label });
+    b.addEventListener('click', () => alertsTab(t));
+    tabs.append(b);
+  }
+  const recent = el('section', { id: 'alerts-recent', role: 'tabpanel' }, el('div', { id: 'notice-list' }));
+  const settings = el('section', { id: 'alerts-settings', role: 'tabpanel' });
+  box.append(tabs, recent, settings);
   renderNotices();
-  box.append(installBox(), el('h3', { text: 'Notifications on this device' }));
+  renderSettings(settings);
+  alertsTab(Push.tab || 'recent');
+  updateTabs();
+}
+
+function renderSettings(box) {
+  const card = el('ul', { class: 'status-card' });
+  box.append(card);
   const source = Push.source;
   if (!source || !source.token) {
-    box.append(el('p', { class: 'fine', text: 'Connect first (Settings ⚙): the settings are kept in your private repo.' }));
+    card.append(statusRow(false, 'Not connected.', 'Connect first (Settings ⚙): the settings are kept in your private repo.'), installRow());
     return;
   }
   if (!pushSupported()) {
-    box.append(el('p', { class: 'fine', text: 'This browser cannot get notifications. Use Chrome on the Pixel phone and on the Mac (Safari would need Apple\'s push server, which the sender cannot reach).' }));
+    card.append(statusRow(false, 'This browser cannot get notifications.', 'Use Chrome on the Pixel phone and on the Mac (Safari would need Apple\'s push server, which the sender cannot reach).'), installRow());
     return;
   }
   if (Push.devices == null) {
-    box.append(el('p', { class: 'fine', text: Push.error || 'Reading the settings…' }));
+    card.append(statusRow(null, Push.error || 'Reading the settings…'), installRow());
     return;
   }
-  box.append(senderLine());
   const status = el('p', { class: 'sent', role: 'status' });
   const busy = async (btn, work) => {
     btn.disabled = true;
@@ -282,15 +360,22 @@ function renderAlerts() {
     try { await work(); await loadDevices(source); renderAlerts(); } catch (err) { status.textContent = err.message; btn.disabled = false; }
   };
   const d = myDevice();
+  const on = d && d.f.state !== 'off';
+  card.append(senderRow(),
+    on ? statusRow(true, `On for "${d.f.name}".`, d.f.state === 'gone' ? 'The push service dropped this device\'s address; it is renewed now.'
+      : d.f.test ? `Last test asked ${ago(new Date(d.f.test))}: it should arrive within a minute.` : '')
+      : statusRow(false, 'Off on this device.'),
+    installRow());
+  if (Push.sender && Push.sender.f.error) card.append(statusRow(false, 'Last problem:', Push.sender.f.error));
   if (Notification.permission === 'denied') {
-    box.append(el('p', { class: 'fine', text: 'Notifications are blocked for this page in the browser\'s settings. Allow them there (site settings → Notifications), then come back.' }));
+    box.append(el('p', { class: 'fine warn-line', text: 'Notifications are blocked for this page in the browser\'s settings. Allow them there (site settings → Notifications), then come back.' }));
   }
-  if (!d || d.f.state === 'off') {
+  if (!on) {
     const key = Push.sender && Push.sender.f.key;
     const name = el('input', { type: 'text', value: d ? d.f.name : guessName(), 'aria-label': 'Name of this device' });
-    const on = el('button', { type: 'button', class: 'send', text: 'Turn on notifications here' });
-    on.disabled = !key || Notification.permission === 'denied';
-    on.addEventListener('click', () => busy(on, async () => {
+    const turnOn = el('button', { type: 'button', class: 'send', text: 'Turn on notifications here' });
+    turnOn.disabled = !key || Notification.permission === 'denied';
+    turnOn.addEventListener('click', () => busy(turnOn, async () => {
       if (await Notification.requestPermission() !== 'granted') throw new Error('The browser did not allow notifications.');
       const sub = await subscribe(key);
       const f = { kind: 'device', name: name.value.trim() || guessName(), state: 'on', ...sub,
@@ -298,17 +383,18 @@ function renderAlerts() {
         quiet: d ? d.f.quiet : '', tz: TZ };
       localStorage.setItem(DEVICE_KEY, String(await saveDevice(source, d ? d.number : null, f)));
     }));
-    box.append(el('label', { text: 'Name of this device' }), name, el('div', { class: 'row' }, on, status));
-    if (!key) box.append(el('p', { class: 'fine', text: 'The button works once the sender has started (it makes the key the browser needs).' }));
+    box.append(el('div', { class: 'group' }, el('label', { class: 'group-title', text: 'Name of this device' }), name,
+      el('div', { class: 'row' }, turnOn, status),
+      key ? null : el('p', { class: 'fine', text: 'The button works once the sender has started (it makes the key the browser needs).' })));
   } else {
     const f = d.f;
-    if (f.state === 'gone') box.append(el('p', { class: 'fine', text: '⚠ The push service dropped this device\'s address; it is renewed now.' }));
     const known = (f.known || '').split(',');
     const later = f.known ? [] : ['start']; // kinds added after this device saved: on until it saves again
-    const kinds = checks(ALERT_KINDS.map(([k, label]) => [k, label]), [...(f.wants || '').split(','), ...later.filter((k) => !known.includes(k))]);
+    const kinds = checks(ALERT_KINDS.map(([k, label]) => [k, `${(KIND_LOOK[k] || ['•'])[0]}  ${label}`]), [...(f.wants || '').split(','), ...later.filter((k) => !known.includes(k))]);
     const muted = (f.mute || '').split(',').filter(Boolean);
     const ids = (World.data ? World.rooms.filter((r) => r.character).map((r) => r.id) : []);
     const who = checks(ids.map((id) => [id, agentLabel(id)]), ids.filter((id) => !muted.includes(id)));
+    who.classList.add('who-checks');
     const [qa, qb] = (f.quiet || '').split('-');
     const quietOn = el('input', { type: 'checkbox' });
     quietOn.checked = Boolean(f.quiet);
@@ -331,22 +417,27 @@ function renderAlerts() {
       if (sub) await sub.unsubscribe();
       await saveDevice(source, d.number, { ...f, state: 'off', endpoint: '', p256dh: '', auth: '' });
     }));
-    box.append(el('p', {}, el('strong', { text: `✓ On for "${f.name}".` }),
-      f.test ? ` Last test asked ${ago(new Date(f.test))}: it should arrive within a minute (the sender looks every 20 seconds).` : ''),
-    el('p', { class: 'fine', text: 'Nothing arrives? On the Mac: System Settings → Notifications → Google Chrome → Allow notifications, and Focus off. On the phone: Settings → Apps → Chrome (or the Mycelium app) → Notifications on.' }),
-    el('h4', { text: 'Tell me about' }), kinds,
-    el('h4', { text: 'From' }), who,
-    el('h4', { text: 'Quiet hours (Berlin time)' }), el('label', { class: 'check' }, quietOn, ' No notifications from '), from, ' to ', to,
-    el('div', { class: 'row' }, save, test, off, status));
+    box.append(
+      el('div', { class: 'group' }, el('h4', { class: 'group-title', text: 'Tell me about' }), kinds),
+      el('div', { class: 'group' }, el('h4', { class: 'group-title', text: 'From' }), who),
+      el('div', { class: 'group' }, el('h4', { class: 'group-title', text: 'Quiet hours (Berlin time)' }),
+        el('div', { class: 'quiet' }, el('label', { class: 'check' }, quietOn, ' Quiet from'), from, el('span', { text: 'to' }), to)),
+      el('div', { class: 'row save-row' }, save, test, off, status),
+      el('details', { class: 'how' }, el('summary', { text: 'Nothing arrives?' }),
+        el('p', { class: 'fine', text: 'On the Mac: System Settings → Notifications → Google Chrome → Allow notifications, and Focus off. On the phone: Settings → Apps → Chrome (or the Mycelium app) → Notifications on.' })));
   }
   const others = Push.devices.filter((x) => x !== d);
   if (others.length) {
-    box.append(el('h4', { text: 'Your other devices' }), el('ul', { class: 'fine' },
-      ...others.map((x) => el('li', { text: `${x.f.name}: ${x.f.state === 'on' ? 'on' : x.f.state === 'gone' ? 'address dropped (opening the app there renews it)' : 'off'}` }))));
+    box.append(el('div', { class: 'group' }, el('h4', { class: 'group-title', text: 'Your other devices' }), el('ul', { class: 'status-card' },
+      ...others.map((x) => statusRow(x.f.state === 'on' ? true : x.f.state === 'gone' ? false : null, x.f.name,
+        x.f.state === 'on' ? 'on' : x.f.state === 'gone' ? 'address dropped (opening the app there renews it)' : 'off')))));
   }
 }
 
 async function openAlerts() {
+  Push.tab = 'recent';
+  Push.filter = 'all';
+  Push.shown = NOTICE_PAGE;
   Push.seenAtOpen = Date.parse(localStorage.getItem(SEEN_KEY) || '') || 0;
   openPanel('alerts');
   renderAlerts();

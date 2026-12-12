@@ -314,15 +314,16 @@ const OBJECTS = {
   // Spores (D52): a puffball that breathes out a cloud when something is for you, and shows a gold spore while a note
   // of yours waits to be read. Spores travel both ways: the mushrooms' questions and the owner's notes.
   spores: { w: 16, h: 20, draw(g, s, t) {
-    px(g, 4, 8, '#d9c9a8', 8, 11); px(g, 2, 10, '#d9c9a8', 12, 8); px(g, 3, 9, '#d9c9a8', 10, 10);
-    px(g, 5, 10, '#f3ead6', 3, 2); px(g, 3, 18, '#a8946e', 10, 2); px(g, 2, 16, '#c4b28c', 12, 2);
-    px(g, 7, 8, '#6b5a3a', 2, 1);
-    px(g, 4, 13, '#b8a47e'); px(g, 9, 11, '#b8a47e'); px(g, 11, 14, '#b8a47e'); px(g, 6, 15, '#b8a47e'); px(g, 8, 13, '#c4b28c');
+    // A ripe orange puffball (owner's wish, 2026-12-12): a warm body, a lighter cheek, darker warts and base.
+    px(g, 4, 8, '#e08a3c', 8, 11); px(g, 2, 10, '#e08a3c', 12, 8); px(g, 3, 9, '#e08a3c', 10, 10);
+    px(g, 5, 10, '#f7c27a', 3, 2); px(g, 6, 9, '#ffe0b0', 1, 1); px(g, 3, 18, '#8e4a22', 10, 2); px(g, 2, 16, '#b8602a', 12, 2);
+    px(g, 7, 8, '#6b3a1e', 2, 1);
+    px(g, 4, 13, '#b8602a'); px(g, 9, 11, '#b8602a'); px(g, 11, 14, '#b8602a'); px(g, 6, 15, '#b8602a'); px(g, 8, 13, '#f0a55a');
     if (s.unread && (REDUCED_MOTION || t % 4 < 2)) { px(g, 1, 12, '#ffe27a', 1, 5); px(g, 14, 12, '#ffe27a', 1, 5); px(g, 4, 7, '#ffe27a', 8, 1); }
     if (s.count) {
       for (let i = 0; i < 3; i++) {
         const k = REDUCED_MOTION ? i * 2 : (t + i * 3) % 8;
-        px(g, 6 + ((i * 3 + (k >> 1)) % 5) - 1, 6 - k, s.unread ? '#fff6c8' : '#efe6cf');
+        px(g, 6 + ((i * 3 + (k >> 1)) % 5) - 1, 6 - k, s.unread ? '#fff2c0' : '#ffd29a');
       }
     }
     if (s.waiting) px(g, 13, 4, '#ffd76e', 2, 2);
@@ -489,7 +490,7 @@ function buildWorld(data) {
   const deep = $('deep');
   deep.replaceChildren();
   for (const [id, label, open, sub] of [
-    ['store', 'Task board', () => openPanel('tasks'), `${data.cards.filter((c) => c.state !== 'done').length} open`],
+    ['store', 'Task board', () => openPanel('tasks'), `${data.cards.filter((c) => !['done', 'dropped'].includes(c.state)).length} open`],
     ['archive', 'Journal', () => openPanel('today'), `${eventsOfLastDay(data).length} entries`],
   ]) {
     const canvas = el('canvas', { width: String(CHAMBER.w), height: String(CHAMBER.h), 'aria-hidden': 'true' });
@@ -579,7 +580,7 @@ function updateChamber(room, data, now) {
 
 /** The task board's and journal's plates, in place. */
 function updateDeep(data) {
-  const subs = { store: `${data.cards.filter((c) => c.state !== 'done').length} open`, archive: `${eventsOfLastDay(data).length} entries` };
+  const subs = { store: `${data.cards.filter((c) => !['done', 'dropped'].includes(c.state)).length} open`, archive: `${eventsOfLastDay(data).length} entries` };
   for (const room of World.rooms.filter((r) => !r.character)) {
     const chip = room.el.querySelector('.chip');
     const name = room.el.querySelector('.name').textContent;
