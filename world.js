@@ -390,10 +390,15 @@ function stateKeyFor(id, data, now) {
   // (If it really stopped, its idle event or Honey fungus's stopped event says so above; D43.)
   const holds = data.cards.some((c) => c.state === 'taken' && c.takenBy === id);
   if (holds && ['report', 'handoff', 'pr_merged', 'pr_opened', 'commit', 'tests_run', 'mac_free'].includes(key)) return 'working';
-  if (resting.includes(key) && woke) return 'working';
   // Honey fungus hands work on and goes back to listening for notes; it does not wait for the mushroom it started.
+  // It closes a note when it has finished with it, so a closed note means done, not "woken and still at it"
+  // (2026-12-12: it showed Working for an hour after answering note #41); only a note of its still open is work.
   if (id === 'honey-fungus' && !['blocked', 'tests_failed'].includes(key) && data.roster.sessions &&
-      data.roster.sessions['honey-fungus'] && honeyAwake(data).awake) return 'listening';
+      data.roster.sessions['honey-fungus'] && honeyAwake(data).awake) {
+    const busy = (data.notes || []).some((n) => n.state === 'open' && !isArchived(n) && handler(n.fields || {}) === id);
+    return busy ? 'working' : 'listening';
+  }
+  if (resting.includes(key) && woke) return 'working';
   // Holding no card, a hand-off (or a report written in the same second, which sorts either way) is its last word:
   // it has finished, not working (2026-12-12: Hat thrower showed Working after its card was done).
   const { last } = agentStateKey(id, data.events, now);
