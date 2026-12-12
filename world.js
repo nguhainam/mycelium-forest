@@ -676,10 +676,19 @@ function seenNeeds() {
 function updateHudLetters(data) {
   const seen = seenNeeds();
   const fresh = needKeys(data).filter((k) => !seen.has(k)).length;
+  World.freshNeeds = fresh;
+  sporesGlow();
   const hud = $('hud-letters');
   hud.hidden = !fresh;
   hud.textContent = `✉ ${fresh}`;
   hud.setAttribute('aria-label', `${fresh} new spore${fresh === 1 ? '' : 's'} for you`);
+}
+
+/** The Spores glow while something new for the owner is not opened yet (the owner, 2026-12-12: "glowing around the
+ *  spores when there is a new message so it pops more"): a new question, or an unread letter or reply. */
+function sporesGlow() {
+  const box = $('obj-letters');
+  if (box) box.classList.toggle('glow', (World.freshNeeds || 0) + (World.unreadSpores || 0) > 0);
 }
 
 /** Marks everything now waiting for the owner as seen (only the current keys are kept, so the list stays small). */

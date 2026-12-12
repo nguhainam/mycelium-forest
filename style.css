@@ -759,6 +759,16 @@ a.arrow-link:hover { border-color: var(--moss, #4a6b2f); }
 .star.s-now::before { right: 42px; }
 .star.s-now + .star::before { left: -42px; }
 .star-art.big { width: 63px; height: 45px; filter: drop-shadow(0 0 6px rgba(255, 230, 160, 0.9)); animation: twinkle 2.4s ease-in-out infinite; }
+/* The Spores glow while something new for the owner is not opened yet. */
+#obj-letters.glow::before { content: ''; position: absolute; left: 50%; bottom: -24px; width: 130px; height: 100px; transform: translateX(-50%);
+  border-radius: 50%; background: radial-gradient(closest-side, rgba(255, 175, 70, 0.75), rgba(255, 140, 50, 0.25) 60%, transparent);
+  pointer-events: none; z-index: -1; animation: spore-halo 1.8s ease-in-out infinite; }
+#obj-letters.glow canvas.obj-art { animation: spore-glow 1.8s ease-in-out infinite; }
+@keyframes spore-glow { 0%, 100% { filter: drop-shadow(0 0 4px rgba(255, 190, 90, 0.8)); } 50% { filter: drop-shadow(0 0 14px rgba(255, 170, 60, 1)) drop-shadow(0 0 4px #fff2c0); } }
+@keyframes spore-halo { 0%, 100% { opacity: 0.55; transform: translateX(-50%) scale(0.9); } 50% { opacity: 1; transform: translateX(-50%) scale(1.1); } }
+@media (prefers-reduced-motion: reduce) {
+  #obj-letters.glow::before, #obj-letters.glow canvas.obj-art { animation: none; filter: drop-shadow(0 0 10px rgba(255, 170, 60, 1)); }
+}
 @keyframes twinkle { 0%, 100% { filter: drop-shadow(0 0 5px rgba(255, 230, 160, 0.7)); } 50% { filter: drop-shadow(0 0 10px rgba(255, 240, 190, 1)); } }
 @media (prefers-reduced-motion: reduce) { .star-art.big { animation: none; } }
 .star.s-done { opacity: 0.8; }

@@ -88,6 +88,8 @@ function showUnread() {
     if (o.kind === 'spores') o.state.unread = u.letters.length + u.replies.length;
   }
   const n = u.letters.length + u.replies.length;
+  World.unreadSpores = n;
+  if (typeof sporesGlow === 'function') sporesGlow();
   document.title = n ? `(${n}) Mycelium` : 'Mycelium';
   return u;
 }
