@@ -684,3 +684,8 @@ details.col.dropped > summary { cursor: pointer; font-weight: 700; margin: 0 0 6
 .hot-btn { background: #ffe7a3; }
 .dlg a.arrow-link, a.arrow-link { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: #f6ead0; border: 2px solid #d9c49a; color: var(--moss, #4a6b2f); font-size: 0.72rem; text-decoration: none; vertical-align: 1px; }
 a.arrow-link:hover { border-color: var(--moss, #4a6b2f); }
+
+/* A card whose Drop or Bring back was sent and waits for Honey fungus (D51). */
+.board .card.pending { opacity: 0.6; border-style: dashed; }
+.board .card.pending .start-card { display: none; }
+.pending-line { margin: 6px 0 0; font-size: 0.85rem; }

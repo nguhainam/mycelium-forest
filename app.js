@@ -1782,7 +1782,14 @@ function renderBoard(data) {
         item.append(d);
       }
       if (state === 'dropped' && c.parts.Dropped) item.append(el('p', { class: 'wait' }, rich(c.parts.Dropped)));
-      if (data.connected && ['open', 'taken', 'blocked', 'dropped'].includes(state)) item.append(dropFold(c));
+      // A Drop or Bring back sent but not done yet: shown at once, so the owner sees it worked (Honey fungus carries
+      // it out within about a minute, then the card moves).
+      const pending = (data.notes || []).find((n) => n.state === 'open' && ['drop', 'restore'].includes(n.fields.kind) && n.fields.task === c.id);
+      if (pending) {
+        item.classList.add('pending');
+        item.append(el('p', { class: 'pending-line' }, el('span', { class: 'badge st-work', text: pending.fields.kind === 'drop' ? '⏳ Dropping' : '⏳ Coming back' }),
+          ` Honey fungus does it within about a minute (note #${pending.number}).`));
+      } else if (data.connected && ['open', 'taken', 'blocked', 'dropped'].includes(state)) item.append(dropFold(c));
       col.append(item);
     }
     box.append(col);
