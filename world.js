@@ -477,8 +477,7 @@ function buildWorld(data) {
       'data-agent': id,
       'aria-label': `${agentLabel(id)}, ${info.role}: ${st.word}. ${say}`,
     }, canvas,
-    el('span', { class: 'plate' }, el('span', { class: 'name', text: agentLabel(id) }),
-      el('span', { class: `chip ${st.cls}`, text: `${st.icon} ${st.word}` })));
+    el('span', { class: 'plate' }, el('span', { class: 'name', text: agentLabel(id) })));
     btn.addEventListener('click', () => openAgent(id, btn));
     // The chamber and, under it, what its session is doing now (D52).
     const cell = el('div', { class: `cell ${info.id === 'honey-fungus' ? 'hub' : ''}`, 'data-agent': id }, btn);
@@ -509,37 +508,41 @@ function buildWorld(data) {
 
 /** The lookout's words for a session's state (tools/lookout.py). */
 const NOW = {
-  working: { icon: '●', word: 'Working now', cls: 'st-work' },
-  idle: { icon: '◡', word: 'Idle', cls: 'st-rest' }, // its turn ended; its own watcher or timer wakes it
-  waiting: { icon: '!', word: 'Waiting for you', cls: 'st-needs' },
-  finished: { icon: '✓', word: 'Turn ended', cls: 'st-done' },
-  failed: { icon: '✗', word: 'Turn failed', cls: 'st-needs' },
-  unknown: { icon: '?', word: 'Unknown', cls: 'st-rest' },
+  working: { icon: '●', word: 'Working now', cls: 'st-work', foot: 'running now' },
+  idle: { icon: '◡', word: 'Idle', cls: 'st-rest', foot: 'idle, wakes by itself' }, // its own watcher or timer wakes it
+  waiting: { icon: '!', word: 'Waiting for you', cls: 'st-needs', foot: '' },
+  finished: { icon: '✓', word: 'Turn ended', cls: 'st-done', foot: 'turn ended' },
+  failed: { icon: '✗', word: 'Turn failed', cls: 'st-needs', foot: 'turn failed' },
+  unknown: { icon: '?', word: 'Unknown', cls: 'st-rest', foot: '' },
 };
 const LOOKOUT_STALE_MINUTES = 45;
 
-/** The box under a chamber: what Claude says its session is doing, its own last words, and a link to open it. A
- *  mushroom with no session the lookout has seen gets its last line only (say: what chamberSay gives). */
+/** The box under a chamber (D52): its state as the header with the time, one line of what it does or asks, and its
+ *  session's link with what the session is doing. The name plate above holds only the name. say: chamberSay's line. */
 function nowBox(id, data, now, say) {
+  const key = stateKeyFor(id, data, now);
+  const st = STATES[key] || STATES.working;
+  const { last } = agentStateKey(id, data.events, now);
   const looked = data.looked && data.looked.sessions ? data.looked : null;
-  const s = looked ? looked.sessions[id] : null;
-  if (!s || !/^session_[A-Za-z0-9]+$/.test(s.session || '')) {
-    return el('div', { class: 'now now-off' }, el('p', { class: 'now-did' }, say || 'Not started yet.'));
-  }
-  const st = NOW[s.state] || NOW.unknown;
-  const checked = utc(looked.checked);
+  const raw = looked ? looked.sessions[id] : null;
+  const s = raw && /^session_[A-Za-z0-9]+$/.test(raw.session || '') ? raw : null;
+  const checked = looked ? utc(looked.checked) : NaN;
   const stale = !(now - checked < LOOKOUT_STALE_MINUTES * 60000);
-  const box = el('div', { class: `now now-${s.state}${stale ? ' stale' : ''}` });
-  box.append(el('p', { class: 'now-state' }, el('span', { class: `badge ${st.cls}`, text: `${st.icon} ${st.word}` }),
-    el('span', { class: 'when', text: ` ${['finished', 'failed'].includes(s.state) ? 'at' : 'since'} ${lockTime(utc(s.since))}` })));
-  if (s.state === 'waiting') box.append(el('p', { class: 'now-needs' }, el('strong', { text: 'It asks: ' }), s.needs || 'an approval or an answer'));
-  // Its own last words; when it gave none, the last line it wrote here.
-  const line = s.did || s.doing || say;
-  if (line) box.append(el('p', { class: 'now-did' }, el('strong', { text: s.did || !s.doing ? 'Last: ' : 'On: ' }), line));
-  const url = `https://claude.ai/code/${s.session}`;
-  box.append(el('p', { class: 'now-foot' },
-    pill(url, s.state === 'waiting' ? '✋' : '◉', s.state === 'waiting' ? 'Answer in its session' : 'Its session', s.state === 'waiting' ? 'hot' : ''),
-    stale ? el('span', { class: 'when', text: ` · ⚠ the lookout has not looked since ${checked ? lockTime(checked) : 'ever'}` }) : null));
+  const waiting = Boolean(s && !stale && s.state === 'waiting');
+  // The newest words win: its session's own summary when that is newer than its last event.
+  const fromSession = Boolean(s && !stale && (s.did || s.doing) && (!last || utc(s.since) > last.date.getTime()));
+  const when = waiting || fromSession ? new Date(utc(s.since)) : last ? last.date : null;
+  const box = el('div', { class: `now${waiting ? ' now-waiting' : ''}` });
+  box.append(el('div', { class: 'now-head' }, el('span', { class: `badge ${st.cls}`, text: `${st.icon} ${st.word}` }),
+    when && !Number.isNaN(when.getTime()) ? el('span', { class: 'when', text: ago(when) }) : null));
+  const text = waiting ? s.needs || 'an approval or an answer' : fromSession ? s.did || s.doing : say || 'Not started yet.';
+  box.append(el('p', { class: 'now-text' }, waiting ? el('strong', { text: 'It asks: ' }) : null, text));
+  if (s) {
+    const word = stale ? '⚠ not looked at lately' : (NOW[s.state] || NOW.unknown).foot;
+    box.append(el('div', { class: 'now-foot' },
+      pill(`https://claude.ai/code/${s.session}`, waiting ? '✋' : '◉', waiting ? 'Answer in its session' : 'Its session', waiting ? 'hot' : ''),
+      word ? el('span', { class: 'when', text: word }) : null));
+  }
   return box;
 }
 
@@ -562,18 +565,13 @@ function updateChamber(room, data, now) {
   const last = mine[mine.length - 1];
   World.activity[id] = mine.filter((e) => now - e.date < 6 * 3600000).length;
   const say = chamberSay(id, key, last, data, now);
-  const chip = room.el.querySelector('.chip');
-  const word = `${st.icon} ${st.word}`;
   const was = room.cell && room.cell.querySelector('.now');
   const nb = nowBox(id, data, now, say);
-  if (chip.textContent !== word || (was && was.textContent !== nb.textContent)) {
-    const plate = room.el.querySelector('.plate');
-    plate.classList.remove('news');
-    void plate.offsetWidth; // restart the glow
-    plate.classList.add('news');
+  // The time in the box changes every minute; only a new state or a new line makes it glow.
+  const sig = (n) => (n ? `${n.querySelector('.badge').textContent}|${n.querySelector('.now-text').textContent}` : '');
+  if (was && sig(was) !== sig(nb)) {
+    nb.classList.add('news');
   }
-  chip.className = `chip ${st.cls}`;
-  chip.textContent = word;
   room.el.setAttribute('aria-label', `${agentLabel(id)}, ${info.role}: ${st.word}. ${say}`);
   room.stateKey = key;
   if (was) { if (was.textContent !== nb.textContent) was.replaceWith(nb); } else if (room.cell) room.cell.append(nb);
