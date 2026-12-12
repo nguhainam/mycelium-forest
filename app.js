@@ -480,7 +480,7 @@ function parseCard(text, path) {
   const m = lines[0].match(CARD_HEAD);
   if (!m) return null;
   const parts = {};
-  for (const b of labelled(lines.slice(1), ['What', 'Read', 'Done when', 'Links', 'Wait for', 'Print', 'Made', 'After', 'Touches'])) parts[b.label] = b.text;
+  for (const b of labelled(lines.slice(1), ['What', 'Read', 'Done when', 'Links', 'Wait for', 'Print', 'Made', 'After', 'Touches', 'Dropped'])) parts[b.label] = b.text;
   const st = m[4].match(/^taken \(([a-z0-9-]+)\)$/);
   const made = parts.Made ? new Date(parts.Made.trim().replace(/Z$/, ':00Z')) : null;
   const list = (t) => (t || '').split(',').map((x) => x.trim()).filter(Boolean);
@@ -490,7 +490,7 @@ function parseCard(text, path) {
 
 /** The After cards of a card that are not done yet (a card that no longer exists counts as done; D47). */
 function cardUnmet(c, cards) {
-  return (c.after || []).filter((a) => cards.some((x) => x.id === a && x.state !== 'done'));
+  return (c.after || []).filter((a) => cards.some((x) => x.id === a && x.state !== 'done' && x.state !== 'dropped'));
 }
 
 /** The order to do cards in (D47), the same as tools/card.py's rank: ready before waiting (an unfinished After card
@@ -1348,6 +1348,8 @@ function noteHeadline(n) {
     return f.question === 'all' ? `Help with ${about}'s questions` : `Help with ${about}'s question: ${short(f.question)}`;
   }
   if (f.kind === 'model') return `Model for ${agent}`;
+  if (f.kind === 'drop') return `Drop ${f.task}`;
+  if (f.kind === 'restore') return `Bring back ${f.task}`;
   if (f.kind === 'message') return `Message for ${agent}`;
   return n.title.replace(NOTE_TITLE, '');
 }
@@ -1682,18 +1684,44 @@ function renderTimeline(data) {
   }
 }
 
+/** Drop a card the owner does not want done, or bring a dropped one back (D51): a note Honey fungus carries out. It
+ *  sets the card's state (dropped, or open again) and tells a mushroom working on it to stop. */
+function dropFold(c) {
+  const back = c.state === 'dropped';
+  const form = el('div', { class: 'form' });
+  const d = el('details', { class: 'start-card drop-card' }, el('summary', { text: back ? 'Bring back' : 'Drop…' }), form);
+  d.addEventListener('toggle', () => {
+    if (!d.open || form.children.length) return;
+    const why = textBox(back ? 'Anything to add (optional)' : 'Why (optional)');
+    const holder = c.state === 'taken' && c.takenBy ? agentLabel(c.takenBy) : '';
+    form.append(
+      el('p', { class: 'fine', text: back
+        ? 'It goes back to Waiting, and its mushroom can take it again.'
+        : `Nobody will do it. It moves to Dropped, where you can bring it back.${holder ? ` ${holder} is working on it: it is told to stop, free the Mac and leave what it made unmerged.` : ''}` }),
+      why,
+      sendButton(back ? `Bring back ${c.id}` : `Drop ${c.id}`, () => {
+        const fields = { kind: back ? 'restore' : 'drop', task: c.id, text: why.value.trim() };
+        return { title: noteTitle(fields, `${back ? 'bring back' : 'drop'} ${c.id}`), fields };
+      }));
+  });
+  return d;
+}
+
 function renderBoard(data) {
   const box = $('board');
   box.replaceChildren();
   const groups = [
-    ['taken', 'Being worked on'], ['open', 'Waiting'], ['blocked', 'Blocked'], ['done', 'Done'],
+    ['taken', 'Being worked on'], ['open', 'Waiting'], ['blocked', 'Blocked'], ['done', 'Done'], ['dropped', 'Dropped'],
   ];
   for (const [state, title] of groups) {
     // Waiting cards in the order to do them (D47); the others newest first. Each shows when it was made (D33).
     const cards = data.cards.filter((c) => c.state === state)
       .sort(state === 'open' ? byRank(data.cards) : (x, y) => (y.made ? y.made.getTime() : 0) - (x.made ? x.made.getTime() : 0));
     if (!cards.length) continue;
-    const col = el('div', { class: 'col' }, el('h3', { text: `${title} (${cards.length})` }));
+    // Dropped cards (D51) are folded away at the end: off the board, but there to bring back.
+    const col = state === 'dropped'
+      ? el('details', { class: 'col dropped' }, el('summary', { text: `${title} (${cards.length})` }))
+      : el('div', { class: 'col' }, el('h3', { text: `${title} (${cards.length})` }));
     for (const c of cards) {
       const item = el('div', { class: 'card' });
       item.append(el('p', { class: 'cid' }, sprite(agentInfo(c.for).sprite, 'small'),
@@ -1712,6 +1740,8 @@ function renderBoard(data) {
         d.addEventListener('toggle', () => { if (d.open && !form.children.length) form.append(...startForm(who, data, c.id)); });
         item.append(d);
       }
+      if (state === 'dropped' && c.parts.Dropped) item.append(el('p', { class: 'wait' }, rich(c.parts.Dropped)));
+      if (data.connected && ['open', 'taken', 'blocked', 'dropped'].includes(state)) item.append(dropFold(c));
       col.append(item);
     }
     box.append(col);

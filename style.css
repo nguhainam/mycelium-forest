@@ -610,3 +610,7 @@ p.a-q, p.a-a { margin: 0; }
 /* The Mac window: who waits for the Mac lock, in order (D45). */
 .mac-queue { margin: 0.2rem 0 0.6rem 1.4rem; padding: 0; }
 .mac-queue li { margin: 0.15rem 0; overflow-wrap: anywhere; }
+
+/* Dropping a card (D51): the fold reads as a quiet action; the Dropped column stays folded at the end. */
+.dlg details.drop-card > summary { color: var(--muted); font-weight: 400; }
+details.col.dropped > summary { cursor: pointer; font-weight: 700; margin: 0 0 6px; }
