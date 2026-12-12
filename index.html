@@ -13,7 +13,7 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Mycelium">
   <meta name="theme-color" content="#2a1a12">
-  <link rel="stylesheet" href="style.css?v=51">
+  <link rel="stylesheet" href="style.css?v=52">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8' shape-rendering='crispEdges'%3E%3Cpath fill='%23c8352b' d='M2 1h4v1h1v1h1v1H0V3h1V2h1z'/%3E%3Cpath fill='%23f4efe4' d='M3 2h1v1H3zM5 3h1v1H5zM3 4h2v3H3z'/%3E%3C/svg%3E">
 </head>
 <body>
@@ -100,10 +100,18 @@
     </section>
     <section id="alerts" class="store-item alerts"></section>
     <div id="spores" class="spores store-item">
-      <h3 id="spores-for" class="spores-h">For you: what the mushrooms ask</h3>
-      <div id="needs-list" class="stack"></div>
-      <h3 id="spores-from" class="spores-h">From you: your notes and their replies</h3>
-      <ul id="notes" class="notes"></ul>
+      <div class="tabs" role="tablist" aria-label="Spores">
+        <button type="button" role="tab" id="tab-for" aria-controls="spores-for" aria-selected="true">For you</button>
+        <button type="button" role="tab" id="tab-from" aria-controls="spores-from" aria-selected="false">From you</button>
+      </div>
+      <section id="spores-for" role="tabpanel" aria-labelledby="tab-for">
+        <p class="fine tab-help">What the mushrooms ask you. One leaves once you answer it.</p>
+        <div id="needs-list" class="stack"></div>
+      </section>
+      <section id="spores-from" role="tabpanel" aria-labelledby="tab-from" hidden>
+        <p class="fine tab-help">What you sent, with the replies. Tap one to read it.</p>
+        <ul id="notes" class="notes"></ul>
+      </section>
     </div>
     <div id="today" class="store-item">
       <h3 id="today-h">What happened today?</h3>
@@ -135,12 +143,12 @@
     </div>
   </div>
 
-  <script src="characters.js?v=51"></script>
-  <script src="app.js?v=51"></script>
-  <script src="reader.js?v=51"></script>
-  <script src="world.js?v=51"></script>
-  <script src="info.js?v=51"></script>
-  <script src="live.js?v=51"></script>
-  <script src="push.js?v=51"></script>
+  <script src="characters.js?v=52"></script>
+  <script src="app.js?v=52"></script>
+  <script src="reader.js?v=52"></script>
+  <script src="world.js?v=52"></script>
+  <script src="info.js?v=52"></script>
+  <script src="live.js?v=52"></script>
+  <script src="push.js?v=52"></script>
 </body>
 </html>

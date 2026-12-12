@@ -1204,11 +1204,15 @@ function renderNotes(data) {
   const roots = threads(data.notes).roots;
   const kept = roots.filter((n) => !isArchived(n));
   const gone = roots.filter(isArchived);
-  for (const n of kept) list.append(noteItem(n, data.notes));
-  if (!kept.length) list.append(el('li', { class: 'empty', text: 'No notes: everything is archived.' }));
-  if (gone.length) {
-    list.append(el('li', { class: 'archived' }, el('details', {}, el('summary', { text: `Archived (${gone.length})` }),
-      el('ul', { class: 'notes' }, ...gone.map((n) => noteItem(n, data.notes))))));
+  // Waiting ones first and open; handled and archived ones folded away, so the list stays short (D52).
+  const open = kept.filter((n) => threadState(n, data.notes).cls !== 'st-done');
+  const done = kept.filter((n) => threadState(n, data.notes).cls === 'st-done');
+  for (const n of open) list.append(noteItem(n, data.notes));
+  if (!open.length) list.append(el('li', { class: 'empty', text: 'Nothing waiting: every note you sent was handled.' }));
+  for (const [label, group] of [['Handled', done], ['Archived', gone]]) {
+    if (!group.length) continue;
+    list.append(el('li', { class: 'archived' }, el('details', { 'data-key': `notes-${label}` }, el('summary', { text: `${label} (${group.length})` }),
+      el('ul', { class: 'notes' }, ...group.map((n) => noteItem(n, data.notes))))));
   }
 }
 
@@ -1626,8 +1630,8 @@ function agentPanel(id, data) {
   } else {
     body.append(el('p', { class: 'speech' }, 'Not started yet. Press Start to give me a job.'));
   }
-  const now_ = nowBox(id, data, now);
-  if (now_) body.append(now_);
+  const now_ = nowBox(id, data, now, '');
+  if (!now_.classList.contains('now-off')) body.append(now_);
   const base = info.id;
   const session = (data.roster.sessions || {})[id];
   const modelLine = el('p', { class: 'model' }, el('strong', { text: 'Model: ' }),
@@ -1859,6 +1863,7 @@ async function run(keepBanner = false, quiet = false) {
     keepView(() => {
       renderNeeds(data);
       renderNotes(data);
+      sporesCounts(data);
       renderTimeline(data);
       renderBoard(data);
       buildWorld(data);
@@ -1897,6 +1902,7 @@ $('forget').addEventListener('click', () => {
 
 $('settings').addEventListener('click', () => { World.opener = $('settings'); openPanel('settings'); });
 $('asleep').addEventListener('click', () => openAgent('honey-fungus', $('asleep')));
+for (const t of ['for', 'from']) $(`tab-${t}`).addEventListener('click', () => sporesTab(t));
 $('hud-letters').addEventListener('click', () => { World.opener = $('hud-letters'); openPanel('letters'); });
 $('refresh').addEventListener('click', () => run());
 

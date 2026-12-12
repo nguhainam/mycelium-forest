@@ -643,8 +643,13 @@ p.a-q, p.a-a { margin: 0; }
 .dlg details.drop-card > summary { color: var(--muted); font-weight: 400; }
 details.col.dropped > summary { cursor: pointer; font-weight: 700; margin: 0 0 6px; }
 
-/* Spores (D52): the mushrooms' questions and the owner's notes, in one window. */
-.spores-h { margin: 4px 0 10px; font: 700 0.9rem/1.3 var(--pixel); letter-spacing: 0.04em; }
-.spores-h + .stack, .spores-h + .notes { margin-bottom: 18px; }
-#spores-from { padding-top: 12px; border-top: 1px dashed currentColor; }
+/* Spores (D52): the mushrooms' questions and the owner's notes, in one window with two tabs. */
+.spores .tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 0 0 12px; position: sticky; top: -14px; z-index: 1; padding: 8px 0; background: var(--bg); }
+.spores [role="tab"] { min-height: 40px; padding: 6px 8px; font: 700 0.85rem/1.2 var(--pixel); background: transparent; border: 2px solid var(--line); color: var(--muted); cursor: pointer; }
+.spores [role="tab"][aria-selected="true"] { background: var(--ink); border-color: var(--ink); color: #fffaf0; }
+.spores .tab-help { margin: 0 0 10px; }
+.spores .notes .note-head { padding: 8px 10px; gap: 8px; }
+.spores .note-title { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.spores .note-last { -webkit-line-clamp: 1; }
+.spores li.archived > details > summary { padding: 8px 2px; font-weight: 700; color: var(--muted); cursor: pointer; }
 .dlg .now-did, .dlg .now-needs { display: block; -webkit-line-clamp: unset; }

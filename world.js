@@ -478,13 +478,11 @@ function buildWorld(data) {
       'aria-label': `${agentLabel(id)}, ${info.role}: ${st.word}. ${say}`,
     }, canvas,
     el('span', { class: 'plate' }, el('span', { class: 'name', text: agentLabel(id) }),
-      el('span', { class: `chip ${st.cls}`, text: `${st.icon} ${st.word}` })),
-    el('span', { class: 'say', text: say }));
+      el('span', { class: `chip ${st.cls}`, text: `${st.icon} ${st.word}` })));
     btn.addEventListener('click', () => openAgent(id, btn));
     // The chamber and, under it, what its session is doing now (D52).
     const cell = el('div', { class: `cell ${info.id === 'honey-fungus' ? 'hub' : ''}`, 'data-agent': id }, btn);
-    const nb = nowBox(id, data, now);
-    if (nb) cell.append(nb);
+    cell.append(nowBox(id, data, now, say));
     list.append(cell);
     World.rooms.push({ id, character: info.sprite, props: info.id, stateKey: key, canvas, el: btn, cell, seed: Math.floor(rng(id)() * 40) });
   }
@@ -520,12 +518,14 @@ const NOW = {
 };
 const LOOKOUT_STALE_MINUTES = 45;
 
-/** The box under a chamber: what Claude says its session is doing, its own last words, and a link to open it.
- *  Nothing for a mushroom with no running session the lookout has seen. */
-function nowBox(id, data, now) {
+/** The box under a chamber: what Claude says its session is doing, its own last words, and a link to open it. A
+ *  mushroom with no session the lookout has seen gets its last line only (say: what chamberSay gives). */
+function nowBox(id, data, now, say) {
   const looked = data.looked && data.looked.sessions ? data.looked : null;
   const s = looked ? looked.sessions[id] : null;
-  if (!s || !/^session_[A-Za-z0-9]+$/.test(s.session || '')) return null;
+  if (!s || !/^session_[A-Za-z0-9]+$/.test(s.session || '')) {
+    return el('div', { class: 'now now-off' }, el('p', { class: 'now-did' }, say || 'Not started yet.'));
+  }
   const st = NOW[s.state] || NOW.unknown;
   const checked = utc(looked.checked);
   const stale = !(now - checked < LOOKOUT_STALE_MINUTES * 60000);
@@ -533,8 +533,9 @@ function nowBox(id, data, now) {
   box.append(el('p', { class: 'now-state' }, el('span', { class: `badge ${st.cls}`, text: `${st.icon} ${st.word}` }),
     el('span', { class: 'when', text: ` ${['finished', 'failed'].includes(s.state) ? 'at' : 'since'} ${lockTime(utc(s.since))}` })));
   if (s.state === 'waiting') box.append(el('p', { class: 'now-needs' }, el('strong', { text: 'It asks: ' }), s.needs || 'an approval or an answer'));
-  const line = s.did || s.doing;
-  if (line) box.append(el('p', { class: 'now-did' }, el('strong', { text: s.did ? 'Last: ' : 'On: ' }), line));
+  // Its own last words; when it gave none, the last line it wrote here.
+  const line = s.did || s.doing || say;
+  if (line) box.append(el('p', { class: 'now-did' }, el('strong', { text: s.did || !s.doing ? 'Last: ' : 'On: ' }), line));
   const url = `https://claude.ai/code/${s.session}`;
   box.append(el('p', { class: 'now-foot' },
     el('a', { href: url, target: '_blank', rel: 'noopener noreferrer', class: s.state === 'waiting' ? 'now-go' : '',
@@ -563,9 +564,10 @@ function updateChamber(room, data, now) {
   World.activity[id] = mine.filter((e) => now - e.date < 6 * 3600000).length;
   const say = chamberSay(id, key, last, data, now);
   const chip = room.el.querySelector('.chip');
-  const line = room.el.querySelector('.say');
   const word = `${st.icon} ${st.word}`;
-  if (chip.textContent !== word || line.textContent !== say) {
+  const was = room.cell && room.cell.querySelector('.now');
+  const nb = nowBox(id, data, now, say);
+  if (chip.textContent !== word || (was && was.textContent !== nb.textContent)) {
     const plate = room.el.querySelector('.plate');
     plate.classList.remove('news');
     void plate.offsetWidth; // restart the glow
@@ -573,14 +575,9 @@ function updateChamber(room, data, now) {
   }
   chip.className = `chip ${st.cls}`;
   chip.textContent = word;
-  line.textContent = say;
   room.el.setAttribute('aria-label', `${agentLabel(id)}, ${info.role}: ${st.word}. ${say}`);
   room.stateKey = key;
-  const was = room.cell && room.cell.querySelector('.now');
-  const nb = room.cell ? nowBox(id, data, now) : null;
-  if (was && nb) { if (was.textContent !== nb.textContent) was.replaceWith(nb); }
-  else if (was) was.remove();
-  else if (nb) room.cell.append(nb);
+  if (was) { if (was.textContent !== nb.textContent) was.replaceWith(nb); } else if (room.cell) room.cell.append(nb);
 }
 
 /** The task board's and journal's plates, in place. */
@@ -955,10 +952,26 @@ function openPanel(name) {
     openPanel_('spores');
     markSeen('letters');
     markSeen('notes');
-    if (name === 'notes') $('spores-from').scrollIntoView({ block: 'start' });
+    sporesTab(name === 'notes' ? 'from' : name === 'letters' ? 'for' : (collectNeeds(World.data).length ? 'for' : 'from'));
     return;
   }
   openPanel_(name);
+}
+
+/** The Spores' two tabs (D52): "for" (the mushrooms' questions) or "from" (the owner's notes). */
+function sporesTab(which) {
+  for (const t of ['for', 'from']) {
+    $(`tab-${t}`).setAttribute('aria-selected', String(t === which));
+    $(`spores-${t}`).hidden = t !== which;
+  }
+}
+
+/** The tabs' counts: questions waiting for the owner, and notes not handled yet. */
+function sporesCounts(data) {
+  const asks = collectNeeds(data).length;
+  const open = threads(data.notes || []).roots.filter((n) => !isArchived(n) && threadState(n, data.notes).cls !== 'st-done').length;
+  $('tab-for').textContent = asks ? `For you · ${asks}` : 'For you';
+  $('tab-from').textContent = open ? `From you · ${open} waiting` : 'From you';
 }
 
 function openPanel_(name) {
