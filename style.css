@@ -489,6 +489,8 @@ p.a-q, p.a-a { margin: 0; }
   .dlg-backdrop { align-items: flex-end; padding: 0; }
   .dlg { width: 100%; max-height: 90vh; border-bottom: 0; }
   .dlg-pic .portrait { width: 56px; }
+  /* The deep rooms are three across: a long name ("Mycelium Growth") wraps instead of being cut off. */
+  .chambers.deep .plate .name { white-space: normal; text-align: center; font-size: 0.72rem; }
 }
 
 /* Help with a letter, from Honey fungus. */

@@ -1499,17 +1499,53 @@ function askCard(a) {
     el('p', { class: 'pills' }, a.url ? pill(a.url, '✋', 'Answer in its session', 'hot') : el('span', { class: 'fine', text: 'Its session link is not known.' }), hide));
 }
 
+/** Jobs that wait for the owner's Start (D59), the same rule as the "waits for your Start" notification
+ *  (tools/notify.py): an open card with nothing to wait for (no Wait for line, no unfinished After card, and for Hat
+ *  thrower no unfinished review or fix card), for a mushroom with no running session; a running Oyster takes review
+ *  cards itself but never a Mac job. They stay in For you until the card is taken: no Hide, so none is forgotten. */
+function startJobs(data) {
+  const running = new Set(Object.keys((data.roster && data.roster.sessions) || {}).map((a) => a.replace(/-\d+$/, '')));
+  const base = (a) => a.replace(/-\d+$/, '');
+  return (data.cards || []).filter((c) => c.state === 'open' && !c.parts['Wait for'] && !cardUnmet(c, data.cards).length
+    && base(c.for) !== 'honey-fungus'
+    && (!running.has(base(c.for)) || (base(c.for) === 'oyster' && !c.id.startsWith('review-'))))
+    .sort(byRank(data.cards));
+}
+
+function startCard(c, data) {
+  const who = c.for;
+  const sent = (data.notes || []).find((n) => n.state === 'open' && n.fields.kind === 'start' && n.fields.task === c.id);
+  const go = el('button', { type: 'button', class: 'pill hot', text: '▶ Start' });
+  go.addEventListener('click', () => {
+    const btn = document.querySelector(`.chamber[data-agent="${CSS.escape(who)}"]`)
+      || [...document.querySelectorAll('.chamber[data-agent]')].find((b) => agentInfo(b.dataset.agent).id === agentInfo(who).id);
+    if (!btn) return;
+    World.opener = btn;
+    World.startCard = c.id;
+    openAgent(btn.dataset.agent, btn);
+    const start = [...document.querySelectorAll('#dlg .acts > .row button')].find((b) => b.textContent === 'Start');
+    if (start) start.click();
+  });
+  const made = c.made ? ` · made ${berlinDay(c.made)} ${clock(c.made)}` : '';
+  return el('li', { class: 'ask-card' },
+    el('div', { class: 'ask-head' }, sprite(agentInfo(who).sprite, 'small'),
+      el('strong', { text: `${agentLabel(who)}: a job waits for your Start` })),
+    el('p', { class: 'ask-text' }, safeLink(repoFileUrl(c.path), c.id), `: ${firstSentence(c.parts.What) || ''}`),
+    el('p', { class: 'fine', text: `It stays here until it is started${made}.` }),
+    el('p', { class: 'pills' }, sent ? el('span', { class: 'badge st-work', text: `⏳ Start sent (note #${sent.number})` }) : go));
+}
+
 function renderNeeds(data) {
   const list = $('needs-list');
   list.replaceChildren();
   const items = collectNeeds(data);
   const asks = sessionAsks(data);
-  if (asks.length) {
-    list.append(el('h4', { class: 'asks-h', text: 'Asked in their own session' }), el('ul', { class: 'asks' }, ...asks.map(askCard)));
-    if (items.length) list.append(el('h4', { class: 'asks-h', text: 'Letters' }));
-  }
+  const jobs = startJobs(data);
+  if (asks.length) list.append(el('h4', { class: 'asks-h', text: 'Asked in their own session' }), el('ul', { class: 'asks' }, ...asks.map(askCard)));
+  if (jobs.length) list.append(el('h4', { class: 'asks-h', text: 'Waiting for your Start' }), el('ul', { class: 'asks' }, ...jobs.map((c) => startCard(c, data))));
+  if (items.length && (asks.length || jobs.length)) list.append(el('h4', { class: 'asks-h', text: 'Letters' }));
   if (!items.length) {
-    if (!asks.length) list.append(el('p', { class: 'empty', text: 'Nothing for you right now: no mushroom is asking anything.' }));
+    if (!asks.length && !jobs.length) list.append(el('p', { class: 'empty', text: 'Nothing for you right now: no mushroom is asking anything.' }));
     return;
   }
   // One mushroom's question list (one spore print) stays together: explained together, answered together (D30).

@@ -1,4 +1,4 @@
-// "How it works" (D57): the whole flow in one window, from the deep room of the same name. Who passes what to whom,
+// "Mycelium Growth" (D57): how it all works, the whole flow in one window, from the deep room of that name. Who passes what to whom,
 // where the owner starts sessions, what checks what and how often, what each job costs, and the rules that hold it
 // together. Plain text written from the role cards (agents/), docs/CONCEPT.md and setup/; update it with them.
 'use strict';
@@ -177,5 +177,5 @@ function openFlow() {
   for (const r of FLOW_RULES) rules.append(el('li', { text: r }));
   body.append(flowSection('The rules that hold it together', '', rules));
 
-  openDialog('How Mycelium works', null, body);
+  openDialog('Mycelium Growth: how it all works', null, body);
 }

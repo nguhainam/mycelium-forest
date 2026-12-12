@@ -132,7 +132,7 @@ const PROPS = {
     px(g, 20, f - 8, '#4a3020', 2, 8); px(g, 42, f - 8, '#4a3020', 2, 8);
   },
   flow(g, f) {
-    // How it works: a map of the paths on an easel, three mushroom dots joined by dotted lines.
+    // Mycelium Growth: a map of the paths on an easel, three mushroom dots joined by dotted lines.
     px(g, 20, f - 8, '#4a3020', 2, 8); px(g, 42, f - 8, '#4a3020', 2, 8);
     px(g, 13, f - 33, '#8a6a4a', 38, 26); px(g, 14, f - 32, '#efe1bf', 36, 24);
     for (let x = 20; x < 30; x += 2) px(g, x, f - 26, '#6b4a2f');
@@ -498,13 +498,13 @@ function buildWorld(data) {
     list.append(cell);
     World.rooms.push({ id, character: info.sprite, props: info.id, stateKey: key, canvas, el: btn, cell, seed: Math.floor(rng(id)() * 40) });
   }
-  // The deep rooms: the task board, the day's journal and how it all works (D57).
+  // The deep rooms: the task board, the day's journal and Mycelium Growth, how it all works (D57).
   const deep = $('deep');
   deep.replaceChildren();
   for (const [id, label, open, sub] of [
     ['store', 'Task board', () => openPanel('tasks'), `${data.cards.filter((c) => !['done', 'dropped'].includes(c.state)).length} open`],
     ['archive', 'Journal', () => openPanel('today'), `${eventsOfLastDay(data).length} entries`],
-    ['flow', 'How it works', () => openFlow(), 'overview'],
+    ['flow', 'Mycelium Growth', () => openFlow(), 'how it works'],
   ]) {
     const canvas = el('canvas', { width: String(CHAMBER.w), height: String(CHAMBER.h), 'aria-hidden': 'true' });
     const btn = el('button', { type: 'button', class: 'chamber room', 'aria-label': `${label}: ${sub}` }, canvas,
@@ -649,7 +649,7 @@ function lockTime(ms) {
 }
 
 function buildFloor(data) {
-  const needs = collectNeeds(data).length + sessionAsks(data).length;
+  const needs = collectNeeds(data).length + sessionAsks(data).length + startJobs(data).length;
   const waiting = data.notes.filter((n) => n.state === 'open').length;
   const mac = macState(data);
   World.objects = [];
@@ -683,7 +683,8 @@ function buildFloor(data) {
 const NEEDS_SEEN_KEY = 'mycelium.seenNeeds';
 
 function needKeys(data) {
-  return [...collectNeeds(data).map((n) => `q|${n.from || 'honey-fungus'}|${n.question}`), ...sessionAsks(data).map((a) => a.key)];
+  return [...collectNeeds(data).map((n) => `q|${n.from || 'honey-fungus'}|${n.question}`), ...sessionAsks(data).map((a) => a.key),
+    ...startJobs(data).map((c) => `start|${c.id}`)];
 }
 
 function seenNeeds() {
@@ -1010,7 +1011,7 @@ function openPanel(name) {
     markSeen('letters');
     markSeen('notes');
     markNeedsSeen();
-    sporesTab(name === 'notes' ? 'from' : name === 'letters' ? 'for' : (collectNeeds(World.data).length || sessionAsks(World.data).length ? 'for' : 'from'));
+    sporesTab(name === 'notes' ? 'from' : name === 'letters' ? 'for' : (collectNeeds(World.data).length || sessionAsks(World.data).length || startJobs(World.data).length ? 'for' : 'from'));
     return;
   }
   openPanel_(name);
@@ -1026,7 +1027,7 @@ function sporesTab(which) {
 
 /** The tabs' counts: questions waiting for the owner, and notes not handled yet. */
 function sporesCounts(data) {
-  const asks = collectNeeds(data).length + sessionAsks(data).length;
+  const asks = collectNeeds(data).length + sessionAsks(data).length + startJobs(data).length;
   const open = threads(data.notes || []).roots.filter((n) => !isArchived(n) && threadState(n, data.notes).cls !== 'st-done').length;
   $('tab-for').textContent = asks ? `For you · ${asks}` : 'For you';
   $('tab-from').textContent = open ? `From you · ${open} waiting` : 'From you';
