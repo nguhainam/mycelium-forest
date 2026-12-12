@@ -657,9 +657,36 @@ function buildFloor(data) {
     box.onclick = () => { World.opener = box; open(); };
     World.objects.push({ kind, canvas, state });
   }
-  $('hud-letters').hidden = !needs;
-  $('hud-letters').textContent = `✉ ${needs}`;
-  $('hud-letters').setAttribute('aria-label', `${needs} spores for you`);
+  updateHudLetters(data);
+}
+
+// The top bar's ✉ works like a notification (the owner, 2026-12-12: "opening it didn't remove it, it still shows 1"):
+// it counts the things for the owner not yet seen on this browser, and clears when the Spores are opened. The floor's
+// Spores keep the full count until each thing is answered.
+const NEEDS_SEEN_KEY = 'mycelium.seenNeeds';
+
+function needKeys(data) {
+  return [...collectNeeds(data).map((n) => `q|${n.from || 'honey-fungus'}|${n.question}`), ...sessionAsks(data).map((a) => a.key)];
+}
+
+function seenNeeds() {
+  try { return new Set(JSON.parse(localStorage.getItem(NEEDS_SEEN_KEY) || '[]')); } catch { return new Set(); }
+}
+
+function updateHudLetters(data) {
+  const seen = seenNeeds();
+  const fresh = needKeys(data).filter((k) => !seen.has(k)).length;
+  const hud = $('hud-letters');
+  hud.hidden = !fresh;
+  hud.textContent = `✉ ${fresh}`;
+  hud.setAttribute('aria-label', `${fresh} new spore${fresh === 1 ? '' : 's'} for you`);
+}
+
+/** Marks everything now waiting for the owner as seen (only the current keys are kept, so the list stays small). */
+function markNeedsSeen() {
+  if (!World.data) return;
+  try { localStorage.setItem(NEEDS_SEEN_KEY, JSON.stringify(needKeys(World.data))); } catch { /* private mode */ }
+  updateHudLetters(World.data);
 }
 
 /** Sizes chambers to whole-pixel scales and redraws the background to fit. */
@@ -956,6 +983,7 @@ function openPanel(name) {
     openPanel_('spores');
     markSeen('letters');
     markSeen('notes');
+    markNeedsSeen();
     sporesTab(name === 'notes' ? 'from' : name === 'letters' ? 'for' : (collectNeeds(World.data).length || sessionAsks(World.data).length ? 'for' : 'from'));
     return;
   }
