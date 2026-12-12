@@ -388,6 +388,8 @@ function stateKeyFor(id, data, now) {
   // it has finished, not working (2026-12-12: Hat thrower showed Working after its card was done).
   const { last } = agentStateKey(id, data.events, now);
   if (!holds && last && last.kind === 'handoff' && key === 'working') return 'report';
+  // Its last word was a question, but its session works again (the lookout saw it): the owner answered there.
+  if (key === 'needs_me' && look && look.state === 'working' && Date.now() - utc(data.looked.checked) < LOOKOUT_STALE_MINUTES * 60000) return 'working';
   // Its last word was a question, but every letter it sent is answered: it has not read the answer yet.
   return key === 'needs_me' ? 'answered' : key;
 }
@@ -530,9 +532,12 @@ function nowBox(id, data, now, say) {
   const checked = looked ? utc(looked.checked) : NaN;
   const stale = !(now - checked < LOOKOUT_STALE_MINUTES * 60000);
   const waiting = Boolean(s && !stale && s.state === 'waiting');
-  // The newest words win: its session's own summary when that is newer than its last event.
-  const fromSession = Boolean(s && !stale && (s.did || s.doing) && (!last || utc(s.since) > last.date.getTime()));
-  const when = waiting || fromSession ? new Date(utc(s.since)) : last ? last.date : null;
+  // The newest words win: its session's own summary when that is newer than its last event. An ask in its last
+  // event is answered once its session works again, so the session's words win then too (the owner, 2026-12-12: "I
+  // already answered the question and it's running some tests, no?").
+  const answered = Boolean(s && !stale && s.state === 'working' && last && (last.kind === 'needs_me' || last.needs_me) && checked > last.date.getTime());
+  const fromSession = Boolean(s && !stale && (s.did || s.doing) && (!last || answered || utc(s.since) > last.date.getTime()));
+  const when = answered ? new Date(checked) : waiting || fromSession ? new Date(utc(s.since)) : last ? last.date : null;
   const box = el('div', { class: `now${waiting ? ' now-waiting' : ''}` });
   box.append(el('div', { class: 'now-head' }, el('span', { class: `badge ${st.cls}`, text: `${st.icon} ${st.word}` }),
     when && !Number.isNaN(when.getTime()) ? el('span', { class: 'when', text: ago(when) }) : null));
@@ -541,7 +546,8 @@ function nowBox(id, data, now, say) {
   // as the hover tip. A waiting session's ask is always shown exactly.
   const plain = data.roadmap && data.roadmap.plain ? data.roadmap.plain[id] : '';
   const planAt = data.roadmap ? utc(data.roadmap.checked) : NaN;
-  const usePlain = Boolean(plain && !waiting && planAt >= (when && !Number.isNaN(when.getTime()) ? when.getTime() - 60000 : 0));
+  const usePlain = Boolean(plain && !waiting && planAt >= (when && !Number.isNaN(when.getTime()) ? when.getTime() - 60000 : 0)
+    && !answered);
   box.append(el('p', { class: 'now-text', title: usePlain ? exact : '' }, waiting ? el('strong', { text: 'It asks: ' }) : null, usePlain ? plain : exact));
   if (s) {
     const word = stale ? '⚠ not looked at lately' : (NOW[s.state] || NOW.unknown).foot;
