@@ -57,6 +57,9 @@ function starPath(data) {
   const next = [];
   for (const s of plan) {
     if (s.card && !waiting(byId.get(s.card))) continue; // done, taken or dropped since the plan
+    // An expected step about pull request #N is out of date once a review or fix card for #N exists (as tools/stars.py).
+    if (!s.card && [...`${s.title} ${s.why || ''}`.matchAll(/#(\d+)/g)].some((m) =>
+      data.cards.some((c) => new RegExp(`^(review|fix)-[a-z0-9-]+?-${m[1]}(-\\d+)?$`).test(c.id)))) continue;
     next.push({ kind: s.card ? 'next' : 'expected', agent: s.agent, title: s.title, why: s.why, card: s.card, owner: Boolean(s.owner),
       link: s.card ? repoFileUrl(byId.get(s.card).path) : '' });
   }

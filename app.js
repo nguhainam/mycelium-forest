@@ -498,9 +498,15 @@ function parseCard(text, path) {
     made: made && !Number.isNaN(made.getTime()) ? made : null, after: list(parts.After), touches: list(parts.Touches) };
 }
 
-/** The After cards of a card that are not done yet (a card that no longer exists counts as done; D47). */
+/** The After cards of a card that are not done yet (a card that no longer exists counts as done; D47). Hat thrower's
+ *  cards also come after every unfinished review and fix card of the same repo (D56), as in tools/card.py. */
 function cardUnmet(c, cards) {
-  return (c.after || []).filter((a) => cards.some((x) => x.id === a && x.state !== 'done' && x.state !== 'dropped'));
+  const after = [...(c.after || [])];
+  const repo = (`-${c.id}-`.match(/-(pixel|game-research)-/) || [])[1];
+  if (c.for.replace(/-\d+$/, '') === 'hat-thrower' && repo) {
+    for (const x of cards) if (new RegExp(`^(review|fix)-${repo}-`).test(x.id) && !after.includes(x.id)) after.push(x.id);
+  }
+  return after.filter((a) => cards.some((x) => x.id === a && x.state !== 'done' && x.state !== 'dropped'));
 }
 
 /** The order to do cards in (D47), the same as tools/card.py's rank: ready before waiting (an unfinished After card
@@ -1837,14 +1843,24 @@ function boardOpen() {
 function renderBoard(data) {
   const box = $('board');
   box.replaceChildren();
+  const planned = new Map((data.roadmap && Array.isArray(data.roadmap.next) ? data.roadmap.next : [])
+    .filter((s) => s.card).map((s, i) => [s.card, i]));
+  const rank = byRank(data.cards);
+  const bySteps = (x, y) => (planned.has(x.id) ? planned.get(x.id) : Infinity) - (planned.has(y.id) ? planned.get(y.id) : Infinity) || rank(x, y);
+  const ended = new Map();
+  for (const e of data.events) if (e.task) ended.set(e.task, Math.max(ended.get(e.task) || 0, e.date.getTime()));
+  const endOf = (c) => ended.get(c.id) || (c.made ? c.made.getTime() : 0);
+  const byEnd = (x, y) => endOf(y) - endOf(x);
   const unfolded = boardOpen();
   const groups = [
     ['taken', 'Being worked on'], ['open', 'Waiting'], ['blocked', 'Blocked'], ['done', 'Done'], ['dropped', 'Dropped'],
   ];
   for (const [state, title] of groups) {
-    // Waiting cards in the order to do them (D47); the others newest first. Each shows when it was made (D33).
+    // Cards in the order of the steps (D56): waiting and blocked ones as the star path's Next (the Stargazer's order,
+    // then the cards it has not placed, in card.py's order, D47); taken ones in card.py's order; done and dropped ones
+    // by when they ended, the latest first. Each still shows when it was made (D33).
     const cards = data.cards.filter((c) => c.state === state)
-      .sort(state === 'open' ? byRank(data.cards) : (x, y) => (y.made ? y.made.getTime() : 0) - (x.made ? x.made.getTime() : 0));
+      .sort(state === 'done' || state === 'dropped' ? byEnd : state === 'taken' ? byRank(data.cards) : bySteps);
     if (!cards.length) continue;
     // Every group folds (D53); Done and Dropped (D51) start folded: off the board, but there to look at or bring back.
     const col = el('details', { class: `col ${state}` }, el('summary', {},
