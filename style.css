@@ -152,13 +152,10 @@ button, input, textarea, select { font: inherit; font-size: 16px; }
 .now-did, .now-needs { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .now-waiting { border-color: var(--gold); box-shadow: 0 0 0 1px var(--gold); }
 .now-needs { color: #fff1c8; }
-.now a { color: #ffe08a; }
-.now a.now-go { font-weight: 700; }
 .now.stale { opacity: 0.75; }
 .dlg .now { max-width: none; margin: 6px 0 10px; background: #fffaf0; color: inherit; border-color: #2a1a10; font-size: 0.88rem; }
 .dlg .now .when { color: #6b5a3a; }
 .dlg .now .now-needs { color: inherit; }
-.dlg .now a { color: inherit; }
 .dlg .now-waiting { border-color: #b8860b; box-shadow: 0 0 0 1px #b8860b; }
 .chamber canvas { display: block; max-width: 100%; filter: drop-shadow(0 3px 0 rgba(0, 0, 0, 0.35)); transition: transform 0.12s; }
 .chamber:hover canvas, .obj:hover canvas { transform: translateY(-2px); }
@@ -248,7 +245,8 @@ button, input, textarea, select { font: inherit; font-size: 16px; }
   cursor: pointer;
 }
 .dlg-body { overflow-y: auto; padding: 14px 16px 18px; -webkit-overflow-scrolling: touch; }
-.dlg a { color: var(--link); overflow-wrap: anywhere; }
+.dlg a { color: var(--moss); font-weight: 600; text-decoration: underline; text-decoration-color: rgba(74, 107, 47, 0.35); text-decoration-thickness: 2px; text-underline-offset: 3px; overflow-wrap: anywhere; }
+.dlg a:hover { text-decoration-color: var(--moss); }
 .dlg code { font: 0.9em var(--pixel); background: var(--rest-bg); padding: 0 3px; overflow-wrap: anywhere; }
 .dlg h3 { font-size: 1rem; margin: 0 0 6px; line-height: 1.3; }
 .dlg button:not(.dlg-close) {
@@ -653,3 +651,41 @@ details.col.dropped > summary { cursor: pointer; font-weight: 700; margin: 0 0 6
 .spores .note-last { -webkit-line-clamp: 1; }
 .spores li.archived > details > summary { padding: 8px 2px; font-weight: 700; color: var(--muted); cursor: pointer; }
 .dlg .now-did, .dlg .now-needs { display: block; -webkit-line-clamp: unset; }
+
+/* Links as small rounded buttons (D52): an icon, a few words, a faint arrow when it leaves the page. */
+.pill {
+  display: inline-flex; align-items: center; gap: 6px; max-width: 100%;
+  padding: 4px 12px 4px 8px; border-radius: 999px;
+  background: #f6ead0; border: 2px solid #d9c49a; color: var(--ink, #2b2118);
+  font: 600 0.84rem/1.25 system-ui, sans-serif; text-decoration: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  transition: background 0.12s, border-color 0.12s, transform 0.12s;
+}
+.dlg a.pill { color: var(--ink); text-decoration: none; font-weight: 600; }
+.pill:hover { background: #fff4dc; border-color: var(--moss, #4a6b2f); transform: translateY(-1px); }
+.pill:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+.pill-i { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--moss, #4a6b2f); color: #fffaf0; font-size: 0.72rem; flex: none; }
+.pill-out { color: #a08a62; font-size: 0.78rem; }
+.pill.hot { background: #ffe7a3; border-color: #c8952b; }
+.pill.hot .pill-i { background: #c8352b; }
+.pill.off { opacity: 0.7; }
+.pills { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+/* Under a chamber the pill sits on dark soil. */
+.now .pill { background: rgba(255, 244, 220, 0.1); border-color: rgba(255, 224, 138, 0.45); color: #ffe9b8; font-size: 0.76rem; padding: 2px 10px 2px 5px; }
+.now .pill:hover { background: rgba(255, 244, 220, 0.2); border-color: #ffe08a; }
+.now .pill-i { width: 16px; height: 16px; font-size: 0.62rem; }
+.now .pill-out { color: #c9b48a; }
+.now .pill.hot { background: #ffd76e; border-color: #ffd76e; color: #2b2118; }
+.now .pill.hot .pill-out { color: #6b4a2f; }
+.now-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 5px !important; }
+
+/* The mushroom's window, tidied (D52). */
+.agent-panel .agent-state { margin: 0 0 4px; }
+.agent-panel .speech.ask { background: #fff3cf; border-color: #c8952b; }
+.agent-panel .speech.ask::before { border-bottom-color: #c8952b; }
+.agent-panel .ask-go { margin: 8px 0 0; }
+.agent-panel details.print > summary, .agent-panel details.earlier > summary { padding: 8px 0; font-weight: 700; cursor: pointer; }
+.agent-panel details.earlier { margin-top: 12px; }
+.agent-panel .model { margin-top: 14px; }
+.hot-btn { background: #ffe7a3; }
+.dlg a.arrow-link, a.arrow-link { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: #f6ead0; border: 2px solid #d9c49a; color: var(--moss, #4a6b2f); font-size: 0.72rem; text-decoration: none; vertical-align: 1px; }
+a.arrow-link:hover { border-color: var(--moss, #4a6b2f); }

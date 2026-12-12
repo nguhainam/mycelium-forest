@@ -538,8 +538,7 @@ function nowBox(id, data, now, say) {
   if (line) box.append(el('p', { class: 'now-did' }, el('strong', { text: s.did || !s.doing ? 'Last: ' : 'On: ' }), line));
   const url = `https://claude.ai/code/${s.session}`;
   box.append(el('p', { class: 'now-foot' },
-    el('a', { href: url, target: '_blank', rel: 'noopener noreferrer', class: s.state === 'waiting' ? 'now-go' : '',
-      text: s.state === 'waiting' ? 'Answer in its session ↗' : 'Open its session ↗' }),
+    pill(url, s.state === 'waiting' ? '✋' : '◉', s.state === 'waiting' ? 'Answer in its session' : 'Its session', s.state === 'waiting' ? 'hot' : ''),
     stale ? el('span', { class: 'when', text: ` · ⚠ the lookout has not looked since ${checked ? lockTime(checked) : 'ever'}` }) : null));
   return box;
 }

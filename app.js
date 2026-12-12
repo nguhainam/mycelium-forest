@@ -82,7 +82,8 @@ function el(tag, attrs = {}, ...children) {
 
 function safeLink(url, label) {
   if (!/^https:\/\/[^\s]+$/.test(url)) return document.createTextNode(label || url);
-  return el('a', { href: url, target: '_blank', rel: 'noopener noreferrer', text: label || shortUrl(url) });
+  // A bare ↗ becomes a small round button (D52).
+  return el('a', { href: url, target: '_blank', rel: 'noopener noreferrer', text: label || shortUrl(url), class: label === '↗' ? 'arrow-link' : '' });
 }
 
 function shortUrl(url) {
@@ -1402,7 +1403,7 @@ function noteItem(n, notes) {
       run(true, true);
     } catch (err) { b.disabled = false; showBanner(err.message, 'error'); }
   });
-  fold.append(el('p', { class: 'row end note-actions' }, safeLink(n.url, `On GitHub #${n.number} ↗`), b));
+  fold.append(el('p', { class: 'row end note-actions' }, pill(n.url, "#", `On GitHub ${n.number}`), b));
   return li;
 }
 
@@ -1603,6 +1604,15 @@ function agentStateKey(id, events, now) {
 }
 
 /** The window for one mushroom: what it is doing, its model, its task, its last report, and the buttons to talk. */
+/** A link as a small rounded button: an icon, a few words, and ↗ when it leaves the page. */
+function pill(url, icon, text, cls = '') {
+  if (!/^https:\/\/[^\s]+$/.test(url || '')) return el('span', { class: `pill off ${cls}` }, el('span', { class: 'pill-i', text: icon }), text);
+  return el('a', { class: `pill ${cls}`, href: url, target: '_blank', rel: 'noopener noreferrer' },
+    el('span', { class: 'pill-i', text: icon }), text, el('span', { class: 'pill-out', text: '↗' }));
+}
+
+/** A mushroom's window (D52, tidied): one status block, one row of links, the report, the actions, then the notes
+ *  still waiting, with the handled ones folded away. */
 function agentPanel(id, data) {
   const info = agentInfo(id);
   const now = Date.now();
@@ -1610,11 +1620,27 @@ function agentPanel(id, data) {
   const state = STATES[key] || STATES.working;
   const { last } = agentStateKey(id, data.events, now);
   const body = el('div', { class: 'agent-panel' });
-  body.append(el('p', {}, el('span', { class: `badge ${state.cls}`, text: `${state.icon} ${state.word}` }),
-    last ? el('span', { class: 'where', text: last.where === 'mac' ? ' · on the Mac' : ' · in the cloud' }) : null));
+  const base = info.id;
+  const looked = data.looked && data.looked.sessions ? data.looked : null;
+  const look = looked && looked.sessions[id] && now - utc(looked.checked) < LOOKOUT_STALE_MINUTES * 60000 ? looked.sessions[id] : null;
+
+  // 1. The status: its state, where it runs, and what its Claude session is doing (the lookout, D52).
+  const head = el('p', { class: 'agent-state' }, el('span', { class: `badge ${state.cls}`, text: `${state.icon} ${state.word}` }));
+  if (last) head.append(el('span', { class: 'where', text: last.where === 'mac' ? ' on the Mac' : ' in the cloud' }));
+  if (look && look.state !== 'waiting') {
+    const st = NOW[look.state] || NOW.unknown;
+    head.append(el('span', { class: 'where', text: ` · session: ${st.word.toLowerCase()} ${['finished', 'failed'].includes(look.state) ? 'at' : 'since'} ${lockTime(utc(look.since))}` }));
+  }
+  body.append(head);
+
+  // 2. One speech bubble: what it asks you in its session, else its latest line.
   const fresh = startedSilent(id, data, now);
   const woke = key === 'working' && wokeByNote(id, data, now);
-  if (fresh) {
+  if (look && look.state === 'waiting') {
+    body.append(el('div', { class: 'speech ask' }, el('strong', { text: 'Waiting for you in its session: ' }),
+      look.needs || 'an approval or an answer',
+      el('p', { class: 'ask-go' }, pill(`https://claude.ai/code/${look.session}`, '✋', 'Answer in its session', 'hot'))));
+  } else if (fresh) {
     body.append(el('p', { class: 'speech' }, `Starting: my session began ${ago(fresh)}. I am reading my task card; my first report comes soon.`));
   } else if (key === 'stopped' && stoppedBy(id, data)) {
     body.append(el('p', { class: 'speech' }, rich(stoppedBy(id, data).text), ' ',
@@ -1622,51 +1648,57 @@ function agentPanel(id, data) {
     if (goOnCard(id, data)) body.append(el('p', { class: 'fine', text: 'If it should go on, press Go on below.' }));
   } else if (woke) {
     body.append(el('p', { class: 'speech' }, `Read your note #${woke.number} ${ago(woke.closed)} and went back to work. My next report comes here.`));
+  } else if (look && (look.did || look.doing) && (!last || utc(look.since) > last.date)) {
+    body.append(el('p', { class: 'speech' }, look.did || look.doing, el('span', { class: 'when', text: ' · its session' })));
   } else if (last) {
-    const line = el('p', { class: 'speech' }, rich(last.text), ' ');
-    if (last.link) line.append(safeLink(last.link, '↗'));
-    line.append(el('span', { class: 'when', text: ` · ${ago(last.date)}` }));
-    body.append(line);
+    body.append(el('p', { class: 'speech' }, rich(last.text), el('span', { class: 'when', text: ` · ${ago(last.date)}` })));
   } else {
     body.append(el('p', { class: 'speech' }, 'Not started yet. Press Start to give me a job.'));
   }
-  const now_ = nowBox(id, data, now, '');
-  if (!now_.classList.contains('now-off')) body.append(now_);
-  const base = info.id;
+
+  // 3. The links, as a row of small buttons.
   const session = (data.roster.sessions || {})[id];
-  const modelLine = el('p', { class: 'model' }, el('strong', { text: 'Model: ' }),
-    modelName(data.roster.models[base]), base === 'lions-mane' ? ' (analysis: Haiku 5.5, fixed)' : '');
-  if (session) modelLine.append(' · ', safeLink(session.url, 'its session ↗'));
-  body.append(modelLine);
+  const sessionUrl = look ? `https://claude.ai/code/${look.session}` : session && session.url;
   const task = data.cards.find((c) => c.state === 'taken' && c.takenBy === id) ||
     data.cards.find((c) => c.state === 'open' && (c.for === id || c.for === base));
-  if (task) {
-    body.append(el('p', { class: 'task' }, el('strong', { text: task.state === 'taken' ? 'On: ' : 'Next: ' }),
-      safeLink(repoFileUrl(task.path), task.id)));
-  }
+  const links = el('p', { class: 'pills' });
+  if (sessionUrl && !(look && look.state === 'waiting')) links.append(pill(sessionUrl, '◉', 'Its session'));
+  if (task) links.append(pill(repoFileUrl(task.path), '▤', `${task.state === 'taken' ? 'On' : 'Next'}: ${task.id}`));
+  if (last && last.link) links.append(pill(last.link, '↪', 'Latest link'));
+  if (links.children.length) body.append(links);
   const mine = collectNeeds(data).filter((n) => (n.from || 'honey-fungus') === id);
   if (mine.length) {
-    const b = el('button', { type: 'button', class: 'small', text: `! ${mine.length} question${mine.length > 1 ? 's' : ''} for you` });
+    const b = el('button', { type: 'button', class: 'small hot-btn', text: `! ${mine.length} question${mine.length > 1 ? 's' : ''} for you` });
     b.addEventListener('click', () => openPanel('letters'));
     body.append(el('p', {}, b));
   }
+
+  // 4. Its last report, folded.
   const print = [...data.prints].reverse().find((p) => p.agent === id);
   if (print) {
-    const d = el('details', { class: 'print' }, el('summary', { text: `Last report: ${print.task} · ${ago(print.end)}` }));
+    const d = el('details', { class: 'print' }, el('summary', {}, 'Last report ', el('span', { class: 'when', text: `${print.task} · ${ago(print.end)}` })));
     for (const label of ['Done', 'Checked', 'Next', 'Disk']) {
       if (print.parts[label]) d.append(el('p', { class: 'pre' }, el('strong', { text: `${label}: ` }), rich(print.parts[label])));
     }
-    d.append(el('p', { class: 'source' }, safeLink(repoFileUrl(print.path), 'Open the report')));
+    d.append(el('p', { class: 'source' }, pill(repoFileUrl(print.path), '▤', 'The whole report')));
     body.append(d);
   }
   if (data.connected) body.append(agentActions(id, data));
-  // The owner's latest notes to this mushroom, with its replies: a question asked here is answered here.
+
+  // 5. The owner's notes to it: those still waiting open, the handled ones folded.
   const notes = data.notes || [];
-  const sent = threads(notes).roots.filter((n) => n.fields.agent === id && n.fields.kind !== 'help' && !isArchived(n)).slice(0, 3);
-  if (sent.length) {
-    body.append(el('h3', { class: 'sent-h', text: `Your notes to ${info.name}` }),
-      el('ul', { class: 'notes' }, ...sent.map((n) => noteItem(n, notes))));
+  const sent = threads(notes).roots.filter((n) => n.fields.agent === id && n.fields.kind !== 'help' && !isArchived(n)).slice(0, 5);
+  const waitingNotes = sent.filter((n) => threadState(n, notes).cls !== 'st-done');
+  const handled = sent.filter((n) => threadState(n, notes).cls === 'st-done');
+  if (waitingNotes.length) {
+    body.append(el('h3', { class: 'sent-h', text: `Your notes waiting for ${info.name}` }),
+      el('ul', { class: 'notes' }, ...waitingNotes.map((n) => noteItem(n, notes))));
   }
+  if (handled.length) {
+    body.append(el('details', { class: 'earlier', 'data-key': `earlier-${id}` },
+      el('summary', { text: `Earlier notes (${handled.length})` }), el('ul', { class: 'notes' }, ...handled.map((n) => noteItem(n, notes)))));
+  }
+  body.append(el('p', { class: 'fine model' }, `Model: ${modelName(data.roster.models[base])}${base === 'lions-mane' ? ' (analysis: Haiku 5.5, fixed)' : ''}`));
   return body;
 }
 
