@@ -148,11 +148,11 @@ button, input, textarea, select { font: inherit; font-size: 16px; }
   gap: 6px;
 }
 .now-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
-.now-head .badge { font-size: 0.74rem; }
-.now .when { color: #b8a888; font-size: 0.76rem; white-space: nowrap; }
-.now-text { margin: 0; font-size: 0.84rem; line-height: 1.4; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.now-head .badge { font-size: 0.64rem; }
+.now .when { color: #b8a888; font-size: 0.66rem; white-space: nowrap; }
+.now-text { margin: 0; font-size: 0.74rem; line-height: 1.35; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 5; overflow: hidden; }
 .now-waiting { border-color: var(--gold); box-shadow: 0 0 0 1px var(--gold); }
-.now-waiting .now-text { color: #fff1c8; -webkit-line-clamp: 3; }
+.now-waiting .now-text { color: #fff1c8; -webkit-line-clamp: 6; }
 .now.news { animation: news 2.4s ease-out 1; }
 .chamber canvas { display: block; max-width: 100%; filter: drop-shadow(0 3px 0 rgba(0, 0, 0, 0.35)); transition: transform 0.12s; }
 .chamber:hover canvas, .obj:hover canvas { transform: translateY(-2px); }
@@ -708,9 +708,9 @@ p.a-q, p.a-a { margin: 0; }
 .pill.quiet .pill-i { background: #a08a62; }
 .pills { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
 /* Under a chamber the pill sits on dark soil. */
-.now .pill { background: rgba(255, 244, 220, 0.1); border-color: rgba(255, 224, 138, 0.45); color: #ffe9b8; font-size: 0.76rem; padding: 2px 10px 2px 5px; }
+.now .pill { background: rgba(255, 244, 220, 0.1); border-color: rgba(255, 224, 138, 0.45); color: #ffe9b8; font-size: 0.66rem; padding: 2px 8px 2px 4px; }
 .now .pill:hover { background: rgba(255, 244, 220, 0.2); border-color: #ffe08a; }
-.now .pill-i { width: 16px; height: 16px; font-size: 0.62rem; }
+.now .pill-i { width: 14px; height: 14px; font-size: 0.56rem; }
 .now .pill-out { color: #c9b48a; }
 .now .pill.hot { background: #ffd76e; border-color: #ffd76e; color: #2b2118; }
 .now .pill.hot .pill-out { color: #6b4a2f; }
@@ -806,6 +806,7 @@ a.arrow-link:hover { border-color: var(--moss, #4a6b2f); }
 
 @media (max-width: 640px) {
   .sky { height: 186px; }
+  .now-text { font-size: 0.7rem; }
   .star-caption { font-size: 0.72rem; }
 }
 .info ul.roles p.why { font-size: 0.9rem; color: var(--muted); }
