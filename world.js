@@ -504,11 +504,11 @@ function buildWorld(data) {
   for (const [id, label, open, sub] of [
     ['store', 'Task board', () => openPanel('tasks'), `${data.cards.filter((c) => !['done', 'dropped'].includes(c.state)).length} open`],
     ['archive', 'Journal', () => openPanel('today'), `${eventsOfLastDay(data).length} entries`],
-    ['flow', 'Mycelium Growth', () => openFlow(), 'how it works'],
+    ['flow', 'Mycelium Growth', () => openFlow(), ''],
   ]) {
     const canvas = el('canvas', { width: String(CHAMBER.w), height: String(CHAMBER.h), 'aria-hidden': 'true' });
-    const btn = el('button', { type: 'button', class: 'chamber room', 'aria-label': `${label}: ${sub}` }, canvas,
-      el('span', { class: 'plate' }, el('span', { class: 'name', text: label }), el('span', { class: 'chip st-rest', text: sub })));
+    const btn = el('button', { type: 'button', class: 'chamber room', 'aria-label': sub ? `${label}: ${sub}` : label }, canvas,
+      el('span', { class: 'plate' }, el('span', { class: 'name', text: label }), sub ? el('span', { class: 'chip st-rest', text: sub }) : null));
     btn.addEventListener('click', () => { World.opener = btn; open(); });
     deep.append(btn);
     World.rooms.push({ id, character: null, props: id, stateKey: 'room', canvas, el: btn, seed: 0 });
