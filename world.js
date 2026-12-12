@@ -405,10 +405,15 @@ function buildWorld(data) {
   const shown = [];
   for (const a of AGENTS) {
     if (a.many) {
-      // Number 1 always has its chamber. A second or third one only while it is in the roster or holds a card (D42);
+      // Number 1 always has its chamber. A second or third one only while it runs (in the roster, its card not done)
+      // or holds a card (D42);
       // once its session has left both, it leaves the forest at once (D48), unless it still needs you: its last
       // event in the last day is a question, a block, failing tests or its start, or a letter of it is unanswered.
-      const sessions = data.roster.sessions || {};
+      const all = data.roster.sessions || {};
+      // A roster line whose card is done is a finished session: nothing removes it from the roster, so it does not
+      // count as running (2026-12-12: Turkey tail 2 stayed after its card was done).
+      const done = (i) => data.cards.some((c) => c.id === (all[i] || {}).task && c.state === 'done');
+      const sessions = Object.fromEntries(Object.entries(all).filter(([i]) => !done(i)));
       const needs = collectNeeds(data);
       const recent = (i) => {
         const mine = data.events.filter((e) => e.agent === i);
