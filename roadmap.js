@@ -234,5 +234,5 @@ function renderDayBrief(data, day) {
   if (box.hidden) return;
   box.append(el('h3', { text: day === berlinDay(new Date()) ? 'Today in brief' : `${day} in brief` }),
     el('ul', {}, ...r.summary.map((t) => el('li', {}, rich(t)))),
-    el('p', { class: 'fine', text: `Written by Haiku (the Stargazer) from the day's events, ${ago(new Date(utc(r.checked)))}.` }));
+    el('p', { class: 'fine', text: `Written by the Stargazer from the day's events, ${ago(new Date(utc(r.checked)))}.` }));
 }
