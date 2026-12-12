@@ -2032,6 +2032,34 @@ $('forget').addEventListener('click', () => {
   setSetup(true);
 });
 
+// The top bar's icons, drawn as pixel art on a 10 by 10 grid (the owner, 2026-12-12: "re-draw the icons").
+const HUD_ICONS = {
+  letter: ['', '##########', '##......##', '#.#....#.#', '#..#..#..#', '#...##...#', '#........#', '#........#', '##########', ''],
+  bell: ['....##....', '...####...', '..######..', '..######..', '..######..', '.########.', '.########.', '##########', '', '....##....'],
+  refresh: ['...####.#.', '.##....##.', '.#....###.', '#.........', '#.........', '#........#', '#........#', '.#......#.', '.##....##.', '...####...'],
+  info: ['...####...', '.########.', '.###..###.', '##########', '####..####', '####..####', '####..####', '.###..###.', '.########.', '...####...'],
+  gear: ['....##....', '.##.##.##.', '.########.', '..##..##..', '####..####', '####..####', '..##..##..', '.########.', '.##.##.##.', '....##....'],
+};
+
+function drawHudIcons() {
+  for (const c of document.querySelectorAll('canvas.hud-ico')) {
+    const rows = HUD_ICONS[c.dataset.icon];
+    if (!rows) continue;
+    c.width = 10;
+    c.height = 10;
+    const g = c.getContext('2d');
+    g.fillStyle = '#f6efe2';
+    rows.forEach((r, y) => [...r].forEach((ch, x) => { if (ch === '#') g.fillRect(x, y, 1, 1); }));
+  }
+}
+drawHudIcons();
+
+/** Writes a top-bar button's count (empty hides it). */
+function hudCount(id, text) {
+  const n = $(id) && $(id).querySelector('.hud-n');
+  if (n) n.textContent = text;
+}
+
 $('settings').addEventListener('click', () => { World.opener = $('settings'); openPanel('settings'); });
 $('asleep').addEventListener('click', () => openAgent('honey-fungus', $('asleep')));
 for (const t of ['for', 'from']) $(`tab-${t}`).addEventListener('click', () => sporesTab(t));

@@ -526,7 +526,8 @@ function updateBell() {
   const age = senderAge();
   const warn = d && d.f.state === 'on' && (age == null || age > SENDER_STALE_MINUTES);
   const count = unseen().length;
-  b.textContent = (warn ? '🔔⚠' : '🔔') + (count ? ` ${count > 9 ? '9+' : count}` : '');
+  hudCount('hud-bell', (warn ? '!' : '') + (count ? `${warn ? ' ' : ''}${count > 9 ? '9+' : count}` : ''));
+  b.classList.toggle('warn', !!warn);
   b.classList.toggle('has-new', count > 0);
   b.title = warn ? 'Notifications: the sender is not running'
     : count ? `${count} new notification${count === 1 ? '' : 's'}` : 'Notifications and the app';

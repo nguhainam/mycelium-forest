@@ -680,7 +680,7 @@ function updateHudLetters(data) {
   sporesGlow();
   const hud = $('hud-letters');
   hud.hidden = !fresh;
-  hud.textContent = `✉ ${fresh}`;
+  hudCount('hud-letters', String(fresh));
   hud.setAttribute('aria-label', `${fresh} new spore${fresh === 1 ? '' : 's'} for you`);
 }
 
