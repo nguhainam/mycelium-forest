@@ -400,7 +400,7 @@ function renderSettings(box) {
     quietOn.checked = Boolean(f.quiet);
     const from = hourSelect(qa || '22', 'Quiet from');
     const to = hourSelect(qb || '7', 'Quiet until');
-    const save = el('button', { type: 'button', class: 'send', text: 'Save' });
+    const save = el('button', { type: 'button', class: 'send small', text: 'Save' });
     save.addEventListener('click', () => busy(save, () => saveDevice(source, d.number, {
       ...f, wants: checked(kinds).join(','), known: allKinds(), mute: ids.filter((id) => !checked(who).includes(id)).join(','),
       quiet: quietOn.checked ? `${from.value}-${to.value}` : '', tz: TZ,
