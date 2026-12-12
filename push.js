@@ -5,7 +5,8 @@
  *   "device: <name>"): its push address and what it wants to hear about. No mushroom acts on it; only the sender
  *   (tools/notify.py, run beside Honey fungus's note watcher) reads it.
  * - The sender keeps one issue of its own ("device: sender"): its public push key and when it last checked in.
- * - A tap on a notification opens the page at #agent=<id>, #letters, #notes or #note=<n>.
+ * - A tap on a notification opens the page at the thing it is about, unfolded: #note=<n>, #card=<id>, #ask=<agent>,
+ *   #start=<agent>:<card>, #agent=<id>, #letters or #notes.
  * Nothing here talks to anything but api.github.com and this page's own files. */
 'use strict';
 
@@ -449,30 +450,57 @@ async function openAlerts() {
 
 // ------------------------------------------------------------------ opening a notification
 
-/** Opens the window a notification points at: #agent=<id>, #letters, #notes or #note=<n>. */
+/** Opens the window a notification points at, and unfolds the very thing it is about (the owner, 2026-12-12: "it
+ *  should link to the right spot and toggle open the relevant message"): #note=<n> (the note's conversation, also
+ *  inside Handled or Archived; a follow-up opens its first note), #card=<id> (the card on the Task board),
+ *  #ask=<agent> (that mushroom's question in For you), #start=<agent>:<card>, #agent=<id>, #letters, #notes. */
 function openTarget(href) {
   const hash = new URL(href, location.href).hash.slice(1);
   if (!hash || !World.data) return;
   history.replaceState(null, '', location.pathname + location.search);
-  const [what, value] = hash.split('=');
+  const cut = hash.indexOf('=');
+  const what = cut < 0 ? hash : hash.slice(0, cut);
+  let value = cut < 0 ? '' : hash.slice(cut + 1);
+  try { value = decodeURIComponent(value); } catch { /* keep it as it came */ }
   if (what === 'agent') {
-    const btn = document.querySelector(`.chamber[data-agent="${CSS.escape(value || '')}"]`);
+    const btn = document.querySelector(`.chamber[data-agent="${CSS.escape(value)}"]`);
     if (btn) openAgent(value, btn);
   } else if (what === 'letters' || what === 'notes' || what === 'alerts') {
     if (what === 'alerts') openAlerts(); else openPanel(what);
   } else if (what === 'start') {
-    const [agent, card] = (value || '').split(':');
+    const [agent, card] = value.split(':');
     const btn = document.querySelector(`.chamber[data-agent="${CSS.escape(agent || '')}"]`);
-    if (!btn) return;
+    if (!btn) { if (card) openTarget(`#card=${encodeURIComponent(card)}`); return; }
     World.startCard = card || '';
     openAgent(agent, btn);
     const start = [...document.querySelectorAll('#dlg .acts > .row button')].find((b) => b.textContent === 'Start');
     if (start) start.click();
   } else if (what === 'note') {
+    // A follow-up note is shown inside the conversation it continues.
+    const n = (World.data.notes || []).find((x) => String(x.number) === value);
+    const root = n && n.fields.kind === 'reply' && n.fields.thread ? String(n.fields.thread) : value;
     openPanel('notes');
-    const d = document.querySelector(`#notes details[data-key="note-${CSS.escape(value || '')}"]`);
-    if (d) { d.open = true; d.scrollIntoView({ block: 'start' }); }
+    reveal(document.querySelector(`#notes details[data-key="note-${CSS.escape(root)}"]`));
+  } else if (what === 'card') {
+    openPanel('tasks');
+    reveal(document.querySelector(`#board .card[data-card="${CSS.escape(value)}"]`));
+  } else if (what === 'ask') {
+    openPanel('letters');
+    const all = [...document.querySelectorAll('#spores-for [data-ask]')];
+    reveal(all.find((x) => x.dataset.ask === value) || all.find((x) => x.dataset.from === value));
   }
+}
+
+/** Unfolds everything around one item (and the item itself, if it folds), scrolls to it and makes it glow briefly. */
+function reveal(node) {
+  if (!node) return;
+  for (let d = node; d; d = d.parentElement) if (d.tagName === 'DETAILS') d.open = true;
+  requestAnimationFrame(() => {
+    node.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    node.classList.remove('flash');
+    void node.offsetWidth;
+    node.classList.add('flash');
+  });
 }
 
 /** Called by run() after every load. */

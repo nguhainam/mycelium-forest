@@ -1491,7 +1491,7 @@ function askCard(a) {
     sporesCounts(World.data);
     buildFloor(World.data);
   });
-  return el('li', { class: 'ask-card' },
+  return el('li', { class: 'ask-card', 'data-ask': a.agent, 'data-from': a.from || a.agent },
     el('div', { class: 'ask-head' }, sprite(agentInfo(a.agent).sprite, 'small'),
       el('strong', { text: `${agentLabel(a.agent)} asks in its session` }), el('span', { class: 'when', text: ago(a.date) })),
     el('p', { class: 'ask-text' }, a.from !== a.agent ? el('span', { class: 'fine-inline', text: `${agentLabel(a.from)}: ` }) : null, rich(a.text)),
@@ -1908,7 +1908,7 @@ function renderBoard(data) {
       localStorage.setItem(BOARD_KEY, JSON.stringify(now));
     });
     for (const c of cards) {
-      const item = el('div', { class: 'card' });
+      const item = el('div', { class: 'card', 'data-card': c.id });
       item.append(el('p', { class: 'cid' }, sprite(agentInfo(c.for).sprite, 'small'),
         safeLink(repoFileUrl(c.path), c.id)));
       const made = c.made ? ` · made ${berlinDay(c.made)} ${clock(c.made)}` : '';

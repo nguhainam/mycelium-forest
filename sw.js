@@ -1,6 +1,6 @@
 /* Mycelium's service worker (D32): lets the page be installed as an app and shows the notifications the sender
  * (tools/notify.py) pushes, and asks for the page fresh each time it opens (D39). It stores nothing and reads nothing from GitHub: the push carries the words, and a tap
- * opens the page at the right window (#agent=<id>, #letters, #notes). */
+ * opens the page at the thing it is about (#note=<n>, #card=<id>, #ask=<agent>, #agent=<id>, …). */
 'use strict';
 
 self.addEventListener('install', () => self.skipWaiting());

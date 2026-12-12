@@ -909,3 +909,7 @@ ul.asks { list-style: none; margin: 0 0 14px; padding: 0; display: grid; gap: 8p
 .ask-text { margin: 6px 0 0; overflow-wrap: anywhere; }
 .ask-card .pills { margin: 8px 0 0; align-items: center; }
 .dlg button.quiet-btn { background: transparent; border-color: var(--line); color: var(--muted); }
+
+/* What a notification points at glows once when it opens (the owner, 2026-12-12). */
+.flash { animation: news 2.4s ease-out 1; }
+@media (prefers-reduced-motion: reduce) { .flash { animation: none; outline: 3px solid var(--gold, #e0b040); } }

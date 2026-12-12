@@ -652,6 +652,7 @@ function buildFloor(data) {
   const needs = collectNeeds(data).length + sessionAsks(data).length + startJobs(data).length;
   const waiting = data.notes.filter((n) => n.state === 'open').length;
   const mac = macState(data);
+  World.forYou = needs;
   World.objects = [];
   const spec = [
     ['obj-letters', 'spores', 'Spores', needs ? `! ${needs} for you` : waiting ? `⏳ ${waiting} sent` : 'quiet',
@@ -674,6 +675,12 @@ function buildFloor(data) {
     box.onclick = () => { World.opener = box; open(); };
     World.objects.push({ kind, canvas, state });
   }
+  // The Mother Tree's plate is as big as the Spores' and the Mac's (the owner, 2026-12-12), though it has no chip.
+  const tp = $('tree').querySelector('.plate');
+  tp.style.minWidth = ''; tp.style.minHeight = '';
+  const sizes = spec.map(([id]) => $(id).querySelector('.plate').getBoundingClientRect());
+  tp.style.minWidth = `${Math.max(...sizes.map((r) => r.width))}px`;
+  tp.style.minHeight = `${Math.max(...sizes.map((r) => r.height))}px`;
   updateHudLetters(data);
 }
 
@@ -702,11 +709,12 @@ function updateHudLetters(data) {
   hud.setAttribute('aria-label', `${fresh} new spore${fresh === 1 ? '' : 's'} for you`);
 }
 
-/** The Spores glow while something new for the owner is not opened yet (the owner, 2026-12-12: "glowing around the
- *  spores when there is a new message so it pops more"): a new question, or an unread letter or reply. */
+/** The Spores glow while anything waits for the owner (the owner, 2026-12-12: "glowing around the spores when there is
+ *  a new message so it pops more"; later: "spores still has items in for you so it should still glow"): something in
+ *  For you, seen or not, or an unread letter or reply. */
 function sporesGlow() {
   const box = $('obj-letters');
-  if (box) box.classList.toggle('glow', (World.freshNeeds || 0) + (World.unreadSpores || 0) > 0);
+  if (box) box.classList.toggle('glow', (World.forYou || 0) + (World.freshNeeds || 0) + (World.unreadSpores || 0) > 0);
 }
 
 /** Marks everything now waiting for the owner as seen (only the current keys are kept, so the list stays small). */
@@ -781,6 +789,9 @@ function drawBackgroundStatic() {
   const tree = $('tree').getBoundingClientRect();
   const tx = Math.round((tree.left + tree.width / 2 - wr.left) / WORLD_SCALE);
   const leaf = tod === 'night' ? ['#1f3a2a', '#2c4d36', '#3b6244'] : ['#3d6b2f', '#4f8a3a', '#6fae4a'];
+  // The plate sits exactly under the trunk as drawn (whole world pixels), not under the rounded-off box.
+  const tp = $('tree').querySelector('.plate');
+  tp.style.marginLeft = `${wr.left + (tx + 0.5) * WORLD_SCALE - (tree.left + tree.width / 2)}px`;
   px(g, tx - 3, groundY - 26, '#5a3c26', 7, 26);
   px(g, tx - 1, groundY - 26, '#7a5536', 2, 26);
   for (const [dx, dy, rr] of [[0, -40, 15], [-13, -32, 11], [13, -33, 11], [-6, -48, 10], [7, -47, 10]]) {
