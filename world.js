@@ -573,6 +573,9 @@ function nowBox(id, data, now, say) {
   const planAt = data.roadmap ? utc(data.roadmap.checked) : NaN;
   const usePlain = Boolean(plain && !waiting && planAt >= (when && !Number.isNaN(when.getTime()) ? when.getTime() - 60000 : 0)
     && !answered);
+  // The progress bar right under the state (D61).
+  const bar = progressBar(id, data);
+  if (bar) box.append(bar);
   box.append(el('p', { class: 'now-text', title: usePlain ? exact : '' }, waiting ? el('strong', { text: 'It asks: ' }) : null, usePlain ? plain : exact));
   if (s) {
     const word = stale ? '⚠ not looked at lately' : (NOW[s.state] || NOW.unknown).foot;
@@ -581,6 +584,28 @@ function nowBox(id, data, now, say) {
       word ? el('span', { class: 'when', text: word }) : null));
   }
   return box;
+}
+
+/** How far a mushroom's job is (D61), from state/progress/<card>.json of the card it holds: done and skipped steps
+ *  count whole, the step it is on half. Null when it holds no card with progress. */
+function progressShare(id, data) {
+  const card = (data.cards || []).filter((c) => c.state === 'taken' && c.takenBy === id).sort(byRank(data.cards))
+    .find((c) => data.progress && data.progress[c.id]);
+  const steps = card ? data.progress[card.id].steps : null;
+  if (!steps || !steps.length) return null;
+  const got = steps.reduce((n, s) => n + (['done', 'skipped'].includes(s.status) ? 1 : s.status === 'doing' ? 0.5 : 0), 0);
+  return Math.max(0, Math.min(1, got / steps.length));
+}
+
+/** A grey bar that fills from red through yellow to green (the owner, 2026-12-13: no words on it). */
+function progressBar(id, data) {
+  const share = progressShare(id, data);
+  if (share === null) return null;
+  const pct = Math.round(share * 100);
+  const fill = el('span', { class: 'pbar-fill' });
+  fill.style.clipPath = `inset(0 ${100 - pct}% 0 0)`;
+  return el('div', { class: 'pbar', role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': String(pct),
+    'aria-label': `${agentLabel(id)}'s job` }, fill);
 }
 
 /** The line under a mushroom's plate. */

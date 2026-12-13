@@ -561,9 +561,10 @@ async function loadAll(source) {
   const macFile = pick(/^state\/mac\.json$/)[0]; // the Mac lock (D45), written by tools/mac.py
   const lookFile = pick(/^state\/sessions\.json$/)[0]; // what each session is doing (D52), written by tools/lookout.py
   const starFile = pick(/^state\/roadmap\.json$/)[0]; // the star path's next steps and today in brief (D54), tools/stars.py
+  const progressFiles = pick(/^state\/progress\/[^/]+\.json$/); // the progress bars (D61), tools/progress.py
 
   const files = [...eventFiles, ...printFiles, ...cardFiles, ...(briefFile ? [briefFile] : []), ...(rosterFile ? [rosterFile] : []),
-    ...(macFile ? [macFile] : []), ...(lookFile ? [lookFile] : []), ...(starFile ? [starFile] : [])];
+    ...(macFile ? [macFile] : []), ...(lookFile ? [lookFile] : []), ...(starFile ? [starFile] : []), ...progressFiles];
   const texts = await mapLimit(files, 6, (f) => source.text(f));
   const content = new Map(files.map((f, i) => [f.path, texts[i]]));
 
@@ -579,11 +580,15 @@ async function loadAll(source) {
   try { if (lookFile) looked = JSON.parse(content.get(lookFile.path)); } catch { /* tools/check.py reports it */ }
   let roadmap = null;
   try { if (starFile) roadmap = JSON.parse(content.get(starFile.path)); } catch { /* tools/check.py reports it */ }
+  const progress = {};
+  for (const f of progressFiles) {
+    try { const p = JSON.parse(content.get(f.path)); if (p && p.card && Array.isArray(p.steps)) progress[p.card] = p; } catch { /* tools/check.py reports it */ }
+  }
   // Notes need "Issues" on the token; without it the rest of the page still works.
   let notes = [];
   let notesError = '';
   try { notes = (await source.notes()).map(parseNote); } catch (err) { notesError = err.message; }
-  return { events, prints, cards, brief, roster, mac, looked, roadmap, notes, notesError };
+  return { events, prints, cards, brief, roster, mac, looked, roadmap, progress, notes, notesError };
 }
 
 
