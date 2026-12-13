@@ -556,6 +556,8 @@ async function loadAll(source) {
   const days = new Set(eventFiles.map((f) => f.path.slice(7, 17)));
   const printFiles = pick(/^prints\/\d{4}-\d{2}-\d{2}\/.+\.md$/).filter((f) => f.path.slice(7, 17) >= [...days][0] || days.size === 0);
   const cardFiles = pick(/^tasks\/.+\.md$/).filter((f) => !f.path.endsWith('README.md'));
+  // Lion's mane's weekly reports, every week, not only the last days: its window lists them all.
+  const weeklyFiles = pick(/^prints\/\d{4}-\d{2}-\d{2}\/lions-mane-weekly-.+\.md$/).filter((f) => !printFiles.includes(f));
   const briefFile = pick(/^briefs\/\d{4}-\d{2}-\d{2}\.md$/).sort(byName).pop();
   const rosterFile = pick(/^state\/roster\.json$/)[0];
   const macFile = pick(/^state\/mac\.json$/)[0]; // the Mac lock (D45), written by tools/mac.py
@@ -564,13 +566,14 @@ async function loadAll(source) {
   const progressFiles = pick(/^state\/progress\/[^/]+\.json$/); // the progress bars (D61), tools/progress.py
 
   const files = [...eventFiles, ...printFiles, ...cardFiles, ...(briefFile ? [briefFile] : []), ...(rosterFile ? [rosterFile] : []),
-    ...(macFile ? [macFile] : []), ...(lookFile ? [lookFile] : []), ...(starFile ? [starFile] : []), ...progressFiles];
+    ...(macFile ? [macFile] : []), ...(lookFile ? [lookFile] : []), ...(starFile ? [starFile] : []), ...progressFiles, ...weeklyFiles];
   const texts = await mapLimit(files, 6, (f) => source.text(f));
   const content = new Map(files.map((f, i) => [f.path, texts[i]]));
 
   const events = eventFiles.flatMap((f) => parseEvents(content.get(f.path))).sort((a, b) => a.date - b.date);
   const prints = printFiles.map((f) => parsePrint(content.get(f.path), f.path)).filter(Boolean).sort((a, b) => a.end - b.end);
   const cards = cardFiles.map((f) => parseCard(content.get(f.path), f.path)).filter(Boolean);
+  const olderWeeklies = weeklyFiles.map((f) => parsePrint(content.get(f.path), f.path)).filter(Boolean);
   const brief = briefFile ? parseBrief(content.get(briefFile.path), briefFile.path) : null;
   let roster = { models: {}, sessions: {} };
   try { if (rosterFile) roster = JSON.parse(content.get(rosterFile.path)); } catch { /* tools/check.py reports it */ }
@@ -588,7 +591,7 @@ async function loadAll(source) {
   let notes = [];
   let notesError = '';
   try { notes = (await source.notes()).map(parseNote); } catch (err) { notesError = err.message; }
-  return { events, prints, cards, brief, roster, mac, looked, roadmap, progress, notes, notesError };
+  return { events, prints, cards, brief, roster, mac, looked, roadmap, progress, olderWeeklies, notes, notesError };
 }
 
 
@@ -662,7 +665,7 @@ function noteState(n) {
     const who = handler(n.fields || {});
     if (stuck(n)) return { icon: '⚠', word: `${agentLabel(who)} has not picked it up`, cls: 'st-needs' };
     const d = typeof World !== 'undefined' ? World.data : null;
-    if (d && d.roster && d.roster.sessions && !d.roster.sessions[who]) {
+    if (d && d.roster && !liveSessions(d)[who]) {
       return { icon: '⏳', word: `In ${agentLabel(who)}'s mailbox: it reads it when it starts`, cls: 'st-work' };
     }
     return { icon: '⏳', word: `Waiting for ${agentLabel(who)}`, cls: 'st-work' };
@@ -1422,6 +1425,23 @@ function latestReply(n, notes) {
   return { who, line: line.length > 140 ? `${line.slice(0, 138)}…` : line };
 }
 
+/** A note in the mailbox of a mushroom that does not run reads only when it starts (the owner, 2026-12-13: "I sent
+ *  an answer to Lion's mane, but it's still waiting"). One tap sends the Start note that has it read its mailbox. */
+function startToRead(n) {
+  const d = typeof World !== 'undefined' ? World.data : null;
+  const who = handler(n.fields || {});
+  if (!d || !d.connected || n.state !== 'open' || !(n.labels || []).includes('waiting') || who === 'honey-fungus' || liveSessions(d)[who]) return null;
+  const base = agentInfo(who).id;
+  const pending = (d.notes || []).find((x) => x.state === 'open' && x.fields.kind === 'start' && handler(x.fields) === who);
+  if (pending) return el('p', { class: 'fine', text: `Starting ${agentLabel(who)} (note #${pending.number}): it reads this note first.` });
+  const send = sendButton(`Start ${agentLabel(who)} to read it`, () => {
+    const fields = { kind: 'start', agent: who, task: 'new', model: d.roster.models[base] || '',
+      text: `Read your mailbox first: note #${n.number} (${noteHeadline(n)}). Do what it says, report, then end.` };
+    return { title: noteTitle(fields, `start ${agentLabel(who)} to read note #${n.number}`), fields };
+  });
+  return el('div', { class: 'wake' }, el('p', { class: 'fine', text: `${agentLabel(who)} is not running, so nothing reads its mailbox yet. Start it and it reads this note first.` }), send);
+}
+
 /** One conversation as a list item, for the notes board and a mushroom's window: folded to one row (who, what, its
  *  state, the newest reply); open, the whole conversation. */
 function noteItem(n, notes) {
@@ -1440,6 +1460,8 @@ function noteItem(n, notes) {
   const asleep = stuck(n) || (threads(notes).followUps.get(n.number) || []).map(stuck).find(Boolean);
   if (asleep) fold.append(wakeHint(asleep, handler(f)));
   fold.append(conversation(n, notes, null));
+  const wake = startToRead(n);
+  if (wake) fold.append(wake);
   li.append(fold);
   if (asleep) fold.open = true;
   const all = [n, ...(threads(notes).followUps.get(n.number) || [])];
@@ -1826,6 +1848,9 @@ function agentPanel(id, data) {
     body.append(el('p', {}, b));
   }
 
+  // Lion's mane: every week's analysis (the owner, 2026-12-13).
+  if (base === 'lions-mane') { const w = weeklyList(data); if (w) body.append(w); }
+
   // 4. Its last report, folded.
   const print = [...data.prints].reverse().find((p) => p.agent === id);
   if (print) {
@@ -1853,6 +1878,76 @@ function agentPanel(id, data) {
   }
   body.append(el('p', { class: 'fine model' }, `Model: ${modelName(data.roster.models[base])}${base === 'lions-mane' ? ' (analysis: Haiku 5.5, fixed)' : ''}`));
   return body;
+}
+
+// ------------------------------------------------------------------ Lion's mane's weekly analyses
+
+/** Where the Game research app runs (its own address: a Codespace's "…-8501.app.github.dev" or localhost:8501). Kept
+ *  in this browser only. */
+const RESEARCH_APP_KEY = 'mycelium.researchApp';
+function researchApp() {
+  try { return localStorage.getItem(RESEARCH_APP_KEY) || ''; } catch { return ''; }
+}
+
+/** Monday and Sunday of an ISO week. */
+function isoWeekDays(year, week) {
+  const jan4 = new Date(Date.UTC(year, 0, 4));
+  const monday = new Date(jan4.getTime() - ((jan4.getUTCDay() + 6) % 7) * 86400000 + (week - 1) * 7 * 86400000);
+  return [monday, new Date(monday.getTime() + 6 * 86400000)];
+}
+
+/** One fold per week, the newest first: the week's latest weekly report (card weekly-game-research-<year>-w<n>), its
+ *  Done part as the summary, and a link to the full digest in the Game research app (reports/weekly/<year>-W<n>.md). */
+function weeklyList(data) {
+  const all = [...(data.olderWeeklies || []), ...data.prints.filter((p) => p.agent === 'lions-mane')];
+  const byWeek = new Map();
+  for (const p of all) {
+    const m = p.task.match(/^weekly-game-research-(\d{4})-w(\d{1,2})$/);
+    if (!m) continue;
+    const key = `${m[1]}-W${m[2].padStart(2, '0')}`;
+    const had = byWeek.get(key);
+    if (!had || p.end > had.print.end) byWeek.set(key, { key, year: +m[1], week: +m[2], print: p });
+  }
+  if (!byWeek.size) return null;
+  const weeks = [...byWeek.values()].sort((a, b) => (a.key < b.key ? 1 : -1));
+  const app = researchApp().replace(/\/+$/, '');
+  const box = el('section', { class: 'weeklies' }, el('h3', { class: 'sent-h', text: 'Weekly analyses' }));
+  const fmt = (d) => d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+  for (const w of weeks) {
+    const [mon, sun] = isoWeekDays(w.year, w.week);
+    const d = el('details', { class: 'print weekly', 'data-key': `weekly-${w.key}` },
+      el('summary', {}, `Week ${w.week}, ${w.year} `, el('span', { class: 'when', text: `${fmt(mon)} to ${fmt(sun)}` })));
+    const done = w.print.parts.Done || '';
+    d.append(el('p', { class: 'pre' }, rich(done || 'No summary in its report.')));
+    const report = `reports/weekly/${w.key}.md`;
+    const ghLink = (done.match(/https:\/\/github\.com\/[^\s)]+\/reports\/weekly\/[^\s)]+\.md/) || [])[0]
+      || `https://github.com/nguhainam/game-research/blob/main/${report}`;
+    const row = el('p', { class: 'pills' });
+    const full = `${app}/reports/weekly/${w.key}.md`;
+    if (app) {
+      row.append(/^https:/.test(app) ? pill(full, '▤', 'The full analysis')
+        : el('a', { class: 'pill', href: full, target: '_blank', rel: 'noopener noreferrer' }, el('span', { class: 'pill-i', text: '▤' }), 'The full analysis', el('span', { class: 'pill-out', text: '↗' })));
+    }
+    row.append(pill(ghLink, '#', 'On GitHub', app ? 'quiet' : ''));
+    d.append(row);
+    box.append(d);
+  }
+  // The app's address, once per browser: a Codespace or the Mac (localhost) each have their own.
+  const input = el('input', { type: 'url', placeholder: 'https://…-8501.app.github.dev', value: app, 'aria-label': 'The Game research app\'s address' });
+  const save = el('button', { type: 'button', class: 'small', text: 'Save' });
+  const said = el('span', { class: 'fine', role: 'status' });
+  save.addEventListener('click', () => {
+    const v = input.value.trim().replace(/\/+$/, '');
+    if (v && !/^(https:\/\/[^\s/]+|http:\/\/(localhost|127\.0\.0\.1)(:\d+)?)$/.test(v)) { said.textContent = 'An address like https://name-8501.app.github.dev or http://localhost:8501'; return; }
+    try { if (v) localStorage.setItem(RESEARCH_APP_KEY, v); else localStorage.removeItem(RESEARCH_APP_KEY); } catch { /* private mode */ }
+    said.textContent = v ? 'Saved: the weeks link to the app.' : 'Removed.';
+    const fresh = weeklyList(World.data);
+    if (fresh) box.replaceWith(fresh);
+  });
+  box.append(el('details', { class: 'by-hand' }, el('summary', { text: app ? 'The Game research app\'s address' : 'Link the weeks to the Game research app' }),
+    el('p', { class: 'fine', text: 'Paste the address the app opens at: your Codespace (it ends in -8501.app.github.dev) or http://localhost:8501 on the Mac. Kept in this browser only.' }),
+    el('div', { class: 'row' }, input, save), said));
+  return box;
 }
 
 function renderTimeline(data) {
