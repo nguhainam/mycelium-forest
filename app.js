@@ -6,6 +6,8 @@
 'use strict';
 
 const CONFIG = { owner: 'nguhainam', repo: 'mycelium', branch: 'main', days: 7, notes: 40 };
+/** How far back notes are read to know which questions were answered: longer than the prints the page reads. */
+const NOTES_BACK_DAYS = 21;
 const NOTE_PREFIX = 'note: ';
 // Every note starts with "note: " (D29); older notes for another mushroom started with "note for <name>: " (D28).
 const NOTE_TITLE = /^note(?: for [^:]+)?: /;
@@ -231,12 +233,25 @@ class GitHubSource {
 
   /** The owner's latest notes (issues whose title starts with "note: "), newest first. */
   async notes() {
-    const url = `${this.base}/issues?state=all&creator=${CONFIG.owner}&sort=created&direction=desc&per_page=60`;
-    const res = await this.request(url, 'application/vnd.github+json', {}, 'read the notes (issues) of');
-    const raw = await res.json();
+    // The newest notes are shown; older ones, back to NOTES_BACK_DAYS, are read too, only so that a question answered
+    // long ago is still known as answered (2026-12-13: five of Turkey tail's answered questions came back once their
+    // answers fell out of the newest 40).
+    const cutoff = Date.now() - NOTES_BACK_DAYS * 86400000;
+    let raw = [];
+    for (let page = 1; page <= 4; page++) {
+      const url = `${this.base}/issues?state=all&creator=${CONFIG.owner}&sort=created&direction=desc&per_page=100&page=${page}`;
+      const res = await this.request(url, 'application/vnd.github+json', {}, 'read the notes (issues) of');
+      const got = await res.json();
+      raw = raw.concat(got);
+      if (got.length < 100 || new Date(got[got.length - 1].created_at) < cutoff) break;
+    }
     // The newest change among them, for the live check's first look (live.js).
     this.notesStamp = raw.reduce((m, i) => (i.updated_at > m ? i.updated_at : m), '');
-    const list = raw.filter((i) => !i.pull_request && NOTE_TITLE.test(i.title)).slice(0, CONFIG.notes);
+    const all = raw.filter((i) => !i.pull_request && NOTE_TITLE.test(i.title));
+    const list = all.slice(0, CONFIG.notes);
+    this.olderNotes = all.slice(CONFIG.notes).map((i) => ({ number: i.number, title: i.title, body: i.body || '', state: i.state,
+      url: i.html_url, created: new Date(i.created_at), closed: i.closed_at ? new Date(i.closed_at) : null,
+      labels: (i.labels || []).map((l) => (typeof l === 'string' ? l : l.name)), replies: [] }));
     // The replies: one call for the comments on all these notes (Honey fungus answers each note in a comment).
     const replies = new Map();
     if (list.length) {
@@ -594,7 +609,8 @@ async function loadAll(source) {
   let notes = [];
   let notesError = '';
   try { notes = (await source.notes()).map(parseNote); } catch (err) { notesError = err.message; }
-  return { events, prints, cards, brief, roster, mac, looked, roadmap, progress, olderWeeklies, links, notes, notesError };
+  const olderNotes = (source.olderNotes || []).map(parseNote);
+  return { events, prints, cards, brief, roster, mac, looked, roadmap, progress, olderWeeklies, links, notes, olderNotes, notesError };
 }
 
 
@@ -1504,7 +1520,7 @@ function collectNeeds(data) {
   }
   // Answered (sent, even if the mushroom has not read it yet) or marked "No longer needed": no longer needs the owner.
   // The answer stays visible in the Spores under "From you" until the mushroom handles it; archiving only tidies them.
-  const answered = answeredQuestions(data.notes);
+  const answered = answeredQuestions([...(data.notes || []), ...(data.olderNotes || [])]);
   return items.filter((i) => !answered.has(i.question));
 }
 
@@ -1527,6 +1543,11 @@ function sessionAsks(data) {
     const about = e.agent === 'honey-fungus' ? holder(e.task) || e.agent : e.agent;
     // It went on (or asked again): any later line of that mushroom but its Mac lock being freed.
     if (ev.slice(i + 1).some((x) => x.agent === about && x.kind !== 'mac_free')) return;
+    // Its session ended (nothing to answer there any more), or you already answered it with a note after it asked.
+    const look = looked[about];
+    if (look && ['finished', 'failed'].includes(look.state) && !lookOutdated(about, data)) return;
+    if ((data.notes || []).some((n) => ['answer', 'message', 'reply'].includes(n.fields.kind)
+      && n.fields.agent === about && n.created > e.date)) return;
     const key = `${e.agent}|${e.time}`;
     if (hidden.has(key)) return;
     out.set(about, { key, agent: about, from: e.agent, text: e.text, date: e.date });
