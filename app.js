@@ -1723,7 +1723,9 @@ function startedSilent(id, data, now) {
  *  even before it writes its next event (agents/COMMON.md 3.2 asks it to write one). Null otherwise. */
 const WOKE_MINUTES = 60;
 function wokeByNote(id, data, now) {
-  if (!(data.roster.sessions || {})[id]) return null;
+  // An ended session (the lookout saw it finished) did not read the note: someone else closed it (2026-12-13: note
+  // #43 closed for the owner made the ended Hat thrower show Working).
+  if (!liveSessions(data)[id]) return null;
   const mine = data.events.filter((e) => e.agent === id);
   const last = mine[mine.length - 1];
   return (data.notes || []).find((n) => n.closed && !isArchived(n) && handler(n.fields || {}) === id &&
