@@ -159,7 +159,6 @@ function openFlow() {
   body.append(flowSection('Always on', 'These run all day. You start only Honey fungus; it keeps the two helpers going.', always));
 
   const milestone = flowSection('A pixel milestone, step by step', 'Steps 2 to 5 repeat for every step of the milestone.', flowSteps(FLOW_MILESTONE));
-  milestone.open = true;
   body.append(milestone);
   body.append(flowSection('Research, every week', 'Steps 4 to 7 run only when something stands out, once a month, and before each pixel milestone.', flowSteps(FLOW_RESEARCH)));
 
