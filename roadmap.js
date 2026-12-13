@@ -16,6 +16,21 @@ function firstSentence(t) {
 }
 
 /** Done, Now and Next for the star path. */
+/** A card's What in a few words: up to its first comma or colon outside brackets ("Give math.log(x, 2) exact …")
+ *  that ends three words or more ("fewer, bigger pull requests" is not cut after "fewer"). */
+function shortWhat(text) {
+  // "Must fix (the owner, …): what" ranks the card (card.py); the words after it say what it is.
+  const t = firstSentence(text).replace(/^Must fix(?: \([^)]*\))?: /, '');
+  let depth = 0;
+  for (let i = 0; i < t.length; i++) {
+    const ch = t[i];
+    if (ch === '(') depth++;
+    else if (ch === ')') depth = Math.max(0, depth - 1);
+    else if ((ch === ',' || ch === ':') && depth === 0 && t.slice(0, i).trim().split(/\s+/).length >= 3 && !/\d/.test(t[i + 1] || '')) return t.slice(0, i).replace(/\.$/, '');
+  }
+  return t.replace(/\.$/, '');
+}
+
 function starPath(data) {
   const last = new Map();
   for (const e of data.events) if (e.task) last.set(e.task, e);
@@ -37,19 +52,27 @@ function starPath(data) {
   done.sort((a, b) => a.date - b.date);
   // Now: the taken cards, each with its latest line.
   const looked = data.looked && data.looked.sessions && Date.now() - utc(data.looked.checked) < LOOKOUT_STALE_MINUTES * 60000 ? data.looked.sessions : {};
-  const now = data.cards.filter((c) => c.state === 'taken').map((c) => {
+  const nowAll = data.cards.filter((c) => c.state === 'taken').map((c) => {
     const e = [...data.events].reverse().find((x) => x.task === c.id && STAR_NOW_KINDS.includes(x.kind));
     const agent = c.takenBy || c.for;
     const look = looked[agent];
     // The card in a few words ("Build milestone 14.5"), then its latest line; after a merge or a report it is between
     // steps, so the line is not repeated from Done as if it were still going on.
-    const short = firstSentence(c.parts.What).split(/,|:/)[0].replace(/\.$/, '') || c.id;
+    const short = shortWhat(c.parts.What) || c.id;
     const between = e && ['pr_merged', 'report', 'handoff'].includes(e.kind);
     const title = !e ? short : between ? `${short}: between steps (last: ${e.text})` : `${short}: ${e.text}`;
     return { kind: 'now', agent, card: c.id, title, date: e ? e.date : null,
       link: repoFileUrl(c.path), stuck: Boolean(e && ['blocked', 'stopped', 'tests_failed'].includes(e.kind)),
       waiting: Boolean(look && look.state === 'waiting') };
   }).sort((a, b) => (b.date || 0) - (a.date || 0));
+  // One star per mushroom (2026-12-14: Turkey tail held six cards and showed six Now stars while it ran one check):
+  // the card with its latest line; the others it holds (taken to fold into a later pull request, or a milestone
+  // between steps) are listed with it.
+  const now = [];
+  for (const s of nowAll) {
+    const first = now.find((x) => x.agent === s.agent);
+    if (first) first.also.push(s); else now.push({ ...s, also: [] });
+  }
   // Next: the Stargazer's order; cards it has not placed yet (new since its plan) at the end, in the board's order.
   const waiting = (c) => c && (c.state === 'open' || c.state === 'blocked');
   const byId = new Map(data.cards.map((c) => [c.id, c]));
@@ -166,7 +189,8 @@ function pickStar(i, scroll) {
     : `Next ${nexts.indexOf(s) + 1}${s.owner ? ' · needs you' : ''}${s.kind === 'expected' ? ' · expected' : ''}`;
   const cap = $('star-caption');
   cap.replaceChildren(el('span', { class: `star-when s-${starKind(s)}`, text: when }),
-    el('span', { class: 'cap-text', text: `${s.agent ? `${s.agent === 'owner' ? 'You' : agentLabel(s.agent)}: ` : ''}${s.title}` }));
+    el('span', { class: 'cap-text', text: `${s.agent ? `${s.agent === 'owner' ? 'You' : agentLabel(s.agent)}: ` : ''}${s.title}${
+      s.also && s.also.length ? ` (also holds ${s.also.length} more card${s.also.length === 1 ? '' : 's'})` : ''}` }));
   $('star-prev').disabled = World.starPick === 0;
   $('star-next').disabled = World.starPick === all.length - 1;
   if (scroll) {
@@ -209,6 +233,8 @@ function openStars(focus) {
           el('span', { class: 'star-line' }, s.agent && s.agent !== 'owner' ? sprite(agentInfo(s.agent).sprite, 'small') : null,
             el('strong', { text: `${s.agent === 'owner' ? 'You' : agentLabel(s.agent)}: ` }), s.title),
           meta.length ? el('span', { class: 'star-meta', text: meta.join(' · ') }) : null,
+          s.also && s.also.length ? el('span', { class: 'star-meta' }, `Also holds ${s.also.length} card${s.also.length === 1 ? '' : 's'}: `,
+            ...s.also.flatMap((x, j) => [j ? ' · ' : '', safeLink(x.link || '', x.card), ` ${shortWhat(((data.cards.find((c) => c.id === x.card) || {}).parts || {}).What) || ''}`])) : null,
           el('span', { class: 'star-tags' },
             s.kind === 'next' || s.kind === 'expected' ? el('span', { class: 'badge st-rest', text: `${idx + 1}` }) : null,
             s.kind === 'expected' ? el('span', { class: 'badge st-rest', text: '☆ expected, no card yet' }) : null,
