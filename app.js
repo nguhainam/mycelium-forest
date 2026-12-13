@@ -564,9 +564,10 @@ async function loadAll(source) {
   const lookFile = pick(/^state\/sessions\.json$/)[0]; // what each session is doing (D52), written by tools/lookout.py
   const starFile = pick(/^state\/roadmap\.json$/)[0]; // the star path's next steps and today in brief (D54), tools/stars.py
   const progressFiles = pick(/^state\/progress\/[^/]+\.json$/); // the progress bars (D61), tools/progress.py
+  const linksFile = pick(/^state\/links\.json$/)[0]; // the owner's links, e.g. the Game research app's address
 
   const files = [...eventFiles, ...printFiles, ...cardFiles, ...(briefFile ? [briefFile] : []), ...(rosterFile ? [rosterFile] : []),
-    ...(macFile ? [macFile] : []), ...(lookFile ? [lookFile] : []), ...(starFile ? [starFile] : []), ...progressFiles, ...weeklyFiles];
+    ...(macFile ? [macFile] : []), ...(lookFile ? [lookFile] : []), ...(starFile ? [starFile] : []), ...progressFiles, ...weeklyFiles, ...(linksFile ? [linksFile] : [])];
   const texts = await mapLimit(files, 6, (f) => source.text(f));
   const content = new Map(files.map((f, i) => [f.path, texts[i]]));
 
@@ -583,6 +584,8 @@ async function loadAll(source) {
   try { if (lookFile) looked = JSON.parse(content.get(lookFile.path)); } catch { /* tools/check.py reports it */ }
   let roadmap = null;
   try { if (starFile) roadmap = JSON.parse(content.get(starFile.path)); } catch { /* tools/check.py reports it */ }
+  let links = {};
+  try { if (linksFile) links = JSON.parse(content.get(linksFile.path)) || {}; } catch { /* shown without it */ }
   const progress = {};
   for (const f of progressFiles) {
     try { const p = JSON.parse(content.get(f.path)); if (p && p.card && Array.isArray(p.steps)) progress[p.card] = p; } catch { /* tools/check.py reports it */ }
@@ -591,7 +594,7 @@ async function loadAll(source) {
   let notes = [];
   let notesError = '';
   try { notes = (await source.notes()).map(parseNote); } catch (err) { notesError = err.message; }
-  return { events, prints, cards, brief, roster, mac, looked, roadmap, progress, olderWeeklies, notes, notesError };
+  return { events, prints, cards, brief, roster, mac, looked, roadmap, progress, olderWeeklies, links, notes, notesError };
 }
 
 
@@ -1882,11 +1885,16 @@ function agentPanel(id, data) {
 
 // ------------------------------------------------------------------ Lion's mane's weekly analyses
 
-/** Where the Game research app runs (its own address: a Codespace's "…-8501.app.github.dev" or localhost:8501). Kept
- *  in this browser only. */
+/** Where the Game research app runs (its own address: a Codespace's "…-8501.app.github.dev" or localhost:8501).
+ *  An address saved in this browser wins; otherwise the one in state/links.json (research_app), for every device. */
 const RESEARCH_APP_KEY = 'mycelium.researchApp';
-function researchApp() {
+const APP_ADDRESS_RE = /^(https:\/\/[^\s/]+|http:\/\/(localhost|127\.0\.0\.1)(:\d+)?)$/;
+function savedApp() {
   try { return localStorage.getItem(RESEARCH_APP_KEY) || ''; } catch { return ''; }
+}
+function researchApp(data) {
+  const shared = String((data && data.links && data.links.research_app) || '').replace(/\/+$/, '');
+  return savedApp() || (APP_ADDRESS_RE.test(shared) ? shared : '');
 }
 
 /** Monday and Sunday of an ISO week. */
@@ -1925,7 +1933,7 @@ function weeklyList(data) {
   }
   if (!byWeek.size) return null;
   const weeks = [...byWeek.values()].sort((a, b) => (a.key < b.key ? 1 : -1));
-  const app = researchApp().replace(/\/+$/, '');
+  const app = researchApp(data).replace(/\/+$/, '');
   const box = el('section', { class: 'weeklies' }, el('h3', { class: 'section-h', text: 'Weekly analyses' }));
   const fmt = (d) => d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
   weeks.forEach((w, i) => {
@@ -1967,18 +1975,18 @@ function weeklyList(data) {
     box.append(d);
   });
   // The app's address, once per browser: a Codespace or the Mac (localhost) each have their own.
-  const input = el('input', { type: 'url', placeholder: 'https://…-8501.app.github.dev', value: app, 'aria-label': 'The Game research app\'s address' });
+  const input = el('input', { type: 'url', placeholder: 'https://…-8501.app.github.dev', value: savedApp() || app, 'aria-label': 'The Game research app\'s address' });
   const save = el('button', { type: 'button', class: 'small', text: 'Save' });
   const said = el('span', { class: 'fine', role: 'status' });
   save.addEventListener('click', () => {
     const v = input.value.trim().replace(/\/+$/, '');
-    if (v && !/^(https:\/\/[^\s/]+|http:\/\/(localhost|127\.0\.0\.1)(:\d+)?)$/.test(v)) { said.textContent = 'An address like https://name-8501.app.github.dev or http://localhost:8501'; return; }
+    if (v && !APP_ADDRESS_RE.test(v)) { said.textContent = 'An address like https://name-8501.app.github.dev or http://localhost:8501'; return; }
     try { if (v) localStorage.setItem(RESEARCH_APP_KEY, v); else localStorage.removeItem(RESEARCH_APP_KEY); } catch { /* private mode */ }
     const fresh = weeklyList(World.data);
     if (fresh) box.replaceWith(fresh);
   });
   box.append(el('details', { class: 'app-address' }, el('summary', { text: app ? 'The app\'s address' : 'Link straight to each week in the app' }),
-    el('p', { class: 'fine', text: 'Open the app once (your codespace, Ports tab, port 8501), copy the address from the browser and paste it here: it ends in -8501.app.github.dev. On the Mac: http://localhost:8501. Kept in this browser only.' }),
+    el('p', { class: 'fine', text: app && !savedApp() ? `From state/links.json: ${app}. To use another one in this browser (the Mac: http://localhost:8501), paste it here; empty it to go back.` : 'Open the app once (your codespace, Ports tab, port 8501), copy the address from the browser and paste it here: it ends in -8501.app.github.dev. On the Mac: http://localhost:8501. Kept in this browser only.' }),
     el('div', { class: 'row' }, input, save), said));
   return box;
 }
