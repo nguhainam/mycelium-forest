@@ -723,6 +723,9 @@ function noteState(n) {
   if ((n.labels || []).includes('waiting')) {
     const who = handler(n.fields || {}, n.labels);
     if (stuck(n)) return { icon: '⚠', word: `${agentLabel(who)} has not picked it up`, cls: 'st-needs' };
+    if (Date.now() - n.created >= STUCK_MINUTES * 60000 && mailboxBusy(who)) {
+      return { icon: '⏳', word: `${agentLabel(who)} is busy: it reads it at its next pause`, cls: 'st-work' };
+    }
     const d = typeof World !== 'undefined' ? World.data : null;
     if (d && d.roster && !liveSessions(d)[who]) {
       return { icon: '⏳', word: `In ${agentLabel(who)}'s mailbox: it reads it when it starts`, cls: 'st-work' };
@@ -745,6 +748,9 @@ function stuck(n) {
   // The lookout sees its session waiting in its own chat, or ended: its note watcher is off, so no wait is needed
   // (2026-12-13: Turkey tail 1 waited in its session for the Mac to wake, and a Message sat in its mailbox).
   if (mailboxDeaf(who)) return session;
+  // The lookout sees it working (2026-12-13: Turkey tail ran a 20-minute test batch and showed as asleep): it is awake
+  // and reads its mailbox at its next pause.
+  if (mailboxBusy(who)) return null;
   if (Date.now() - n.created < STUCK_MINUTES * 60000) return null;
   return session;
 }
@@ -756,6 +762,14 @@ function mailboxDeaf(who) {
   const looked = data && data.looked && data.looked.sessions && Date.now() - utc(data.looked.checked) < LOOKOUT_STALE_MINUTES * 60000 ? data.looked.sessions : {};
   const l = looked[who];
   return Boolean(l && ['waiting', 'finished', 'failed'].includes(l.state) && !lookOutdated(who, data));
+}
+
+/** Its session, as the lookout lately saw it, is working (a long command, such as a test batch, runs): awake. */
+function mailboxBusy(who) {
+  const data = typeof World !== 'undefined' ? World.data : null;
+  const looked = data && data.looked && data.looked.sessions && Date.now() - utc(data.looked.checked) < LOOKOUT_STALE_MINUTES * 60000 ? data.looked.sessions : {};
+  const l = looked[who];
+  return Boolean(l && l.state === 'working' && !lookOutdated(who, data));
 }
 
 /** The line that wakes a sleeping mushroom and has it read its mailbox. */
