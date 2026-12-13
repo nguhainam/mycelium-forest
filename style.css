@@ -922,3 +922,10 @@ ul.asks { list-style: none; margin: 0 0 14px; padding: 0; display: grid; gap: 8p
 .pbar { position: relative; height: 8px; margin: 8px 0 6px; background: #8a8378; border: 2px solid #3a2a1c; }
 .pbar-fill { position: absolute; inset: 0; background: linear-gradient(90deg, #c8352b, #e0b040 50%, #4f9a3a); transition: clip-path 0.6s ease-out; }
 @media (prefers-reduced-motion: reduce) { .pbar-fill { transition: none; } }
+
+/* Nothing in the notes is wider than the window (the owner, 2026-12-13: Lion's mane's note scrolled sideways on a
+ * phone): list items may shrink, the note's head text shrinks beside the sprite, and a long state badge wraps. */
+.notes { grid-template-columns: minmax(0, 1fr); }
+.notes li, .notes details, .notes summary, .notes .note-main { min-width: 0; }
+.notes .note-main { flex: 1 1 auto; }
+.notes .badge { white-space: normal; max-width: 100%; }
