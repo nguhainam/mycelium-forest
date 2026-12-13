@@ -929,3 +929,33 @@ ul.asks { list-style: none; margin: 0 0 14px; padding: 0; display: grid; gap: 8p
 .notes li, .notes details, .notes summary, .notes .note-main { min-width: 0; }
 .notes .note-main { flex: 1 1 auto; }
 .notes .badge { white-space: normal; max-width: 100%; }
+
+/* Lion's mane's weekly analyses (2026-12-13): one card per week, the same shape every week. */
+.weeklies { margin: 16px 0 8px; }
+.section-h { margin: 0 0 8px; font: 700 0.8rem/1.3 var(--pixel); letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
+.week { margin: 0 0 8px; background: var(--card); border: 2px solid var(--wood-dark); }
+.week-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; padding: 10px 12px; cursor: pointer; list-style: none; }
+.week-head::-webkit-details-marker { display: none; }
+.week-head::before { content: '▸'; color: var(--muted); transition: transform 0.15s; }
+.week[open] > .week-head::before { transform: rotate(90deg); }
+.week[open] > .week-head { border-bottom: 2px dashed var(--line); }
+.week-name { font-weight: 700; }
+.week-dates { color: var(--muted); font-size: 0.85rem; }
+.week-count { margin-left: auto; font: 700 0.7rem/1.4 var(--pixel); padding: 1px 8px; background: var(--rest-bg); color: var(--muted); }
+.week[open] .week-count { display: none; }
+.week-body { padding: 10px 12px 12px; min-width: 0; overflow-wrap: anywhere; }
+.week-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 0 0 12px; }
+.week-stats div { padding: 6px 4px; text-align: center; background: var(--rest-bg); }
+.week-stats dt { font: 700 1rem/1.2 var(--pixel); }
+.week-stats dd { margin: 0; font-size: 0.75rem; color: var(--muted); }
+.week-label { margin: 0 0 4px; font-size: 0.75rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+.week-top { margin: 0 0 10px; padding-left: 1.4em; display: grid; gap: 6px; font-size: 0.92rem; line-height: 1.4; }
+.week-top .src { margin-left: 6px; font-size: 0.78rem; color: var(--muted); white-space: nowrap; }
+.week-also { margin: 0 0 10px; font-size: 0.88rem; color: var(--muted); }
+.week-links { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 4px 0 0; }
+.week-links .btn-link { padding: 6px 12px; background: var(--wood-dark); color: var(--cream, #fff4dc); text-decoration: none; font-weight: 600; font-size: 0.9rem; }
+.week-links .btn-link:hover { filter: brightness(1.15); }
+.week-links .quiet-link { color: var(--muted); font-size: 0.85rem; }
+.app-address > summary { padding: 6px 0; font-size: 0.85rem; color: var(--muted); cursor: pointer; }
+.app-address .row { gap: 8px; }
+.app-address input { flex: 1 1 auto; min-width: 0; font-size: 16px; }

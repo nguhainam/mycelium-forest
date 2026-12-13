@@ -1851,9 +1851,9 @@ function agentPanel(id, data) {
   // Lion's mane: every week's analysis (the owner, 2026-12-13).
   if (base === 'lions-mane') { const w = weeklyList(data); if (w) body.append(w); }
 
-  // 4. Its last report, folded.
+  // 4. Its last report, folded (Lion's mane's weekly ones are in its Weekly analyses already).
   const print = [...data.prints].reverse().find((p) => p.agent === id);
-  if (print) {
+  if (print && !(base === 'lions-mane' && /^weekly-game-research-/.test(print.task))) {
     const d = el('details', { class: 'print' }, el('summary', {}, 'Last report ', el('span', { class: 'when', text: `${print.task} · ${ago(print.end)}` })));
     for (const label of ['Done', 'Checked', 'Next', 'Disk']) {
       if (print.parts[label]) d.append(el('p', { class: 'pre' }, el('strong', { text: `${label}: ` }), rich(print.parts[label])));
@@ -1896,8 +1896,23 @@ function isoWeekDays(year, week) {
   return [monday, new Date(monday.getTime() + 6 * 86400000)];
 }
 
-/** One fold per week, the newest first: the week's latest weekly report (card weekly-game-research-<year>-w<n>), its
- *  Done part as the summary, and a link to the full digest in the Game research app (reports/weekly/<year>-W<n>.md). */
+/** A weekly report's Done part, read into its pieces: the digest's numbers, the top findings (each with its source
+ *  link) and the "Also" line. Null when it does not look like a digest (then the text is shown as it is). */
+function weeklyParts(done) {
+  const lines = done.split('\n').map((l) => l.trim()).filter(Boolean);
+  const nums = done.match(/covers ([\d,]+) new items?, ([\d,]+) findings? by ([\d,]+) (?:people|persons?)/);
+  const findings = lines.filter((l) => /^\d+\.\s/.test(l)).map((l) => {
+    const url = (l.match(/https:\/\/\S+$/) || [])[0] || '';
+    return { text: l.replace(/^\d+\.\s+/, '').replace(/\s*https:\/\/\S+$/, ''), url };
+  });
+  const also = (lines.find((l) => /^Also:/.test(l)) || '').replace(/^Also:\s*/, '');
+  if (!nums && !findings.length) return null;
+  return { items: nums ? nums[1] : '', findings: nums ? nums[2] : '', people: nums ? nums[3] : '', top: findings, also };
+}
+
+/** One card per week, the newest first (the owner, 2026-12-13: "more übersichtlich and einheitlich"): the week and
+ *  its dates, the digest's numbers, the top findings with their sources, then the links to the full analysis. From the
+ *  week's latest weekly report (card weekly-game-research-<year>-w<n>); the newest week starts open. */
 function weeklyList(data) {
   const all = [...(data.olderWeeklies || []), ...data.prints.filter((p) => p.agent === 'lions-mane')];
   const byWeek = new Map();
@@ -1911,27 +1926,46 @@ function weeklyList(data) {
   if (!byWeek.size) return null;
   const weeks = [...byWeek.values()].sort((a, b) => (a.key < b.key ? 1 : -1));
   const app = researchApp().replace(/\/+$/, '');
-  const box = el('section', { class: 'weeklies' }, el('h3', { class: 'sent-h', text: 'Weekly analyses' }));
+  const box = el('section', { class: 'weeklies' }, el('h3', { class: 'section-h', text: 'Weekly analyses' }));
   const fmt = (d) => d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
-  for (const w of weeks) {
+  weeks.forEach((w, i) => {
     const [mon, sun] = isoWeekDays(w.year, w.week);
-    const d = el('details', { class: 'print weekly', 'data-key': `weekly-${w.key}` },
-      el('summary', {}, `Week ${w.week}, ${w.year} `, el('span', { class: 'when', text: `${fmt(mon)} to ${fmt(sun)}` })));
     const done = w.print.parts.Done || '';
-    d.append(el('p', { class: 'pre' }, rich(done || 'No summary in its report.')));
+    const parts = weeklyParts(done);
+    const d = el('details', { class: 'week', 'data-key': `weekly-${w.key}` },
+      el('summary', { class: 'week-head' },
+        el('span', { class: 'week-name', text: `Week ${w.week}` }),
+        el('span', { class: 'week-dates', text: `${fmt(mon)} – ${fmt(sun)} ${w.year}` }),
+        parts && parts.items ? el('span', { class: 'week-count', text: `${parts.findings} findings` }) : null));
+    d.open = i === 0;
+    const body = el('div', { class: 'week-body' });
+    if (parts) {
+      if (parts.items) {
+        body.append(el('dl', { class: 'week-stats' },
+          ...[[parts.items, 'new items'], [parts.findings, 'findings'], [parts.people, 'people']].map(([n, word]) =>
+            el('div', {}, el('dt', { text: n }), el('dd', { text: word })))));
+      }
+      if (parts.top.length) {
+        body.append(el('p', { class: 'week-label', text: 'Top findings' }),
+          el('ol', { class: 'week-top' }, ...parts.top.map((f) => el('li', {}, rich(f.text),
+            f.url ? el('a', { class: 'src', href: f.url, target: '_blank', rel: 'noopener noreferrer', title: f.url, text: 'source ↗' }) : null))));
+      }
+      if (parts.also) body.append(el('p', { class: 'week-also' }, el('strong', { text: 'Also: ' }), rich(parts.also)));
+    } else {
+      body.append(el('p', { class: 'pre' }, rich(done || 'No summary in its report.')));
+    }
     const report = `reports/weekly/${w.key}.md`;
     const ghLink = (done.match(/https:\/\/github\.com\/[^\s)]+\/reports\/weekly\/[^\s)]+\.md/) || [])[0]
       || `https://github.com/nguhainam/game-research/blob/main/${report}`;
-    const row = el('p', { class: 'pills' });
-    const full = `${app}/reports/weekly/${w.key}.md`;
-    if (app) {
-      row.append(/^https:/.test(app) ? pill(full, '▤', 'The full analysis')
-        : el('a', { class: 'pill', href: full, target: '_blank', rel: 'noopener noreferrer' }, el('span', { class: 'pill-i', text: '▤' }), 'The full analysis', el('span', { class: 'pill-out', text: '↗' })));
-    }
-    row.append(pill(ghLink, '#', 'On GitHub', app ? 'quiet' : ''));
-    d.append(row);
+    const full = app ? `${app}/reports/weekly/${w.key}.md` : 'https://github.com/codespaces';
+    body.append(el('p', { class: 'week-links' },
+      el('a', { class: 'btn-link', href: full, target: '_blank', rel: 'noopener noreferrer',
+        title: app ? full : 'Your codespaces: open the Game research one, then its Ports tab (8501). Save its address below to link straight to this week.' },
+      app ? 'Full analysis in the app ↗' : 'Open the Game research app ↗'),
+      el('a', { class: 'quiet-link', href: ghLink, target: '_blank', rel: 'noopener noreferrer', text: 'The digest on GitHub ↗' })));
+    d.append(body);
     box.append(d);
-  }
+  });
   // The app's address, once per browser: a Codespace or the Mac (localhost) each have their own.
   const input = el('input', { type: 'url', placeholder: 'https://…-8501.app.github.dev', value: app, 'aria-label': 'The Game research app\'s address' });
   const save = el('button', { type: 'button', class: 'small', text: 'Save' });
@@ -1940,12 +1974,11 @@ function weeklyList(data) {
     const v = input.value.trim().replace(/\/+$/, '');
     if (v && !/^(https:\/\/[^\s/]+|http:\/\/(localhost|127\.0\.0\.1)(:\d+)?)$/.test(v)) { said.textContent = 'An address like https://name-8501.app.github.dev or http://localhost:8501'; return; }
     try { if (v) localStorage.setItem(RESEARCH_APP_KEY, v); else localStorage.removeItem(RESEARCH_APP_KEY); } catch { /* private mode */ }
-    said.textContent = v ? 'Saved: the weeks link to the app.' : 'Removed.';
     const fresh = weeklyList(World.data);
     if (fresh) box.replaceWith(fresh);
   });
-  box.append(el('details', { class: 'by-hand' }, el('summary', { text: app ? 'The Game research app\'s address' : 'Link the weeks to the Game research app' }),
-    el('p', { class: 'fine', text: 'Paste the address the app opens at: your Codespace (it ends in -8501.app.github.dev) or http://localhost:8501 on the Mac. Kept in this browser only.' }),
+  box.append(el('details', { class: 'app-address' }, el('summary', { text: app ? 'The app\'s address' : 'Link straight to each week in the app' }),
+    el('p', { class: 'fine', text: 'Open the app once (your codespace, Ports tab, port 8501), copy the address from the browser and paste it here: it ends in -8501.app.github.dev. On the Mac: http://localhost:8501. Kept in this browser only.' }),
     el('div', { class: 'row' }, input, save), said));
   return box;
 }
