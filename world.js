@@ -561,18 +561,25 @@ function nowBox(id, data, now, say) {
   // event is answered once its session works again, so the session's words win then too (the owner, 2026-12-12: "I
   // already answered the question and it's running some tests, no?").
   const answered = Boolean(s && !stale && s.state === 'working' && last && (last.kind === 'needs_me' || last.needs_me) && checked > last.date.getTime());
-  const fromSession = Boolean(s && !stale && (s.did || s.doing) && (!last || answered || utc(s.since) > last.date.getTime()));
+  // The lookout's look is newer than the last event (an event after it drops the look, lookOutdated), so its words are.
+  const fromSession = Boolean(s && !stale && (s.did || s.doing) && (!last || answered || utc(s.since) > last.date.getTime() || checked > last.date.getTime()));
   const when = answered ? new Date(checked) : waiting || fromSession ? new Date(utc(s.since)) : last ? last.date : null;
   const box = el('div', { class: `now${waiting ? ' now-waiting' : ''}` });
+  // A state the lookout sees shows since when it holds ("since 02:11"), not how long ago something happened (the owner,
+  // 2026-12-13: "how can it even be 21 min ago?" while the lookout had looked 2 minutes before).
+  const lasting = (waiting || fromSession) && !answered;
   box.append(el('div', { class: 'now-head' }, el('span', { class: `badge ${st.cls}`, text: `${st.icon} ${st.word}` }),
-    when && !Number.isNaN(when.getTime()) ? el('span', { class: 'when', text: ago(when) }) : null));
+    when && !Number.isNaN(when.getTime()) ? el('span', { class: 'when', text: lasting ? `since ${lockTime(when.getTime())}` : ago(when),
+      title: lasting && !stale ? `The lookout last looked at ${lockTime(checked)}` : '' }) : null));
   const exact = waiting ? s.needs || 'an approval or an answer' : fromSession ? s.did || s.doing : say || 'Not started yet.';
   // The Stargazer's plain sentence (D54, Haiku) while it is newer than the words it would replace; the exact words stay
   // as the hover tip. A waiting session's ask is always shown exactly.
   const plain = data.roadmap && data.roadmap.plain ? data.roadmap.plain[id] : '';
   const planAt = data.roadmap ? utc(data.roadmap.checked) : NaN;
+  // The session's own words win when the lookout wrote them after the Stargazer's sentence (its file is saved when a
+  // summary changes, or every 30 minutes).
   const usePlain = Boolean(plain && !waiting && planAt >= (when && !Number.isNaN(when.getTime()) ? when.getTime() - 60000 : 0)
-    && !answered);
+    && !answered && !(fromSession && checked > planAt));
   // The progress bar right under the state (D61).
   const bar = progressBar(id, data);
   if (bar) box.append(bar);
