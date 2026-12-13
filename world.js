@@ -584,10 +584,15 @@ function nowBox(id, data, now, say) {
   const bar = progressBar(id, data);
   if (bar) box.append(bar);
   box.append(el('p', { class: 'now-text', title: usePlain ? exact : '' }, waiting ? el('strong', { text: 'It asks: ' }) : null, usePlain ? plain : exact));
-  if (s) {
-    // Only the link: the word beside it ("running now") was taken away (the owner, 2026-12-13).
+  // Only the link: the word beside it ("running now") was taken away (the owner, 2026-12-13). The link does not need a
+  // fresh look: the lookout's last look (even one an event made outdated), else the roster's session (the owner,
+  // 2026-12-13: "the its session link is gone for Lion's mane and Turkey tail").
+  const anyLook = looked && looked.sessions[id] && /^session_[A-Za-z0-9]+$/.test(looked.sessions[id].session || '') ? looked.sessions[id].session : '';
+  const rosterSession = ((data.roster && data.roster.sessions) || {})[id];
+  const link = s ? s.session : anyLook || (rosterSession && /^session_[A-Za-z0-9]+$/.test(rosterSession.session || '') ? rosterSession.session : '');
+  if (link) {
     box.append(el('div', { class: 'now-foot' },
-      pill(`https://claude.ai/code/${s.session}`, waiting ? '✋' : '◉', waiting ? 'Answer in its session' : 'Its session', waiting ? 'hot' : '')));
+      pill(`https://claude.ai/code/${link}`, waiting ? '✋' : '◉', waiting ? 'Answer in its session' : 'Its session', waiting ? 'hot' : '')));
   }
   return box;
 }
