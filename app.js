@@ -972,11 +972,23 @@ function startPrompt(id, card, words) {
 /** Start a mushroom: a Start note that Honey fungus's permanent session turns into a session (D29). Below it, the
  *  start prompt to paste into Claude by hand, for when Honey fungus is not listening, and to start Honey fungus itself
  *  (D28): Start copies the prompt and opens claude.ai/code; the desktop app opens an empty session, so paste with ⌘V. */
+/** The roster's sessions that still run: a session the lookout lately saw finished or failed has ended for good, its
+ *  note watcher with it, so nothing reads its mailbox (2026-12-13: Hat thrower's session of 12 December had finished,
+ *  and Start put the job in its mailbox instead of starting a new session). */
+function liveSessions(data) {
+  const all = (data.roster && data.roster.sessions) || {};
+  const looked = data.looked && data.looked.sessions && Date.now() - utc(data.looked.checked) < LOOKOUT_STALE_MINUTES * 60000 ? data.looked.sessions : {};
+  return Object.fromEntries(Object.entries(all).filter(([aid, sess]) => {
+    const l = looked[aid];
+    return !(l && ['finished', 'failed'].includes(l.state) && (!l.session || l.session === sess.session));
+  }));
+}
+
 function startForm(id, data, cardId) {
   const info = agentInfo(id);
   const base = info.id;
   const self = base === 'honey-fungus';
-  const sessions = data.roster.sessions || {};
+  const sessions = liveSessions(data);
   const mine = (aid) => Boolean(aid) && agentInfo(aid).id === base;
   // A card a running session holds is not offered: a second session on it would collide. Open cards first.
   const busy = data.cards.filter((c) => c.state === 'taken' && mine(c.takenBy) && sessions[c.takenBy]);
@@ -1504,7 +1516,7 @@ function askCard(a) {
  *  thrower no unfinished review or fix card), for a mushroom with no running session; a running Oyster takes review
  *  cards itself but never a Mac job. They stay in For you until the card is taken: no Hide, so none is forgotten. */
 function startJobs(data) {
-  const running = new Set(Object.keys((data.roster && data.roster.sessions) || {}).map((a) => a.replace(/-\d+$/, '')));
+  const running = new Set(Object.keys(liveSessions(data)).map((a) => a.replace(/-\d+$/, '')));
   const base = (a) => a.replace(/-\d+$/, '');
   return (data.cards || []).filter((c) => c.state === 'open' && !c.parts['Wait for'] && !cardUnmet(c, data.cards).length
     && base(c.for) !== 'honey-fungus'
