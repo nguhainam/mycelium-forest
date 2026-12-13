@@ -585,10 +585,9 @@ function nowBox(id, data, now, say) {
   if (bar) box.append(bar);
   box.append(el('p', { class: 'now-text', title: usePlain ? exact : '' }, waiting ? el('strong', { text: 'It asks: ' }) : null, usePlain ? plain : exact));
   if (s) {
-    const word = stale ? '⚠ not looked at lately' : (NOW[s.state] || NOW.unknown).foot;
+    // Only the link: the word beside it ("running now") was taken away (the owner, 2026-12-13).
     box.append(el('div', { class: 'now-foot' },
-      pill(`https://claude.ai/code/${s.session}`, waiting ? '✋' : '◉', waiting ? 'Answer in its session' : 'Its session', waiting ? 'hot' : ''),
-      word ? el('span', { class: 'when', text: word }) : null));
+      pill(`https://claude.ai/code/${s.session}`, waiting ? '✋' : '◉', waiting ? 'Answer in its session' : 'Its session', waiting ? 'hot' : '')));
   }
   return box;
 }
