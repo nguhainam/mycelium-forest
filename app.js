@@ -361,7 +361,7 @@ class DemoSource {
       if (n.state !== 'open' || Date.now() - n.created < 6000) continue;
       n.state = 'closed';
       n.closed = new Date();
-      const who = handler(parseNote(n).fields);
+      const who = handler(parseNote(n).fields, n.labels);
       n.replies.push({ text: who === 'honey-fungus'
         ? 'Demo: this is where the answer appears, in about a minute in real use. Honey fungus reads the whole conversation first, so it remembers what was said.'
         : `${agentLabel(who)}: Demo: in real use I read this while I run (every 10 minutes while I wait for you), or at my next start, and answer here.`, date: new Date(), url: n.url });
@@ -625,9 +625,16 @@ function parseNote(n) {
 
 /** Whom a conversation is with: Honey fungus for help and model notes and its own, otherwise the mushroom it is for.
  *  A note for a mushroom goes straight into its mailbox (D40); Honey fungus passes on only one without the label. */
-function handler(fields) {
+function handler(fields, labels) {
   const agent = fields.agent || 'honey-fungus';
-  return ['help', 'model', 'start'].includes(fields.kind) || agentInfo(agent).id === 'honey-fungus' ? 'honey-fungus' : agent;
+  if (['help', 'model', 'start'].includes(fields.kind) || agentInfo(agent).id === 'honey-fungus') return 'honey-fungus';
+  // D62: the owner's answer to a Fly agaric proposal goes to Honey fungus, who writes it into pixel's plan, unless Fly
+  // agaric still runs (then its mailbox, label `waiting`). A sent note says which by its label; a new one by the roster.
+  if (agentInfo(agent).id === 'fly-agaric' && ['answer', 'reply'].includes(fields.kind)) {
+    const toHoney = labels ? !labels.includes('waiting') : !(World.data && liveSessions(World.data)[agent]);
+    if (toHoney) return 'honey-fungus';
+  }
+  return agent;
 }
 
 /** Notes the website puts straight into a mushroom's mailbox (label `waiting`), so the mushroom's own watcher reads
@@ -665,7 +672,7 @@ function listening() {
 function noteState(n) {
   if (n.state !== 'open') return { icon: '✓', word: 'Handled', cls: 'st-done' };
   if ((n.labels || []).includes('waiting')) {
-    const who = handler(n.fields || {});
+    const who = handler(n.fields || {}, n.labels);
     if (stuck(n)) return { icon: '⚠', word: `${agentLabel(who)} has not picked it up`, cls: 'st-needs' };
     const d = typeof World !== 'undefined' ? World.data : null;
     if (d && d.roster && !liveSessions(d)[who]) {
@@ -682,7 +689,7 @@ function noteState(n) {
 const STUCK_MINUTES = 5;
 function stuck(n) {
   if (n.state !== 'open' || !(n.labels || []).includes('waiting')) return null;
-  const who = handler(n.fields || {});
+  const who = handler(n.fields || {}, n.labels);
   const data = typeof World !== 'undefined' ? World.data : null;
   const session = data && data.roster && data.roster.sessions ? data.roster.sessions[who] : null;
   if (!session) return null;
@@ -1365,7 +1372,7 @@ function conversation(n, notes, form) {
   }
   const words = textBox('Your reply');
   const agent = n.fields.agent || 'honey-fungus';
-  const to = handler(n.fields);
+  const to = handler(n.fields, n.labels);
   box.append(el('details', { class: 'reply-box' }, el('summary', { text: `Reply to ${agentLabel(to)}` }),
     el('div', { class: 'form' }, words, sendButton('Send reply', () => {
       const text = words.value.trim();
@@ -1432,10 +1439,10 @@ function latestReply(n, notes) {
  *  an answer to Lion's mane, but it's still waiting"). One tap sends the Start note that has it read its mailbox. */
 function startToRead(n) {
   const d = typeof World !== 'undefined' ? World.data : null;
-  const who = handler(n.fields || {});
+  const who = handler(n.fields || {}, n.labels);
   if (!d || !d.connected || n.state !== 'open' || !(n.labels || []).includes('waiting') || who === 'honey-fungus' || liveSessions(d)[who]) return null;
   const base = agentInfo(who).id;
-  const pending = (d.notes || []).find((x) => x.state === 'open' && x.fields.kind === 'start' && handler(x.fields) === who);
+  const pending = (d.notes || []).find((x) => x.state === 'open' && x.fields.kind === 'start' && handler(x.fields, x.labels) === who);
   if (pending) return el('p', { class: 'fine', text: `Starting ${agentLabel(who)} (note #${pending.number}): it reads this note first.` });
   const send = sendButton(`Start ${agentLabel(who)} to read it`, () => {
     const fields = { kind: 'start', agent: who, task: 'new', model: d.roster.models[base] || '',
@@ -1461,7 +1468,7 @@ function noteItem(n, notes) {
         el('span', { class: 'when', text: ` ${ago(n.created)}` })),
       last ? el('span', { class: 'note-last' }, el('strong', { text: `${agentLabel(last.who)}: ` }), last.line) : null)));
   const asleep = stuck(n) || (threads(notes).followUps.get(n.number) || []).map(stuck).find(Boolean);
-  if (asleep) fold.append(wakeHint(asleep, handler(f)));
+  if (asleep) fold.append(wakeHint(asleep, handler(f, n.labels)));
   fold.append(conversation(n, notes, null));
   const wake = startToRead(n);
   if (wake) fold.append(wake);
@@ -1758,7 +1765,7 @@ function wokeByNote(id, data, now) {
   if (!liveSessions(data)[id]) return null;
   const mine = data.events.filter((e) => e.agent === id);
   const last = mine[mine.length - 1];
-  return (data.notes || []).find((n) => n.closed && !isArchived(n) && handler(n.fields || {}) === id &&
+  return (data.notes || []).find((n) => n.closed && !isArchived(n) && handler(n.fields || {}, n.labels) === id &&
     ['message', 'answer', 'reply'].includes((n.fields || {}).kind) &&
     now - n.closed < WOKE_MINUTES * 60000 && (!last || n.closed > last.date)) || null;
 }

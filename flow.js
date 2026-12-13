@@ -36,13 +36,19 @@ const FLOW_RESEARCH = [
     text: 'On Sunday after the analyse job, with the weekly card; on the first Sunday of a month also the monthly one. You get "Lion\'s mane: a job waits for your Start".',
     pass: '' },
   { who: 'lions-mane', title: 'Lion\'s mane writes the digest',
-    text: 'The weekly digest (/weekly) or monthly report in Game-Research; a study when a card asks for one.',
-    pass: 'findings → Fly agaric (a card and a hand-off)' },
+    text: 'The weekly digest (/weekly) or the monthly report (/monthly) in Game-Research; you read it in its window (Weekly analyses) and in the Game research app. A week is a small sample, so it hands on only what stands out (D62): a wish or complaint pixel has no feature for (or only later) that at least 5 people raised that week, or at least 3 people and twice its usual weekly number. After the monthly report it always hands on its opportunity ranking.',
+    pass: 'a card for each topic that stands out, and one after each monthly report → Fly agaric (none in a quiet week)' },
   { who: 'fly-agaric', title: 'Fly agaric turns findings into proposals',
-    text: 'Checks the research against pixel\'s plan (also before a milestone starts) and writes proposals. It never changes pixel.',
-    pass: 'proposals → you (Needs you)' },
+    text: 'Also before every pixel milestone: Honey fungus writes its card together with the milestone card. It weighs the research of the last 12 months (strong evidence) and uses the newest digest only to say what changed. One proposal per topic: what game makers want (people and links), the change for pixel (a feature ID, or a new row), which milestone and what it would push back, and how sure. It skips what you already said no to, unless twice as many people ask now. It never changes pixel, and it ends without waiting for your answer.',
+    pass: 'proposals → you (For you)' },
   { who: 'you', title: 'You decide',
-    text: 'What goes into pixel\'s plan; Turkey tail builds it in a milestone.',
+    text: 'In For you, per proposal: Now (the next milestone, or the running one if you say so), Later (a milestone you name), or Not at all.',
+    pass: 'your answer → Honey fungus, within about 30 seconds' },
+  { who: 'honey-fungus', title: 'Honey fungus writes it into pixel\'s plan',
+    text: 'For Now and Later: one documents-only pull request in pixel, merged straight away (pixel\'s rule for documents): the new or changed feature row in its milestone, the milestone\'s steps, a decision record that links the proposal, a line in the change log. Every answer, No included, goes into findings/proposals.md, so nothing is proposed twice.',
+    pass: 'the plan → Turkey tail\'s milestone card; only for the running milestone, and only if you said so: a build card → Turkey tail' },
+  { who: 'turkey-tail', title: 'Turkey tail builds it',
+    text: 'Normally as part of its milestone: Honey fungus writes the milestone card from pixel\'s plan, so the new row is in it. A build card for the running milestone it takes after its current step, and asks you first if the milestone\'s permission record does not cover it. Oyster reviews it like every step.',
     pass: '' },
 ];
 
@@ -63,7 +69,7 @@ const FLOW_STARTS = [
   ['Oyster', 'Once per milestone, at its first review card (then it stays on); a Start for each Mac job (full run, unsteady tests)', 'Start when you get "Oyster: a review waits for your Start"'],
   ['Hat thrower', 'Once per milestone, at its first ready speed card (then it stays on, D56)', 'Start when you get "Hat thrower: a job waits for your Start"; allow the Mac'],
   ['Lion\'s mane', 'Sundays after the analyse job', 'Start with the weekly card'],
-  ['Fly agaric', 'When Lion\'s mane hands on, or before a milestone', 'Start when you get its notification'],
+  ['Fly agaric', 'Before each milestone, once a month, and when a weekly topic stands out (D62)', 'Start when you get "Fly agaric: a job waits for your Start"; your answers to its proposals go to Honey fungus, so it need not stay on'],
   ['Lookout, Stargazer', 'Never', 'Honey fungus starts them and starts new ones when they stop or get long'],
 ];
 
@@ -77,7 +83,7 @@ const FLOW_COST = [
   ['Hat thrower', 'Sonnet', 'A few minutes per measurement', 1, 'The Mac runs (hours) wait in the background without the model.'],
   ['Stargazer', 'Haiku', 'At most every 15 minutes', 1, 'Only when cards or events change.'],
   ['Lion\'s mane', 'Sonnet', 'Weekly, monthly', 1, ''],
-  ['Fly agaric', 'Sonnet', 'Per milestone or digest', 1, ''],
+  ['Fly agaric', 'Sonnet', 'Per milestone, per month, and rarely after a week', 1, ''],
   ['Analyse job (Game-Research)', 'Haiku', 'Weekly, Sunday 06:00', 1, 'GitHub Actions, logged in with your plan.'],
   ['Watchers, sender, clocks, collecting', 'No model', 'Every 30 seconds to weekly', 0, 'Scripts; GitHub Actions within its free minutes.'],
 ];
@@ -155,7 +161,7 @@ function openFlow() {
   const milestone = flowSection('A pixel milestone, step by step', 'Steps 2 to 5 repeat for every step of the milestone.', flowSteps(FLOW_MILESTONE));
   milestone.open = true;
   body.append(milestone);
-  body.append(flowSection('Research, every week', '', flowSteps(FLOW_RESEARCH)));
+  body.append(flowSection('Research, every week', 'Steps 4 to 7 run only when something stands out, once a month, and before each pixel milestone.', flowSteps(FLOW_RESEARCH)));
 
   const starts = el('div', { class: 'flow-rows' });
   for (const [who, when, how] of FLOW_STARTS) {

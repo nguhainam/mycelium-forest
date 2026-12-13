@@ -379,7 +379,7 @@ function stateKeyFor(id, data, now) {
   // Its session waits in its own chat for an approval or an answer, as the lookout saw it lately (D52).
   const look = data.looked && data.looked.sessions && data.looked.sessions[id];
   if (look && look.state === 'waiting' && Date.now() - utc(data.looked.checked) < LOOKOUT_STALE_MINUTES * 60000 && !lookOutdated(id, data)) return 'needs_me';
-  if ((data.notes || []).some((n) => handler(n.fields || {}) === id && stuck(n))) return 'asleep';
+  if ((data.notes || []).some((n) => handler(n.fields || {}, n.labels) === id && stuck(n))) return 'asleep';
   // It handled one of your notes after its last event, so it is awake and acting on it (wokeByNote).
   const resting = ['report', 'pr_merged', 'handoff', 'idle', 'mac_free', 'quiet', 'needs_me', 'none'];
   const woke = wokeByNote(id, data, now);
@@ -395,7 +395,7 @@ function stateKeyFor(id, data, now) {
   // (2026-12-12: it showed Working for an hour after answering note #41); only a note of its still open is work.
   if (id === 'honey-fungus' && !['blocked', 'tests_failed'].includes(key) && data.roster.sessions &&
       data.roster.sessions['honey-fungus'] && honeyAwake(data).awake) {
-    const busy = (data.notes || []).some((n) => n.state === 'open' && !isArchived(n) && handler(n.fields || {}) === id);
+    const busy = (data.notes || []).some((n) => n.state === 'open' && !isArchived(n) && handler(n.fields || {}, n.labels) === id);
     return busy ? 'working' : 'listening';
   }
   if (resting.includes(key) && woke) return 'working';
