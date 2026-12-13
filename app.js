@@ -688,7 +688,7 @@ function mailboxDeaf(who) {
   const data = typeof World !== 'undefined' ? World.data : null;
   const looked = data && data.looked && data.looked.sessions && Date.now() - utc(data.looked.checked) < LOOKOUT_STALE_MINUTES * 60000 ? data.looked.sessions : {};
   const l = looked[who];
-  return Boolean(l && ['waiting', 'finished', 'failed'].includes(l.state));
+  return Boolean(l && ['waiting', 'finished', 'failed'].includes(l.state) && !lookOutdated(who, data));
 }
 
 /** The line that wakes a sleeping mushroom and has it read its mailbox. */
@@ -995,7 +995,7 @@ function liveSessions(data) {
   const looked = data.looked && data.looked.sessions && Date.now() - utc(data.looked.checked) < LOOKOUT_STALE_MINUTES * 60000 ? data.looked.sessions : {};
   return Object.fromEntries(Object.entries(all).filter(([aid, sess]) => {
     const l = looked[aid];
-    return !(l && ['finished', 'failed'].includes(l.state) && (!l.session || l.session === sess.session));
+    return !(l && ['finished', 'failed'].includes(l.state) && (!l.session || l.session === sess.session) && !lookOutdated(aid, data));
   }));
 }
 
@@ -1495,7 +1495,7 @@ function sessionAsks(data) {
     out.set(about, { key, agent: about, from: e.agent, text: e.text, date: e.date });
   });
   for (const [agent, s] of Object.entries(looked)) {
-    if (s.state !== 'waiting') continue;
+    if (s.state !== 'waiting' || lookOutdated(agent, data)) continue;
     const had = out.get(agent);
     const key = had ? had.key : `look|${agent}|${s.since}`;
     if (hidden.has(key)) continue;
@@ -1763,7 +1763,7 @@ function agentPanel(id, data) {
   const body = el('div', { class: 'agent-panel' });
   const base = info.id;
   const looked = data.looked && data.looked.sessions ? data.looked : null;
-  const look = looked && looked.sessions[id] && now - utc(looked.checked) < LOOKOUT_STALE_MINUTES * 60000 ? looked.sessions[id] : null;
+  const look = looked && looked.sessions[id] && now - utc(looked.checked) < LOOKOUT_STALE_MINUTES * 60000 && !lookOutdated(id, data) ? looked.sessions[id] : null;
 
   // 1. The status: its state, where it runs, and what its Claude session is doing (the lookout, D52).
   const head = el('p', { class: 'agent-state' }, el('span', { class: `badge ${state.cls}`, text: `${state.icon} ${state.word}` }));

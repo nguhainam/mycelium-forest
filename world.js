@@ -378,7 +378,7 @@ function stateKeyFor(id, data, now) {
   if (needs) return 'needs_me';
   // Its session waits in its own chat for an approval or an answer, as the lookout saw it lately (D52).
   const look = data.looked && data.looked.sessions && data.looked.sessions[id];
-  if (look && look.state === 'waiting' && Date.now() - utc(data.looked.checked) < LOOKOUT_STALE_MINUTES * 60000) return 'needs_me';
+  if (look && look.state === 'waiting' && Date.now() - utc(data.looked.checked) < LOOKOUT_STALE_MINUTES * 60000 && !lookOutdated(id, data)) return 'needs_me';
   if ((data.notes || []).some((n) => handler(n.fields || {}) === id && stuck(n))) return 'asleep';
   // It handled one of your notes after its last event, so it is awake and acting on it (wokeByNote).
   const resting = ['report', 'pr_merged', 'handoff', 'idle', 'mac_free', 'quiet', 'needs_me', 'none'];
@@ -536,6 +536,15 @@ const NOW = {
 };
 const LOOKOUT_STALE_MINUTES = 45;
 
+/** The lookout's line about a mushroom is out of date once the mushroom wrote an event after the lookout's look
+ *  (2026-12-13: Turkey tail 1 showed "waits for a Bash approval" from 00:55 after it went on at 01:12): the newer
+ *  word wins until the lookout looks again. */
+function lookOutdated(id, data) {
+  const at = data && data.looked ? utc(data.looked.checked) : NaN;
+  if (Number.isNaN(at)) return false;
+  return (data.events || []).some((e) => e.agent === id && e.kind !== 'mac_free' && e.date && +e.date > at + 60000);
+}
+
 /** The box under a chamber (D52): its state as the header with the time, one line of what it does or asks, and its
  *  session's link with what the session is doing. The name plate above holds only the name. say: chamberSay's line. */
 function nowBox(id, data, now, say) {
@@ -543,7 +552,7 @@ function nowBox(id, data, now, say) {
   const st = STATES[key] || STATES.working;
   const { last } = agentStateKey(id, data.events, now);
   const looked = data.looked && data.looked.sessions ? data.looked : null;
-  const raw = looked ? looked.sessions[id] : null;
+  const raw = looked && !lookOutdated(id, data) ? looked.sessions[id] : null;
   const s = raw && /^session_[A-Za-z0-9]+$/.test(raw.session || '') ? raw : null;
   const checked = looked ? utc(looked.checked) : NaN;
   const stale = !(now - checked < LOOKOUT_STALE_MINUTES * 60000);
