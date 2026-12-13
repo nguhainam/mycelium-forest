@@ -218,9 +218,9 @@ body.booting .world { opacity: 0; }
 .now-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
 .now-head .badge { font-size: 0.64rem; }
 .now .when { color: #b8a888; font-size: 0.66rem; white-space: nowrap; }
-.now-text { margin: 0; font-size: 0.74rem; line-height: 1.35; overflow-wrap: anywhere; }
+.now-text { margin: 0; font-size: 0.74rem; line-height: 1.35; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 5; overflow: hidden; }
 .now-waiting { border-color: var(--gold); box-shadow: 0 0 0 1px var(--gold); }
-.now-waiting .now-text { color: #fff1c8; }
+.now-waiting .now-text { color: #fff1c8; -webkit-line-clamp: 6; }
 .now.news { animation: news 2.4s ease-out 1; }
 .chamber canvas { display: block; max-width: 100%; filter: drop-shadow(0 3px 0 rgba(0, 0, 0, 0.35)); transition: transform 0.12s; }
 .chamber:hover canvas, .obj:hover canvas { transform: translateY(-2px); }
@@ -483,6 +483,9 @@ p.a-q, p.a-a { margin: 0; }
   .cell.hub { grid-column: 1 / -1; order: -1; }
   .surface { height: 220px; }
   .plate.small { flex-direction: column; gap: 3px; padding: 4px 6px; }
+  /* Further out on a phone, so the three plates of one width keep equal gaps and the same distance to the edges. */
+  #obj-letters { left: calc(100% / 6); }
+  #obj-mac { left: calc(500% / 6); }
   .plate.small .name { font-size: 0.66rem; }
   .brand h1 { font-size: 0.95rem; }
   .sub { font-size: 0.7rem; }
@@ -793,9 +796,7 @@ p.a-q, p.a-a { margin: 0; }
 .now .pill-out { color: #c9b48a; }
 .now .pill.hot { background: #ffd76e; border-color: #ffd76e; color: #2b2118; }
 .now .pill.hot .pill-out { color: #6b4a2f; }
-.now-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 8px; margin-top: auto; }
-/* The box that measures the biggest content (sizeNowBoxes): laid out, never seen. */
-.now-probe { position: absolute; visibility: hidden; pointer-events: none; }
+.now-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 8px; }
 
 /* The mushroom's window, tidied (D52). */
 .agent-panel .agent-state { margin: 0 0 4px; }

@@ -475,7 +475,6 @@ function buildWorld(data) {
     for (const room of World.rooms.filter((r) => r.character)) updateChamber(room, data, now);
     updateDeep(data);
     buildFloor(data);
-    sizeNowBoxes();
     frame();
     return;
   }
@@ -584,10 +583,7 @@ function nowBox(id, data, now, say) {
   // The progress bar right under the state (D61).
   const bar = progressBar(id, data);
   if (bar) box.append(bar);
-  const shown = usePlain ? plain : exact;
-  const room = NOW_TEXT_MAX - (waiting ? 9 : 0);
-  const fits = shown.length <= room ? shown : `${shown.slice(0, room - 1).replace(/\s+\S*$/, '')}…`;
-  box.append(el('p', { class: 'now-text', title: usePlain ? exact : fits !== shown ? shown : '' }, waiting ? el('strong', { text: 'It asks: ' }) : null, fits));
+  box.append(el('p', { class: 'now-text', title: usePlain ? exact : '' }, waiting ? el('strong', { text: 'It asks: ' }) : null, usePlain ? plain : exact));
   if (s) {
     const word = stale ? '⚠ not looked at lately' : (NOW[s.state] || NOW.unknown).foot;
     box.append(el('div', { class: 'now-foot' },
@@ -617,35 +613,6 @@ function progressBar(id, data) {
   fill.style.clipPath = `inset(0 ${100 - pct}% 0 0)`;
   return el('div', { class: 'pbar', role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': String(pct),
     'aria-label': `${agentLabel(id)}'s job` }, fill);
-}
-
-/** The longest text a box can hold: every source is at most 120 characters (events, the lookout's summaries, the
- *  Stargazer's sentence), plus a short lead such as "It asks: ". Longer text is shortened at a word (the whole of it
- *  stays in the hover tip and in the mushroom's window). */
-const NOW_TEXT_MAX = 130;
-const NOW_PROBE = 'It asks: approve the command that rebuilds the render server tests after the change, then answer whether to keep the old meshes.';
-
-/** Every chamber's box is the same size (the owner, 2026-12-13: "einheitlich", a fixed size that shows all of its
- *  content, also when there is less): as tall as the tallest one would be with the longest text, a progress bar and the
- *  session's link, at the current width. Called after each draw and on resize. */
-function sizeNowBoxes() {
-  const boxes = [...document.querySelectorAll('#chambers .now')];
-  if (!boxes.length) return;
-  for (const b of boxes) { b.style.height = ''; b.style.width = ''; }
-  // The same width too: on a phone Honey fungus's cell spans the row, its box stays as wide as the others.
-  const narrow = Math.floor(Math.min(...boxes.map((b) => b.getBoundingClientRect().width)));
-  for (const b of boxes) b.style.width = `${narrow}px`;
-  const host = boxes[0].parentElement;
-  const probe = el('div', { class: 'now now-waiting now-probe', 'aria-hidden': 'true' },
-    el('div', { class: 'now-head' }, el('span', { class: 'badge st-needs', text: '! Needs you' }), el('span', { class: 'when', text: 'since 11.12. 22:39' })),
-    el('div', { class: 'pbar' }),
-    el('p', { class: 'now-text' }, NOW_PROBE.padEnd(NOW_TEXT_MAX, ' x').slice(0, NOW_TEXT_MAX)),
-    el('div', { class: 'now-foot' }, el('span', { class: 'pill hot', text: '✋ Answer in its session ↗' }), el('span', { class: 'when', text: 'not looked at lately' })));
-  probe.style.width = `${narrow}px`;
-  host.append(probe);
-  const tallest = Math.ceil(Math.max(probe.getBoundingClientRect().height, ...boxes.map((b) => b.getBoundingClientRect().height)));
-  probe.remove();
-  for (const b of boxes) b.style.height = `${tallest}px`;
 }
 
 /** The line under a mushroom's plate. */
@@ -754,12 +721,7 @@ function buildFloor(data) {
     box.onclick = () => { World.opener = box; open(); };
     World.objects.push({ kind, canvas, state });
   }
-  // The Mother Tree's plate is as big as the Spores' and the Mac's (the owner, 2026-12-12), though it has no chip.
-  const tp = $('tree').querySelector('.plate');
-  tp.style.minWidth = ''; tp.style.minHeight = '';
-  const sizes = spec.map(([id]) => $(id).querySelector('.plate').getBoundingClientRect());
-  tp.style.minWidth = `${Math.max(...sizes.map((r) => r.width))}px`;
-  tp.style.minHeight = `${Math.max(...sizes.map((r) => r.height))}px`;
+  sizeFloorPlates();
   updateHudLetters(data);
 }
 
@@ -804,13 +766,27 @@ function markNeedsSeen() {
 }
 
 /** Sizes chambers to whole-pixel scales and redraws the background to fit. */
+/** The three plates on the floor in one size; see buildFloor. Also on resize: a phone's plates stack their words. */
+function sizeFloorPlates() {
+  // The three plates on the floor are one size (the owner, 2026-12-12: the Mother Tree's as big as the others, though
+  // it has no chip; 2026-12-13: the same distance between them, symmetrical): the widest one's width and the tallest
+  // one's height. Their centres are evenly spaced (style.css), so the gaps are equal too.
+  const plates = ['obj-letters', 'tree', 'obj-mac'].map((id) => $(id).querySelector('.plate'));
+  for (const q of plates) { q.style.minWidth = ''; q.style.minHeight = ''; }
+  const sizes = plates.map((q) => q.getBoundingClientRect());
+  for (const q of plates) {
+    q.style.minWidth = `${Math.ceil(Math.max(...sizes.map((r) => r.width)))}px`;
+    q.style.minHeight = `${Math.ceil(Math.max(...sizes.map((r) => r.height)))}px`;
+  }
+}
+
 function layoutWorld() {
   for (const r of World.rooms) {
     const scale = Math.max(2, Math.min(5, Math.floor((r.el.clientWidth - 8) / CHAMBER.w)));
     r.canvas.style.width = `${CHAMBER.w * scale}px`;
     r.canvas.style.height = `${CHAMBER.h * scale}px`;
   }
-  sizeNowBoxes();
+  sizeFloorPlates();
   requestAnimationFrame(drawBackgroundStatic);
 }
 
@@ -867,12 +843,13 @@ function drawBackgroundStatic() {
   }
   // The Mother Tree (the owner). No roots drawn below it (the owner, 2026-12-13): the mycelium threads start there.
   const tree = $('tree').getBoundingClientRect();
-  const tx = Math.round((tree.left + tree.width / 2 - wr.left) / WORLD_SCALE);
+  // The trunk is drawn centred on the plate, which stays exactly between the Spores and the Mac (the owner,
+  // 2026-12-13: symmetrical): 7 world pixels wide when the centre falls near a pixel's middle, else 6.
+  const cx = (tree.left + tree.width / 2 - wr.left) / WORLD_SCALE;
+  const odd = cx - Math.floor(cx) >= 0.25 && cx - Math.floor(cx) < 0.75;
+  const tx = odd ? Math.floor(cx) : Math.round(cx);
   const leaf = tod === 'night' ? ['#1f3a2a', '#2c4d36', '#3b6244'] : ['#3d6b2f', '#4f8a3a', '#6fae4a'];
-  // The plate sits exactly under the trunk as drawn (whole world pixels), not under the rounded-off box.
-  const tp = $('tree').querySelector('.plate');
-  tp.style.marginLeft = `${wr.left + (tx + 0.5) * WORLD_SCALE - (tree.left + tree.width / 2)}px`;
-  px(g, tx - 3, groundY - 26, '#5a3c26', 7, 26);
+  px(g, tx - 3, groundY - 26, '#5a3c26', odd ? 7 : 6, 26);
   px(g, tx - 1, groundY - 26, '#7a5536', 2, 26);
   for (const [dx, dy, rr] of [[0, -40, 15], [-13, -32, 11], [13, -33, 11], [-6, -48, 10], [7, -47, 10]]) {
     for (let y = -rr; y <= rr; y++) {
@@ -1043,8 +1020,6 @@ function start() {
 }
 
 let resizeTimer = null;
-// The pixel font can arrive after the first draw and change how much a line holds.
-if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => sizeNowBoxes());
 window.addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(layoutWorld, 150); });
 // The sky follows the clock: redraw it every ten minutes.
 setInterval(() => { if (World.data && timeOfDay() !== World.tod) drawBackgroundStatic(); }, 600000);
