@@ -674,8 +674,21 @@ function stuck(n) {
   const who = handler(n.fields || {});
   const data = typeof World !== 'undefined' ? World.data : null;
   const session = data && data.roster && data.roster.sessions ? data.roster.sessions[who] : null;
-  if (!session || Date.now() - n.created < STUCK_MINUTES * 60000) return null;
+  if (!session) return null;
+  // The lookout sees its session waiting in its own chat, or ended: its note watcher is off, so no wait is needed
+  // (2026-12-13: Turkey tail 1 waited in its session for the Mac to wake, and a Message sat in its mailbox).
+  if (mailboxDeaf(who)) return session;
+  if (Date.now() - n.created < STUCK_MINUTES * 60000) return null;
   return session;
+}
+
+/** Its session, as the lookout lately saw it, waits in its own chat (a question or an approval) or has ended: nothing
+ *  reads its mailbox until it goes on in that chat. */
+function mailboxDeaf(who) {
+  const data = typeof World !== 'undefined' ? World.data : null;
+  const looked = data && data.looked && data.looked.sessions && Date.now() - utc(data.looked.checked) < LOOKOUT_STALE_MINUTES * 60000 ? data.looked.sessions : {};
+  const l = looked[who];
+  return Boolean(l && ['waiting', 'finished', 'failed'].includes(l.state));
 }
 
 /** The line that wakes a sleeping mushroom and has it read its mailbox. */
@@ -687,7 +700,7 @@ function wakeHint(session, who) {
     try { await navigator.clipboard.writeText(WAKE_LINE); copy.textContent = 'Copied ✓'; } catch { copy.textContent = 'Copy failed: select the line'; }
   });
   return el('div', { class: 'wake' },
-    el('p', {}, el('strong', { text: `${agentLabel(who)} seems asleep. ` }),
+    el('p', {}, el('strong', { text: mailboxDeaf(who) ? `${agentLabel(who)} waits in its own session. ` : `${agentLabel(who)} seems asleep. ` }),
       'Its session has not read this note. Open it, paste this line and send it:'),
     el('p', { class: 'pre wake-line', text: WAKE_LINE }),
     el('p', { class: 'row' }, copy, safeLink(session.url, `Open ${agentLabel(who)}'s session ↗`)));
@@ -721,7 +734,9 @@ function sendButton(label, collect) {
       const running = World.data && World.data.roster && (World.data.roster.sessions || {})[who];
       showBanner(r.demo ? 'Demo: the note is shown in the Spores under "From you", but nothing was sent.'
         : mailbox && (r.labels || []).includes('waiting')
-          ? running
+          ? running && mailboxDeaf(who)
+            ? `Sent as note #${r.number} into ${agentLabel(who)}'s mailbox, but ${agentLabel(who)} waits in its own session and does not read its mailbox now: open its session and send the line shown with the note (Spores → From you).`
+          : running
             ? `Sent as note #${r.number} into ${agentLabel(who)}'s mailbox: it reads it within about a minute; the note shows "Handled" when it is done.`
             : `Sent as note #${r.number} into ${agentLabel(who)}'s mailbox. ${agentLabel(who)} is not running: it reads the note when you start it.`
         : listening()
