@@ -790,12 +790,13 @@ p.a-q, p.a-a { margin: 0; }
 .pill.quiet .pill-i { background: #a08a62; }
 .pills { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
 /* Under a chamber the pill sits on dark soil. */
-.now .pill { background: rgba(255, 244, 220, 0.1); border-color: rgba(255, 224, 138, 0.45); color: #ffe9b8; font-size: 0.66rem; padding: 2px 8px 2px 4px; }
-.now .pill:hover { background: rgba(255, 244, 220, 0.2); border-color: #ffe08a; }
-.now .pill-i { width: 14px; height: 14px; font-size: 0.56rem; }
-.now .pill-out { color: #c9b48a; }
-.now .pill.hot { background: #ffd76e; border-color: #ffd76e; color: #2b2118; }
-.now .pill.hot .pill-out { color: #6b4a2f; }
+.now .pill { background: none; border: 0; padding: 0; gap: 4px; color: #a8987a; font-size: 0.66rem; font-weight: 500; text-decoration: none; }
+.now .pill .pill-i { display: none; }
+.now .pill-out { color: inherit; font-size: 0.62rem; opacity: 0.8; }
+.now .pill:hover { background: none; color: #f2e4c4; text-decoration: underline; text-underline-offset: 3px; transform: none; }
+/* Its session waits for you: the one link that asks to be pressed, still small. */
+.now .pill.hot { padding: 2px 8px; border: 1px solid #ffd76e; border-radius: 999px; background: rgba(255, 215, 110, 0.14); color: #ffe08a; }
+.now .pill.hot:hover { background: rgba(255, 215, 110, 0.26); text-decoration: none; }
 .now-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 8px; }
 
 /* The mushroom's window, tidied (D52). */
