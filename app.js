@@ -246,7 +246,7 @@ class GitHubSource {
       if (got.length < 100 || new Date(got[got.length - 1].created_at) < cutoff) break;
     }
     // The newest change among them, for the live check's first look (live.js).
-    this.notesStamp = raw.reduce((m, i) => (i.updated_at > m ? i.updated_at : m), '');
+    this.notesStamp = raw.filter((i) => i.title !== MARKS_TITLE).reduce((m, i) => (i.updated_at > m ? i.updated_at : m), '');
     const all = raw.filter((i) => !i.pull_request && NOTE_TITLE.test(i.title));
     const list = all.slice(0, CONFIG.notes);
     this.olderNotes = all.slice(CONFIG.notes).map((i) => ({ number: i.number, title: i.title, body: i.body || '', state: i.state,
@@ -289,6 +289,31 @@ class GitHubSource {
         headers: { Authorization: `Bearer ${this.token}`, Accept: 'application/vnd.github+json' } });
       if (!res.ok && res.status !== 404) throw new Error(`GitHub answered ${res.status} when bringing note #${number} back.`);
     }
+  }
+
+  /** The owner's read marks (marks.js): the one closed issue that holds them, or null before the first is written. */
+  async readMarks() {
+    const res = await this.request(`${this.base}/issues?labels=${MARKS_LABEL}&state=all&creator=${CONFIG.owner}&per_page=5`,
+      'application/vnd.github+json', {}, 'read the notes (issues) of');
+    const i = (await res.json()).find((x) => !x.pull_request && x.title === MARKS_TITLE);
+    return i ? marksIssue(i) : null;
+  }
+
+  /** Writes the read marks; the first time, it opens their issue and closes it at once (no mushroom acts on it). */
+  async writeMarks(body, number) {
+    const json = { 'Content-Type': 'application/json' };
+    const what = 'change notes (issues) in';
+    if (number) {
+      const res = await this.request(`${this.base}/issues/${number}`, 'application/vnd.github+json',
+        { method: 'PATCH', headers: json, body: JSON.stringify({ body }) }, what);
+      return marksIssue(await res.json());
+    }
+    const res = await this.request(`${this.base}/issues`, 'application/vnd.github+json',
+      { method: 'POST', headers: json, body: JSON.stringify({ title: MARKS_TITLE, body, labels: [MARKS_LABEL] }) }, what);
+    const i = await res.json();
+    const closed = await this.request(`${this.base}/issues/${i.number}`, 'application/vnd.github+json',
+      { method: 'PATCH', headers: json, body: JSON.stringify({ state: 'closed' }) }, what);
+    return marksIssue(await closed.json());
   }
 
   async sendNote(title, body, labels = []) {
@@ -404,6 +429,14 @@ class DemoSource {
       '',
     ].join('\n');
     return true;
+  }
+
+  /** The demo's read marks live in this visit only (one device). */
+  async readMarks() { return this.marks || null; }
+
+  async writeMarks(body) {
+    this.marks = { number: 1, body, updated: new Date().toISOString() };
+    return this.marks;
   }
 
   async sendNote(title, body, labels = []) {
@@ -1524,16 +1557,13 @@ function collectNeeds(data) {
   return items.filter((i) => !answered.has(i.question));
 }
 
-const ASKS_HIDDEN = 'mycelium.hiddenAsks';
-
 /** Questions a mushroom asks in its own Claude session (D55): a needs_me event (or a line of Honey fungus's that needs
  *  you) with no later word from that mushroom, and every session the lookout sees waiting for an approval or an
  *  answer. They are not letters: the answer goes into the session, so each has "Answer in its session". The owner can
  *  hide one here; it also leaves once the mushroom writes again. */
 function sessionAsks(data) {
   const now = Date.now();
-  let hidden;
-  try { hidden = new Set(JSON.parse(localStorage.getItem(ASKS_HIDDEN) || '[]')); } catch { hidden = new Set(); }
+  const hidden = { has: (key) => marksHas('asks', key) }; // hidden on any of the owner's devices (marks.js)
   const looked = data.looked && data.looked.sessions && now - utc(data.looked.checked) < LOOKOUT_STALE_MINUTES * 60000 ? data.looked.sessions : {};
   const holder = (task) => { const c = (data.cards || []).find((x) => x.id === task); return c && (c.takenBy || c.for); };
   const out = new Map();
@@ -1569,9 +1599,7 @@ function sessionAsks(data) {
 function askCard(a) {
   const hide = el('button', { type: 'button', class: 'small quiet-btn', text: 'Hide' });
   hide.addEventListener('click', () => {
-    let list;
-    try { list = JSON.parse(localStorage.getItem(ASKS_HIDDEN) || '[]'); } catch { list = []; }
-    localStorage.setItem(ASKS_HIDDEN, JSON.stringify([...list, a.key].slice(-100)));
+    marksAdd('asks', [a.key]);
     renderNeeds(World.data);
     sporesCounts(World.data);
     buildFloor(World.data);
@@ -2227,8 +2255,12 @@ async function run(keepBanner = false, quiet = false) {
     return;
   }
   if (!quiet) $('foot').textContent = 'Loading…';
+  // The read marks shared by the owner's devices (marks.js), once per visit; the live check keeps them current.
+  if (Marks.loaded) Marks.source = source;
+  const marksRead = Marks.loaded ? null : marksLoad(source);
   try {
     const data = await loadAll(source);
+    await marksRead;
     data.connected = true;
     World.data = data; // the roster is needed while drawing the notes (stuck notes), before the forest is built
     sendNote = (title, body, labels) => source.sendNote(title, body, labels);

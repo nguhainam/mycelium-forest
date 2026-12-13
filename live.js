@@ -5,12 +5,10 @@
 // are counted as unread until opened: a bubble on the mailbox and the notice board, the ✉ button, the tab's title,
 // and a message at the top with a button to read them.
 
-/* global CONFIG, World, collectNeeds, openPanel, run, refreshOpenWindow, $, el, agentLabel */
+/* global CONFIG, World, collectNeeds, openPanel, run, refreshOpenWindow, $, el, agentLabel, Marks, marksAdd, marksHas,
+   marksFromIssue, marksIssue, marksSeeNotices, refreshToast, updateBell, MARKS_TITLE */
 
 const LIVE_EVERY = 10000;
-const SEEN_LETTERS = 'mycelium.seen.letters';
-const SEEN_REPLIES = 'mycelium.seen.replies';
-
 const Live = {
   timer: null,
   checking: false,
@@ -21,34 +19,24 @@ const Live = {
   told: new Set(),
 };
 
-function loadSeen(key) {
-  try {
-    const v = JSON.parse(localStorage.getItem(key));
-    return Array.isArray(v) ? v : null;
-  } catch { return null; }
-}
-
-function saveSeen(key, list) {
-  localStorage.setItem(key, JSON.stringify(list.slice(-300)));
-}
-
 function allReplies(data) {
   return (data.notes || []).flatMap((n) => n.replies.map((r) => ({ note: n, reply: r, key: r.url + '|' + r.date.getTime() })));
 }
 
 /** The letters and replies not yet opened. On the very first visit everything counts as read. */
 function unread(data) {
-  let letters = loadSeen(SEEN_LETTERS);
-  let replies = loadSeen(SEEN_REPLIES);
   const needs = collectNeeds(data);
   const all = allReplies(data);
-  if (!letters) { letters = needs.map((n) => n.question); saveSeen(SEEN_LETTERS, letters); }
-  if (!replies) { replies = all.map((r) => r.key); saveSeen(SEEN_REPLIES, replies); }
-  const seenL = new Set(letters);
-  const seenR = new Set(replies);
+  if (Marks.fresh) {
+    // The shared marks (marks.js) are not known yet: nothing counts as new rather than everything.
+    if (Marks.source && !Marks.loaded) return { letters: [], replies: [] };
+    Marks.fresh = false;
+    marksAdd('letters', needs.map((n) => n.question));
+    marksAdd('replies', all.map((r) => r.key));
+  }
   return {
-    letters: needs.filter((n) => !seenL.has(n.question)),
-    replies: all.filter((r) => !seenR.has(r.key)),
+    letters: needs.filter((n) => !marksHas('letters', n.question)),
+    replies: all.filter((r) => !marksHas('replies', r.key)),
   };
 }
 
@@ -57,12 +45,13 @@ function markSeen(what, agent) {
   const data = World.data;
   if (!data) return;
   if (what === 'letters') {
-    saveSeen(SEEN_LETTERS, [...new Set([...(loadSeen(SEEN_LETTERS) || []), ...collectNeeds(data).map((n) => n.question)])]);
+    marksAdd('letters', collectNeeds(data).map((n) => n.question));
   }
   const replies = allReplies(data).filter((r) => what === 'notes' ||
     (what === 'letters' && (r.note.fields.kind === 'help' || (r.note.fields.kind === 'reply' && r.note.fields.question))) || (what === 'agent' && r.note.fields.agent === agent));
-  if (replies.length) saveSeen(SEEN_REPLIES, [...new Set([...(loadSeen(SEEN_REPLIES) || []), ...replies.map((r) => r.key)])]);
+  if (replies.length) marksAdd('replies', replies.map((r) => r.key));
   showUnread();
+  refreshToast();
 }
 
 /** Draws the unread counts: bubbles, the ✉ button, the tab title, and the mailbox's glow. */
@@ -111,6 +100,9 @@ function tellNew(u) {
   $('toast-text').textContent = text;
   toast.dataset.open = letters.length ? 'letters' : 'notes';
   toast.dataset.href = '';
+  toast.dataset.notice = '';
+  // What it tells about: once all of it is read (here or on another device), the message goes (marks.js).
+  Marks.toastItems = { letters: letters.map((x) => x.item.question), replies: replies.map((x) => x.item.key) };
   toast.hidden = false;
   toast.classList.remove('pop');
   void toast.offsetWidth; // restart the little pop animation
@@ -156,6 +148,7 @@ async function check() {
   if (document.hidden || Live.checking || !Live.source) return;
   Live.checking = true;
   try {
+    if (Live.demo) marksFromIssue(await Live.source.readMarks());
     const changed = Live.demo ? await Live.source.changed() : await githubChanged(Live.source);
     if (changed) {
       Live.pending = true;
@@ -184,7 +177,8 @@ async function githubChanged(source) {
   const base = `https://api.github.com/repos/${CONFIG.owner}/${CONFIG.repo}`;
   const asks = [
     ['commit', `${base}/commits/${CONFIG.branch}`, 'application/vnd.github.sha'],
-    ['notes', `${base}/issues?state=all&creator=${CONFIG.owner}&sort=updated&direction=desc&per_page=1`, 'application/vnd.github+json'],
+    // A few, not one: the read marks' issue (marks.js) changes often and is not news, so the newest other one counts.
+    ['notes', `${base}/issues?state=all&creator=${CONFIG.owner}&sort=updated&direction=desc&per_page=5`, 'application/vnd.github+json'],
   ];
   let changed = false;
   for (const [key, url, accept] of asks) {
@@ -194,15 +188,25 @@ async function githubChanged(source) {
     if (res.status === 304) continue;
     if (!res.ok) continue;
     const tag = res.headers.get('ETag');
+    if (key === 'notes') {
+      try {
+        const list = await res.json();
+        const mk = list.find((i) => i.title === MARKS_TITLE);
+        if (mk) marksFromIssue(marksIssue(mk)); // another device read something
+        const top = list.find((i) => i.title !== MARKS_TITLE);
+        const stamp = top ? top.updated_at : '';
+        // The first look compares with what the load read, so a change made in between counts.
+        if (Live.notesTop == null ? stamp && source.notesStamp && stamp > source.notesStamp : stamp !== Live.notesTop) changed = true;
+        Live.notesTop = stamp;
+      } catch { /* an odd answer: the next round looks again */ }
+      if (tag) Live.tags[key] = tag;
+      continue;
+    }
     if (Live.tags[key] && tag !== Live.tags[key]) changed = true;
     if (!Live.tags[key]) {
       // The first look since the page loaded: compare with what the load read, so a change pushed in between counts.
       try {
         if (key === 'commit' && source.headSha && (await res.clone().text()).trim() !== source.headSha) changed = true;
-        if (key === 'notes') {
-          const top = (await res.clone().json())[0];
-          if (top && source.notesStamp && top.updated_at > source.notesStamp) changed = true;
-        }
       } catch { /* an odd answer: the next round looks again */ }
     }
     if (tag) Live.tags[key] = tag;
@@ -214,7 +218,10 @@ document.addEventListener('DOMContentLoaded', () => {
   $('toast-open').addEventListener('click', () => {
     const where = $('toast').dataset.open;
     const href = $('toast').dataset.href;
+    const notice = $('toast').dataset.notice;
     $('toast').hidden = true;
+    // Opening a notification here counts as reading it: the bell's number goes, here and on the other devices.
+    if (notice && marksSeeNotices(notice)) updateBell();
     World.opener = $('obj-letters');
     if (href) openTarget(href); else openPanel(where);
   });

@@ -32,7 +32,6 @@ const ALERT_KINDS = [
 ];
 
 const Push = { devices: null, sender: null, notices: [], loadedAt: 0, installPrompt: null, error: '' };
-const SEEN_KEY = 'mycelium.seenNotices'; // time of the newest notification this browser has shown in the list
 const RELOAD_SECONDS = 60; // how often the page reads the sender's list for the bell's count
 
 // ------------------------------------------------------------------ the device issues
@@ -63,6 +62,7 @@ async function loadDevices(source) {
   Push.devices = list.filter((d) => d.f.kind === 'device');
   Push.notices = noticesOf(Push.sender ? Push.sender.body : '');
   Push.loadedAt = Date.now();
+  if (Push.openedHref) { const href = Push.openedHref; Push.openedHref = ''; noticeOpened(href); }
 }
 
 /** The sender's list of recent notifications (D38): "notice: {json}" lines, newest first. */
@@ -80,7 +80,7 @@ function noticesOf(body) {
 }
 
 function unseen(since) {
-  const seen = since != null ? since : Date.parse(localStorage.getItem(SEEN_KEY) || '') || 0;
+  const seen = since != null ? since : marksNotices(); // the newest seen on any device (marks.js)
   return Push.notices.filter((n) => n.date.getTime() > seen);
 }
 
@@ -150,7 +150,7 @@ function renderNotices() {
     more.addEventListener('click', () => { Push.shown = (Push.shown || NOTICE_PAGE) + NOTICE_PAGE * 2; renderNotices(); });
     box.append(more);
   }
-  if (Push.notices[0]) localStorage.setItem(SEEN_KEY, Push.notices[0].t);
+  if (Push.notices[0]) marksSeeNotices(Push.notices[0].t);
   updateTabs();
   updateBell();
 }
@@ -441,9 +441,11 @@ async function openAlerts() {
   Push.tab = 'recent';
   Push.filter = 'all';
   Push.shown = NOTICE_PAGE;
-  Push.seenAtOpen = Date.parse(localStorage.getItem(SEEN_KEY) || '') || 0;
+  Push.seenAtOpen = marksNotices();
   openPanel('alerts');
   renderAlerts();
+  // The bell opened: a notification's message at the top has been seen in the list now (marks.js).
+  if ($('toast').dataset.notice) $('toast').hidden = true;
   try { Push.error = ''; await loadDevices(Push.source); } catch (err) { Push.error = err.message; }
   renderAlerts();
 }
@@ -457,6 +459,7 @@ async function openAlerts() {
 function openTarget(href) {
   const hash = new URL(href, location.href).hash.slice(1);
   if (!hash || !World.data) return;
+  noticeOpened(href);
   history.replaceState(null, '', location.pathname + location.search);
   const cut = hash.indexOf('=');
   const what = cut < 0 ? hash : hash.slice(0, cut);
@@ -489,6 +492,14 @@ function openTarget(href) {
     const all = [...document.querySelectorAll('#spores-for [data-ask]')];
     reveal(all.find((x) => x.dataset.ask === value) || all.find((x) => x.dataset.from === value));
   }
+}
+
+/** A notification opened (from the system's, the toast or the list) counts as read on every device (marks.js): the
+ *  newest one that points there. If the list is not read yet (the app opened from a notification), once it is. */
+function noticeOpened(href) {
+  const at = new URL(href, location.href).href;
+  const n = Push.notices.find((x) => new URL(x.u || '#alerts', location.href).href === at);
+  if (n) { if (marksSeeNotices(n.t)) updateBell(); } else if (!Push.loadedAt) Push.openedHref = at;
 }
 
 /** Unfolds everything around one item (and the item itself, if it folds), scrolls to it and makes it glow briefly. */
@@ -528,7 +539,8 @@ async function bellTick() {
   const before = Push.notices[0] ? Push.notices[0].t : null;
   try {
     await loadDevices(Push.source);
-    const fresh = before ? Push.notices.filter((n) => n.t > before) : [];
+    // New since the last read, and not read on another device in the meantime.
+    const fresh = before ? Push.notices.filter((n) => n.t > before && n.date.getTime() > marksNotices()) : [];
     updateBell();
     if ($('alerts').closest('#dlg')) renderNotices();
     else if (fresh.length) {
@@ -537,6 +549,7 @@ async function bellTick() {
       $('toast-text').textContent = `🔔 ${n.ti || 'New notification'}${fresh.length > 1 ? ` (+${fresh.length - 1} more)` : ''}`;
       toast.dataset.open = '';
       toast.dataset.href = new URL(n.u || '#alerts', location.href).href;
+      toast.dataset.notice = n.t; // goes once this one is read, here or on another device (marks.js)
       toast.hidden = false;
       toast.classList.remove('pop');
       void toast.offsetWidth;
