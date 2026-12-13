@@ -589,7 +589,11 @@ function nowBox(id, data, now, say) {
   // 2026-12-13: "the its session link is gone for Lion's mane and Turkey tail").
   const anyLook = looked && looked.sessions[id] && /^session_[A-Za-z0-9]+$/.test(looked.sessions[id].session || '') ? looked.sessions[id].session : '';
   const rosterSession = ((data.roster && data.roster.sessions) || {})[id];
-  const link = s ? s.session : anyLook || (rosterSession && /^session_[A-Za-z0-9]+$/.test(rosterSession.session || '') ? rosterSession.session : '');
+  const rosterId = rosterSession && /^session_[A-Za-z0-9]+$/.test(rosterSession.session || '') ? rosterSession.session : '';
+  // A session started after the lookout's last look is the newer one (the owner, 2026-12-13: a new Turkey tail
+  // session still linked to the old one).
+  const rosterNewer = Boolean(rosterId && (!looked || utc(rosterSession.started) > checked));
+  const link = rosterNewer ? rosterId : s ? s.session : anyLook || rosterId;
   if (link) {
     box.append(el('div', { class: 'now-foot' },
       pill(`https://claude.ai/code/${link}`, waiting ? '✋' : '◉', waiting ? 'Answer in its session' : 'Its session', waiting ? 'hot' : '')));
