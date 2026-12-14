@@ -61,7 +61,7 @@ function starPath(data) {
     const short = shortWhat(c.parts.What) || c.id;
     const between = e && ['pr_merged', 'report', 'handoff'].includes(e.kind);
     const title = !e ? short : between ? `${short}: between steps (last: ${e.text})` : `${short}: ${e.text}`;
-    return { kind: 'now', agent, card: c.id, title, date: e ? e.date : null,
+    return { kind: 'now', agent, card: c.id, short, title, date: e ? e.date : null,
       link: repoFileUrl(c.path), stuck: Boolean(e && ['blocked', 'stopped', 'tests_failed'].includes(e.kind)),
       waiting: Boolean(look && look.state === 'waiting') };
   }).sort((a, b) => (b.date || 0) - (a.date || 0));
@@ -72,6 +72,16 @@ function starPath(data) {
   for (const s of nowAll) {
     const first = now.find((x) => x.agent === s.agent);
     if (first) first.also.push(s); else now.push({ ...s, also: [] });
+  }
+  // Its newest line counts, whatever task it names (2026-12-14: Turkey tail wrote its steps as m14-5-e and m14-5-f,
+  // and the star kept a "blocked" line of 06:39 under build-pixel-m14-5 after the block had long passed).
+  for (const s of now) {
+    const e = [...data.events].reverse().find((x) => x.agent === s.agent && STAR_NOW_KINDS.includes(x.kind));
+    if (!e || (s.date && e.date <= s.date)) continue;
+    const between = ['pr_merged', 'report', 'handoff'].includes(e.kind);
+    s.title = between ? `${s.short}: between steps (last: ${e.text})` : `${s.short}: ${e.text}`;
+    s.date = e.date;
+    s.stuck = ['blocked', 'stopped', 'tests_failed'].includes(e.kind);
   }
   // Next: the Stargazer's order; cards it has not placed yet (new since its plan) at the end, in the board's order.
   const waiting = (c) => c && (c.state === 'open' || c.state === 'blocked');
