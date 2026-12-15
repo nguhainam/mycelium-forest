@@ -639,14 +639,25 @@ async function loadAll(source) {
   for (const f of progressFiles) {
     try { const p = JSON.parse(content.get(f.path)); if (p && p.card && Array.isArray(p.steps)) progress[p.card] = p; } catch { /* tools/check.py reports it */ }
   }
-  const local = { mode: 'cloud', since: '', agents: {} };
+  const local = { mode: 'local', since: '', checked: '', agents: {} };
   for (const f of localFiles) {
     try {
       const x = JSON.parse(content.get(f.path));
-      if (f.path.endsWith('/mode.json')) Object.assign(local, { mode: x.mode, since: x.since, list: x.agents || [] });
+      if (f.path.endsWith('/mode.json')) Object.assign(local, { since: x.since, checked: x.checked || '' });
       else if (x && x.agent) local.agents[x.agent] = x;
     } catch { /* tools/check.py reports it */ }
   }
+  // Every mushroom runs on the Mac (D74): its session is the one in state/local/<agent>.json that has not ended. The
+  // roster keeps the models and Honey fungus's hourly check-in; the lookout (D52) is retired.
+  local.list = Object.keys(local.agents).filter((a) => local.agents[a].state !== 'ended');
+  const honeyLine = (roster.sessions || {})['honey-fungus'];
+  roster.sessions = {};
+  for (const a of local.list) {
+    const x = local.agents[a];
+    roster.sessions[a] = { local: true, task: x.card || '', started: x.since, model: (roster.models || {})[a.replace(/-\d+$/, '')] || '' };
+  }
+  if (honeyLine && roster.sessions['honey-fungus']) roster.sessions['honey-fungus'] = { ...honeyLine, ...roster.sessions['honey-fungus'], checked: honeyLine.checked };
+  looked = null;
   // Notes need "Issues" on the token; without it the rest of the page still works.
   let notes = [];
   let notesError = '';
@@ -771,7 +782,7 @@ function stuck(n) {
  *  ({state, since, card, turns, doing}) while local mode is on and it has not ended, else null. */
 function localRun(who, data) {
   const l = data && data.local;
-  if (!l || l.mode !== 'local' || !(l.list || []).includes(who)) return null;
+  if (!l || !(l.list || []).includes(who)) return null;
   const a = l.agents[who];
   return a && a.state !== 'ended' ? a : null;
 }
@@ -779,18 +790,15 @@ function localRun(who, data) {
 /** Cloud or local mode (D71, D72): the mode now, since when, which mushrooms run locally, and a switch the owner
  *  sent from the Mother Tree that the Mac has not finished yet (its newest `kind: mode` note). */
 function modeState(data) {
-  const l = (data && data.local) || { mode: 'cloud', since: '', agents: {} };
-  const mode = l.mode === 'local' ? 'local' : 'cloud';
-  const since = l.since ? utc(l.since) : NaN;
-  const note = ((data && data.notes) || []).filter((n) => (n.fields || {}).kind === 'mode')
-    .sort((a, b) => b.created - a.created)[0];
-  const want = note ? note.fields.mode : '';
-  // Pending: still open (the Mac has not picked it up), or picked up but the mode has not changed yet (a hand-over
-  // takes up to 40 minutes); a switch older than an hour that did not happen is not shown as pending any more.
-  const pending = note && (note.state === 'open' || (want !== mode && !(since > +note.created) && Date.now() - note.created < 3600000))
-    ? { number: note.number, want, created: note.created, open: note.state === 'open', url: note.url } : null;
-  return { mode, since, list: l.list || [], agents: l.agents || {}, pending };
+  const l = (data && data.local) || { since: '', checked: '', agents: {} };
+  const checked = l.checked ? utc(l.checked) : NaN;
+  // The runner checks in every 30 minutes (D74): after 75 minutes without, the Mac is off, asleep or the runner stopped.
+  const alive = !Number.isNaN(checked) && Date.now() - checked < RUNNER_STALE_MINUTES * 60000;
+  // Start notes the runner has not picked up yet.
+  const starts = ((data && data.notes) || []).filter((n) => n.state === 'open' && (n.fields || {}).kind === 'start');
+  return { mode: 'local', checked, alive, list: l.list || [], agents: l.agents || {}, starts };
 }
+const RUNNER_STALE_MINUTES = 75;
 
 /** Its session, as the lookout lately saw it, waits in its own chat (a question or an approval) or has ended: nothing
  *  reads its mailbox until it goes on in that chat. */
@@ -851,12 +859,14 @@ function sendButton(label, collect) {
     btn.textContent = 'Sending…';
     try {
       const mailbox = direct(note.fields);
-      const r = await sendNote(note.title, noteBody(note.fields), note.labels || (mailbox ? ['waiting'] : []));
+      // A Start goes to the runner on the Mac (D74): the label `mode` keeps Honey fungus away from it.
+      const toMac = note.fields.kind === 'start';
+      const r = await sendNote(note.title, noteBody(note.fields), toMac ? ['mode'] : mailbox ? ['waiting'] : []);
       const who = handler(note.fields);
       const running = World.data && World.data.roster && (World.data.roster.sessions || {})[who];
       showBanner(r.demo ? 'Demo: the note is shown in the Spores under "From you", but nothing was sent.'
-        : (note.labels || []).includes('mode')
-          ? `Sent as note #${r.number} to the Mac (local mode): it starts ${agentLabel(note.fields.agent)} there within about a minute, after its cloud session hands over if one runs. The note shows how it went.`
+        : toMac
+          ? `Sent as note #${r.number} to the Mac: it starts ${agentLabel(note.fields.agent)} there within about a minute. The note shows how it went.`
         : mailbox && (r.labels || []).includes('waiting')
           ? running && mailboxDeaf(who)
             ? `Sent as note #${r.number} into ${agentLabel(who)}'s mailbox, but ${agentLabel(who)} waits in its own session and does not read its mailbox now: open its session and send the line shown with the note (Spores → From you).`
@@ -1168,11 +1178,9 @@ function startForm(id, data, cardId) {
     return info.many ? free() : want;
   };
   const waits = el('p', { class: 'fine waits' });
-  // Local mode (D73): a mushroom that uses the Mac starts on the Mac, through the watcher there; it "runs" only if it
-  // runs locally (a cloud session of it hands over first).
-  const local = () => !self && Boolean(info.mac) && modeState(data).mode === 'local';
-  // Already running (and not Honey fungus): the button gives it the job in its mailbox instead (D44).
-  const runs = () => !self && (local() ? Boolean(localRun(who(), data)) : Boolean(sessions[who()]));
+  // Already running (and not Honey fungus): the button gives it the job in its mailbox instead (D44). Every mushroom
+  // runs on the Mac (D74): the runner there starts it.
+  const runs = () => !self && Boolean(localRun(who(), data));
   const startLabel = () => runs() ? `Give it to ${agentLabel(who())}` : `Start ${agentLabel(who())}`;
   const update = () => {
     prompt.value = self ? honeyPrompt() : startPrompt(who(), card(), words.value.trim());
@@ -1184,14 +1192,9 @@ function startForm(id, data, cardId) {
     for (const o of c ? cardOverlaps(c, data.cards) : []) {
       waits.append(el('span', {}, el('strong', { text: ' Same code: ' }), `${agentLabel(o.card.takenBy)} works on ${o.card.id}, which also changes ${o.modules.join(', ')}. Both can run, but they may get in each other's way.`));
     }
-    if (local() && !runs()) waits.append(el('span', {}, el('strong', { text: ' Local mode: ' }),
-      `the button starts ${agentLabel(who())} on the Mac (the watcher there picks it up within about 30 seconds). No need to open Claude.`));
-    const running = runs() && sessions[who()];
-    if (running && !self && running.local) waits.append(el('span', {}, el('strong', { text: ` ${agentLabel(who())} runs locally on the Mac` }),
-      ': the button puts this job in its mailbox, and it takes it after the job it is on.'));
-    else if (running && !self) waits.append(el('span', {}, el('strong', { text: ` ${agentLabel(who())} is already running` }),
-      ' (', safeLink(running.url, 'its session ↗'), '): the button puts this job in its mailbox, and it takes it within about a ' +
-      'minute, after the job it is on. The model stays the one its session runs.'));
+    if (runs()) waits.append(el('span', {}, el('strong', { text: ` ${agentLabel(who())} is already running on the Mac` }),
+      ': the button puts this job in its mailbox, and it takes it after the job it is on. The model stays the one it runs.'));
+    else if (!self) waits.append(el('span', { text: ` The button starts ${agentLabel(who())} on the Mac: the runner there picks it up within about 30 seconds.` }));
     const b = send.querySelector('button');
     if (b && !b.classList.contains('armed') && !b.disabled) b.textContent = startLabel();
   };
@@ -1208,49 +1211,26 @@ function startForm(id, data, cardId) {
     }
     const fields = { kind: 'start', agent: who(), task: job.value, model: model.value, text };
     const title = noteTitle(fields, `start ${agentLabel(who())} (${job.value === 'new' ? 'new job' : job.value}, ${modelName(model.value)})`);
-    // In local mode the watcher on the Mac starts it (label mode); Honey fungus leaves such notes alone (D73).
-    return local() ? { title: title.replace(/\)$/, ', on the Mac)'), fields, labels: ['waiting', 'mode'] } : { title, fields };
+    return { title, fields };
   });
   job.addEventListener('change', update);
   words.addEventListener('input', update);
   update();
   const taken = busy.map((c) => el('p', { class: 'fine' }, el('strong', { text: `${c.id}: ` }),
-    `${agentLabel(c.takenBy)} is on it (`, safeLink(sessions[c.takenBy].url, 'its session ↗'), '), so it is not offered here. If it stopped, use Go on in its window.'));
-  const repos = info.repos.map((r) => `${CONFIG.owner}/${r}`);
-  const steps = el('ol', { class: 'steps' },
-    el('li', { text: 'Press the button: the prompt is copied and Claude opens a new session.' }),
-    el('li', {}, 'In Claude pick a ', el('strong', { text: 'cloud' }), ' environment, the repositories ',
-      el('strong', { text: info.repos.join(', ') }), ', the model ', el('strong', { text: modelName(model.value) }),
-      ...(info.mac || self ? [' and ', el('strong', { text: 'Auto' }), ' mode'] : []), '.'),
-    el('li', {}, 'Paste the prompt (', el('kbd', { text: '⌘V' }), ') and send.'),
-    info.mac ? el('li', { text: 'Allow it to use the Mac when Claude asks.' }) : null);
-  const btn = el('button', { type: 'button', class: 'send', text: 'Copy prompt and open Claude' });
-  const status = el('span', { class: 'sent', role: 'status' });
-  const details = el('details', { class: 'prompt-box' }, el('summary', { text: 'See the prompt' }), prompt);
-  btn.addEventListener('click', () => {
-    if (!self && job.value === 'new' && !words.value.trim()) { status.textContent = 'Write what the job is.'; return; }
-    update();
-    const text = prompt.value;
-    const url = `${CLAUDE_NEW}?prompt=${encodeURIComponent(text)}&repositories=${encodeURIComponent(repos.join(','))}`;
-    // Copy first, inside the click, as browsers require; then open Claude.
-    const copied = navigator.clipboard && navigator.clipboard.writeText
-      ? navigator.clipboard.writeText(text).then(() => true, () => false) : Promise.resolve(false);
-    window.open(url, '_blank', 'noopener');
-    copied.then((ok) => {
-      status.textContent = ok ? 'Copied. Paste it in Claude with ⌘V.' : 'Could not copy: select the prompt below and copy it.';
-      if (!ok) { details.open = true; prompt.select(); }
-    });
-  });
-  const byHand = [steps, el('div', { class: 'row' }, btn, status), details];
+    `${agentLabel(c.takenBy)} is on it on the Mac, so it is not offered here.`));
   if (self) {
-    const on = listening();
+    // Honey fungus runs all the time on the Mac (D74): the runner starts it again within a minute if it stops.
+    const on = localRun('honey-fungus', data);
+    const again = sendButton('Start Honey fungus on the Mac', () => {
+      const fields = { kind: 'start', agent: 'honey-fungus', task: '', model: model.value, text: 'Run as the permanent session.' };
+      return { title: noteTitle(fields, 'start Honey fungus'), fields };
+    });
     return [el('p', { class: 'fine', text: on
-      ? `Honey fungus is listening for notes (since ${ago(new Date(on.started.replace(/Z$/, ':00Z')))}) and restarts itself every 4 days. Start it here only if it stopped.`
-      : 'Honey fungus is not listening for notes. Start it once: it stays on, listens for notes and restarts itself every 4 days.' }),
-      ...byHand];
+      ? `Honey fungus runs on the Mac (${on.state}). The runner there keeps it running; start it here only if it stopped.`
+      : 'Honey fungus is not running on the Mac. The runner starts it by itself within a minute; if it does not, the Mac may be off, asleep or its runner not installed (setup/local.md).' }),
+      el('label', { text: 'Model' }), model, again];
   }
-  return [...taken, el('label', { text: 'Job' }), job, waits, el('label', { text: 'Model' }), model, words, send,
-    el('details', { class: 'by-hand' }, el('summary', { text: 'Or start it yourself in Claude' }), ...byHand)];
+  return [...taken, el('label', { text: 'Job' }), job, waits, el('label', { text: 'Model' }), model, words, send];
 }
 
 /** The start prompt for Honey fungus's permanent session (D29). */
@@ -1928,7 +1908,7 @@ function agentPanel(id, data) {
   // 1. The status: its state, where it runs, and what its Claude session is doing (the lookout, D52).
   const head = el('p', { class: 'agent-state' }, el('span', { class: `badge ${state.cls}`, text: `${state.icon} ${state.word}` }));
   const loc = localRun(id, data);
-  if (loc) head.append(el('span', { class: 'where', text: ` · 💻 a local session on the Mac (local mode since ${lockTime(utc(data.local.since))}), ${loc.state}: ${loc.doing}` }));
+  if (loc) head.append(el('span', { class: 'where', text: ` · 💻 on the Mac since ${lockTime(utc(loc.since))}, ${loc.state}: ${loc.doing}` }));
   else if (last) head.append(el('span', { class: 'where', text: last.where === 'mac' ? ' on the Mac' : ' in the cloud' }));
   if (look && look.state !== 'waiting' && !loc) {
     const st = NOW[look.state] || NOW.unknown;

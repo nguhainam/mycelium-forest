@@ -4,12 +4,12 @@
 'use strict';
 
 const INFO_ROLES = {
-  'honey-fungus': 'Always on. Reads your notes, starts the other mushrooms, passes your answers on, helps you with letters, writes task cards and the daily brief. Cloud only.',
-  'turkey-tail': 'Writes pixel\'s code, milestone by milestone, and opens and merges its own pull requests. Lives in the cloud and borrows the Mac to build and test. There can be several (Turkey tail 1, 2).',
-  oyster: 'Reviews every pull request and runs the bigger test runs. Never writes code. Cloud; borrows the Mac only for test runs.',
+  'honey-fungus': 'Always on. Reads your notes, starts the other mushrooms, passes your answers on, helps you with letters, writes task cards and the daily brief. Runs on the Mac (D74).',
+  'turkey-tail': 'Writes pixel\'s code, milestone by milestone, and opens and merges its own pull requests. Runs on the Mac (D74) and takes the Mac lock to build and test. There can be several (Turkey tail 1, 2).',
+  oyster: 'Reviews every pull request and runs the bigger test runs. Never writes code. Runs on the Mac (D74); takes the Mac lock only for the bigger test runs.',
   'hat-thrower': 'Measures speed on the Mac (its Retina screen is the judge). Never changes code.',
-  'lions-mane': 'The scout: runs Game-Research\'s weekly and monthly analysis and studies of what game makers want (the analysis itself always runs on Haiku 5.5), and turns what stands out into proposals for pixel\'s plan, for you to approve (D70). Cloud only.',
-  'fly-agaric': 'The workflow reviewer: every Monday it counts how the mushrooms worked (waits, approvals, refusals, the Mac) and proposes fixes, for you to approve. Cloud only.',
+  'lions-mane': 'The scout: runs Game-Research\'s weekly and monthly analysis and studies of what game makers want (the analysis itself always runs on Haiku 5.5), and turns what stands out into proposals for pixel\'s plan, for you to approve (D70). Runs on the Mac (D74).',
+  'fly-agaric': 'The workflow reviewer: every Monday it counts how the mushrooms worked (waits, approvals, refusals, the Mac) and proposes fixes, for you to approve. Runs on the Mac (D74).',
 };
 
 // Why each mushroom has its role: a real fact about the fungus (docs/CONCEPT.md section 3).
@@ -22,12 +22,12 @@ const INFO_WHY = {
   'fly-agaric': "It lives in partnership with trees and trades between them, so it watches how the whole network trades and where it gets stuck.",
 };
 
-// Who borrows the Mac (decision D3: cloud wherever possible; pixel's builds and tests need the Mac).
+// Who takes the Mac lock for heavy jobs (D45). Since D74 every mushroom runs on the Mac; only builds, tests and speed runs take the lock.
 const INFO_MAC = {
   'honey-fungus': ['Never', 'st-rest'],
-  'turkey-tail': ['Borrows it: builds and tests', 'st-work'],
+  'turkey-tail': ['Takes the lock: builds and tests', 'st-work'],
   oyster: ['Only for test runs', 'st-needs'],
-  'hat-thrower': ['Borrows it: measures speed', 'st-work'],
+  'hat-thrower': ['Takes the lock: measures speed', 'st-work'],
   'lions-mane': ['Never', 'st-rest'],
   'fly-agaric': ['Never', 'st-rest'],
 };
@@ -99,7 +99,7 @@ function openInfo() {
         el('p', { class: 'mac' }, 'Mac: ', el('span', { class: `badge ${cls}`, text: mac })))));
   }
   box.append(infoSection('The mushrooms', roles,
-    el('p', { class: 'fine', text: 'Who needs the Mac: Turkey tail (to build and test pixel), Hat thrower (to measure speed) and Oyster (only for the bigger test runs). The others work only in the cloud. pixel\'s tests open real app windows on macOS, which a cloud computer cannot do. When a mushroom asks for the Mac, you approve it once in the Claude app, and the Mac must be on and awake.' })));
+    el('p', { class: 'fine', text: 'Every mushroom runs on the Mac (D74): the runner there starts each one when you press Start. Only heavy jobs take the Mac lock, one at a time: Turkey tail (to build and test pixel), Hat thrower (to measure speed) and Oyster (only for the bigger test runs). pixel\'s tests open real app windows on macOS, so the Mac must be on power, awake and unlocked.' })));
 
   const states = el('dl', { class: 'states' });
   for (const [key, meaning] of Object.entries(INFO_STATES)) {

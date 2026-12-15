@@ -54,7 +54,7 @@ const FLOW_RESEARCH = [
 
 const FLOW_REVIEW = [
   { who: 'script', title: 'tools/week.py counts the week',
-    text: 'From the events, the cards, your notes and the history of the lookout and the Mac lock: how long mushrooms waited for you and for what, approvals and refusals (friction events), stops, the Mac lock, pull request times, cards, new rules.',
+    text: 'From the events, the cards, your notes, the runner\'s session history (state/local, D74) and the Mac lock: how long mushrooms waited for you and for what, approvals and refusals (friction events), stops, the Mac lock, pull request times, cards, new rules.',
     pass: '' },
   { who: 'fly-agaric', title: 'Fly agaric reviews the workflow',
     text: 'Reads the counts, finds the three biggest time wasters and what keeps repeating, and checks whether last week\'s changes helped. Every number comes from the counts. It looks at how the mushrooms work and talk, never at pixel\'s features.',
@@ -66,46 +66,45 @@ const FLOW_REVIEW = [
 
 const FLOW_ALWAYS = [
   { who: 'honey-fungus', title: 'Honey fungus · coordinator',
-    text: 'Reads your notes within about 30 seconds (its watcher uses no model while it waits), starts the sessions you ask for, passes your answers on, and every hour checks the lookout, the Stargazer, the Mac lock and stuck mushrooms.' },
-  { who: 'lookout', title: 'The lookout · helper',
-    text: 'Every 5 minutes while a session works or waits for you (every 10 otherwise) it asks Claude what each session is doing: the box under each chamber and "Needs you".' },
+    text: 'Reads your notes within about 30 seconds (its watcher uses no model while it waits), starts the sessions you ask for, passes your answers on, and every hour checks the Mac lock and stuck mushrooms. It runs on the Mac and never ends (D74).' },
+  { who: 'runner', title: 'The runner on the Mac · script',
+    text: 'Every 30 seconds, using no model (D74): starts a mushroom when you press Start, keeps Honey fungus and the sender running, starts the Stargazer when a plan is due, frees a Mac lock its holder left behind, and writes what each session is doing: the box under each chamber and "Needs you". The lookout (D52) is retired.' },
   { who: 'stargazer', title: 'The Stargazer · helper',
     text: 'When cards or events change (at most every 15 minutes, else every 100): the order of the next steps on the star path, Today in brief, one plain sentence per mushroom.' },
   { who: 'script', title: 'Watchers and the sender · scripts',
-    text: 'Every 30 seconds each running mushroom\'s note watcher looks for your notes, new cards and hand-offs, and wakes it. The sender pushes notifications to your phone and Mac. No model.' },
+    text: 'Every 30 seconds each running mushroom\'s note watcher looks for your notes, new cards and hand-offs, and wakes it. The sender (on the Mac since D74) pushes notifications to your phone and Mac. No model.' },
 ];
 
 const FLOW_STARTS = [
-  ['Honey fungus', 'Once; each one starts its successor', 'Start on its chamber, or paste its start prompt into a new Claude session'],
-  ['Turkey tail', 'Each milestone, after your go-ahead', 'Start, pick the milestone card; then allow the Mac in the Claude app'],
+  ['Honey fungus', 'Never: the runner keeps it running (D74)', 'Only if the runner reports it stopped: Start on its chamber'],
+  ['Turkey tail', 'Each milestone, after your go-ahead', 'Start, pick the milestone card'],
   ['Oyster', 'Once per milestone, at its first review card (then it stays on); a Start for each Mac job (full run, unsteady tests)', 'Start when you get "Oyster: a review waits for your Start"'],
-  ['Hat thrower', 'Once per milestone, at its first ready speed card (then it stays on, D56)', 'Start when you get "Hat thrower: a job waits for your Start"; allow the Mac'],
+  ['Hat thrower', 'Once per milestone, at its first ready speed card (then it stays on, D56)', 'Start when you get "Hat thrower: a job waits for your Start"'],
   ['Lion\'s mane', 'Sundays after the analyse job', 'Start with the weekly card'],
   ['Lion\'s mane, proposals', 'Before each milestone (D62, D70)', 'Start when you get "Lion\'s mane: a job waits for your Start"; your answers to its proposals go to Honey fungus, so it need not stay on'],
   ['Fly agaric', 'Mondays, for the weekly workflow review (D70)', 'Start with the review card Honey fungus writes on Monday'],
-  ['Lookout, Stargazer', 'Never', 'Honey fungus starts them and starts new ones when they stop or get long'],
+  ['Stargazer', 'Never', 'The runner starts it when a plan is due (D74)'],
 ];
 
 /** Plan usage: 3 high, 2 medium, 1 low, 0 none. Estimates from the model and how often it runs, not measured, except
- *  where the note says measured (agents/lookout.md, 2026-12-12). */
+ *  where the note says measured. */
 const FLOW_COST = [
   ['Turkey tail', 'Opus', 'Hours per step, while it builds', 3, 'The biggest share: long sessions writing code and reading test output.'],
   ['Oyster', 'Opus', 'A few minutes per pull request', 2, 'Short reads, but on Opus; Mac runs wait without the model.'],
   ['Honey fungus', 'Sonnet', 'Each note, and once an hour', 2, 'On all day; waiting for notes uses no model.'],
-  ['Lookout', 'Haiku', 'Every 5 to 10 minutes, all day', 2, 'Measured 2026-12-12: about $0.05 per look at API prices, so about $0.30 to $0.60 an hour at API prices. A new lookout past 200,000 tokens keeps each look cheap.'],
   ['Hat thrower', 'Sonnet', 'A few minutes per measurement', 1, 'The Mac runs (hours) wait in the background without the model.'],
-  ['Stargazer', 'Haiku', 'At most every 15 minutes', 1, 'Only when cards or events change.'],
+  ['Stargazer', 'Haiku', 'At most every 15 minutes', 1, 'Only when cards or events change; one short run each time (D74).'],
   ['Lion\'s mane', 'Sonnet', 'Weekly, monthly', 1, ''],
   ['Fly agaric', 'Opus', 'Weekly, Monday', 1, 'A script counts the week; Fly agaric reads the counts and writes the review. Opus by the owner\'s choice (2026-12-15).'],
   ['Analyse job (Game-Research)', 'Haiku', 'Weekly, Sunday 06:00', 1, 'GitHub Actions, logged in with your plan.'],
-  ['Watchers, sender, clocks, collecting', 'No model', 'Every 30 seconds to weekly', 0, 'Scripts; GitHub Actions within its free minutes.'],
+  ['Runner, watchers, sender, clocks, collecting', 'No model', 'Every 30 seconds to weekly', 0, 'Scripts; GitHub Actions within its free minutes.'],
 ];
 
 const FLOW_RULES = [
   'A job is a task card. A mushroom takes it with tools/card.py, so no card is done twice (D46); the board lists them in the order of the steps.',
   'Passing work on = a card for the other mushroom plus a hand-off event. A hand-off that starts "to <mushroom>:" wakes it (D56).',
   'One heavy Mac job at a time: the Mac lock, with a queue (D45). Nothing builds while Hat thrower measures.',
-  'Mushrooms that use the Mac run in Auto mode (D22). When Auto mode refuses a command, they report it to you and never try another way.',
+  'Every mushroom runs on the Mac without asking for approvals (D74); only the deny rules (never touch pixelApps) hold. A command that is denied is reported to you, never tried another way.',
   'The builder does not wait for reviews; fix cards ride in its next step\'s pull request, and only a must-fix that cannot wait goes out first (D13, D48, D67).',
   'Oyster and Hat thrower never change pixel\'s code; Fly agaric and Lion\'s mane never change pixel.',
   'Every approval asked, refusal, Mac trouble or lost job is written as a friction event; Fly agaric counts them every Monday and proposes fixes (D70).',
@@ -115,7 +114,7 @@ const FLOW_RULES = [
 
 const FLOW_HELPERS = {
   you: { name: 'You', sprite: null, mark: '🌳' },
-  lookout: { name: 'Lookout', sprite: null, mark: '👁' },
+  runner: { name: 'Runner', sprite: null, mark: '💻' },
   stargazer: { name: 'Stargazer', sprite: null, mark: '★' },
   script: { name: 'Script', sprite: null, mark: '⚙' },
 };
@@ -182,7 +181,7 @@ function openFlow() {
     starts.append(el('div', { class: 'flow-row' }, el('strong', { text: who }),
       el('p', {}, el('span', { class: 'flow-label', text: 'When: ' }), when), el('p', {}, el('span', { class: 'flow-label', text: 'How: ' }), how)));
   }
-  body.append(flowSection('Where you start sessions', 'How: tap the mushroom\'s chamber, then Start, pick the job and the model, Send. Honey fungus opens the session within about a minute, in Auto mode. A mushroom that uses the Mac then asks the Claude app for the Mac folder: allow it. A question it asks you shows as "Needs you": Answer in its session.', starts));
+  body.append(flowSection('Where you start sessions', 'How: tap the mushroom\'s chamber, then Start, pick the job and the model, Send. The runner on the Mac starts the session within about a minute (D74); the Mac must be on, awake and unlocked. A question it asks you shows as "Needs you": answer with a note on its chamber.', starts));
 
   const costs = el('div', { class: 'flow-rows' });
   for (const [who, model, often, level, note] of FLOW_COST) {
