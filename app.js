@@ -1226,7 +1226,7 @@ function startForm(id, data, cardId) {
   // Already running (and not Honey fungus): the button gives it the job in its mailbox instead (D44). Every mushroom
   // runs on the Mac (D74): the runner there starts it.
   const runs = () => !self && Boolean(localRun(who(), data));
-  const startLabel = () => runs() ? `Give it to ${agentLabel(who())}` : `Start ${agentLabel(who())}`;
+  const startLabel = () => job.value === 'arch' ? 'Start the review' : runs() ? `Give it to ${agentLabel(who())}` : `Start ${agentLabel(who())}`;
   const update = () => {
     const arch = job.value === 'arch';
     archBox.hidden = !arch;
@@ -1242,7 +1242,7 @@ function startForm(id, data, cardId) {
       waits.append(el('span', {}, el('strong', { text: ' Same code: ' }), `${agentLabel(o.card.takenBy)} works on ${o.card.id}, which also changes ${o.modules.join(', ')}. Both can run, but they may get in each other's way.`));
     }
     if (arch && runs()) waits.append(el('span', {}, el('strong', { text: ' Oyster is running on the Mac' }),
-      ': the review caps Oyster\'s turns, so it starts only in a new session. Start it once Oyster has ended (its chat shows when).'));
+      ': the review caps Oyster\'s turns, so it needs a new session. If Oyster is resting with no card, the Mac ends that session and starts the review at once; if it is in a turn or holds a card, the review starts as soon as it is free (D87).'));
     else if (runs()) waits.append(el('span', {}, el('strong', { text: ` ${agentLabel(who())} is already running on the Mac` }),
       ': the button puts this job in its mailbox, and it takes it after the job it is on. The model stays the one it runs.'));
     else if (!self) waits.append(el('span', { text: ` The button starts ${agentLabel(who())} on the Mac: the runner there picks it up within about 30 seconds.` }));
@@ -1253,7 +1253,6 @@ function startForm(id, data, cardId) {
     const text = words.value.trim();
     if (job.value === 'new' && !text) throw new Error('Write what the job is.');
     if (job.value === 'arch') {
-      if (runs()) throw new Error('Oyster is running: start the review once it has ended.');
       const d = ARCH_DEPTHS.find((x) => x.id === depth.value) || ARCH_DEPTHS[0];
       const fields = { kind: 'start', agent: who(), task: 'arch', depth: d.id, model: model.value, text };
       return { title: noteTitle(fields, `start Oyster (architecture review, ${d.name.toLowerCase()}, ${modelName(model.value)})`), fields };
