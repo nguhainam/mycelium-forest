@@ -466,7 +466,9 @@ function buildWorld(data) {
       shown.push(a.id);
     }
   }
-  const order = ['lions-mane', 'honey-fungus', 'fly-agaric', 'turkey-tail', 'oyster', 'hat-thrower'];
+  // The map's order, row by row (the owner, 2026-12-15: Lion's mane and Turkey tail, Fly agaric and Oyster, then Hat
+  // thrower and Lion's mane switched places; Honey fungus stays).
+  const order = ['turkey-tail', 'honey-fungus', 'oyster', 'hat-thrower', 'fly-agaric', 'lions-mane'];
   shown.sort((a, b) => order.indexOf(agentInfo(a).id) - order.indexOf(agentInfo(b).id) || (a < b ? -1 : 1));
   const wasBusy = Object.keys(World.activity || {}).filter((a) => World.activity[a]).sort().join(' ');
   World.activity = {};
