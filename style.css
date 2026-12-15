@@ -820,18 +820,23 @@ a.arrow-link:hover { border-color: var(--moss, #4a6b2f); }
 /* The star path in the sky (D54): a row of stars (gold behind, the shooting star now, pale ahead), ‹ › to step, and
    one caption for the star picked. */
 .sky { position: relative; z-index: 2; height: 164px; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 42px 10px 0; }
-.star-row-wrap { display: flex; align-items: center; gap: 6px; width: 100%; max-width: 1080px; }
+/* As wide as its stars (up to 1080px), so ‹ › stay right beside the road (the owner, 2026-12-15). */
+.star-row-wrap { display: flex; align-items: center; gap: 6px; max-width: min(1080px, 100%); }
 .star-step { flex: none; width: 34px; height: 34px; border-radius: 50%; border: 1px solid rgba(255, 246, 216, 0.35); background: rgba(20, 14, 30, 0.55);
   color: #fff6d8; font: 700 1.2rem/1 var(--pixel); cursor: pointer; }
 .star-step:hover:not(:disabled) { background: rgba(20, 14, 30, 0.8); border-color: var(--gold); }
 .star-step:disabled { opacity: 0.3; cursor: default; }
-.star-path { flex: 1; min-width: 0; display: flex; align-items: flex-end; gap: 0; overflow-x: auto; overflow-y: hidden; padding: 18px 4px 2px;
+.star-path { flex: 0 1 auto; min-width: 0; display: flex; align-items: flex-end; gap: 0; overflow-x: auto; overflow-y: hidden; padding: 18px 4px 2px;
   scroll-snap-type: x proximity; scrollbar-width: none; }
 .star-path::-webkit-scrollbar { display: none; }
 .star { position: relative; flex: none; width: 60px; height: 76px; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 2px;
   padding: 0 0 2px; background: none; border: 0; border-radius: 10px; color: #f6efe2; cursor: pointer; scroll-snap-align: center; }
 .star.group-start { margin-left: 10px; }
 .star.group-start:first-child { margin-left: 0; }
+/* Fewer stars than fit: the row stays centered over the tree (the owner, 2026-12-15); auto margins, not
+   justify-content: center, so a long row still scrolls from its first star. */
+.star-path > .star:first-child { margin-left: auto; }
+.star-path > .star:last-child { margin-right: auto; }
 /* The road: gold behind, dashed ahead, through the stars' middles. */
 .star::before { content: ''; position: absolute; left: -30px; right: 30px; top: 32px; height: 3px; background: rgba(255, 215, 110, 0.6); z-index: -1; }
 .star:first-child::before { display: none; }
@@ -1009,3 +1014,5 @@ ul.asks { list-style: none; margin: 0 0 14px; padding: 0; display: grid; gap: 8p
 .chat-row textarea { flex: 1; min-height: 44px; }
 .chat-row button.send { flex: none; min-height: 44px; padding: 0 16px; }
 .chat-hint { margin: 0; }
+.arch-box { margin: 6px 0 2px; }
+.arch-box .estimate { margin: 6px 0 0; }

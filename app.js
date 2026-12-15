@@ -635,10 +635,11 @@ async function loadAll(source) {
   const starFile = pick(/^state\/roadmap\.json$/)[0]; // the star path's next steps and today in brief (D54), tools/stars.py
   const progressFiles = pick(/^state\/progress\/[^/]+\.json$/); // the progress bars (D61), tools/progress.py
   const linksFile = pick(/^state\/links\.json$/)[0]; // the owner's links, e.g. the Game research app's address
+  const usageFile = pick(/^state\/usage\.json$/)[0]; // what capped jobs used (D78), written by tools/local.py
   const localFiles = pick(/^state\/local\/[^/]+\.json$/); // local mode (D71), written by tools/local.py on the Mac
 
   const files = [...eventFiles, ...printFiles, ...cardFiles, ...(briefFile ? [briefFile] : []), ...(rosterFile ? [rosterFile] : []),
-    ...(macFile ? [macFile] : []), ...(starFile ? [starFile] : []), ...progressFiles, ...weeklyFiles, ...(linksFile ? [linksFile] : []), ...localFiles];
+    ...(macFile ? [macFile] : []), ...(starFile ? [starFile] : []), ...progressFiles, ...weeklyFiles, ...(linksFile ? [linksFile] : []), ...(usageFile ? [usageFile] : []), ...localFiles];
   const texts = await mapLimit(files, 6, (f) => source.text(f));
   const content = new Map(files.map((f, i) => [f.path, texts[i]]));
 
@@ -653,6 +654,8 @@ async function loadAll(source) {
   try { if (macFile) mac = JSON.parse(content.get(macFile.path)); } catch { /* tools/check.py reports it */ }
   let roadmap = null;
   try { if (starFile) roadmap = JSON.parse(content.get(starFile.path)); } catch { /* tools/check.py reports it */ }
+  let usage = { jobs: {} };
+  try { if (usageFile) usage = JSON.parse(content.get(usageFile.path)) || usage; } catch { /* tools/check.py reports it */ }
   let links = {};
   try { if (linksFile) links = JSON.parse(content.get(linksFile.path)) || {}; } catch { /* shown without it */ }
   const progress = {};
@@ -680,7 +683,7 @@ async function loadAll(source) {
   let notesError = '';
   try { notes = (await source.notes()).map(parseNote); } catch (err) { notesError = err.message; }
   const olderNotes = (source.olderNotes || []).map(parseNote);
-  return { events, prints, cards, brief, roster, mac, roadmap, progress, olderWeeklies, links, notes, olderNotes, notesError, local };
+  return { events, prints, cards, brief, roster, mac, roadmap, progress, olderWeeklies, links, usage, notes, olderNotes, notesError, local };
 }
 
 
@@ -1090,6 +1093,37 @@ function liveSessions(data) {
   return live;
 }
 
+/** Oyster's architecture review (D78): the depths, as tools/local.py's ARCH_DEPTHS. */
+const ARCH_DEPTHS = [
+  { id: 'light', name: 'Light', what: 'one area', turns: 30 },
+  { id: 'medium', name: 'Medium', what: '2 or 3 areas', turns: 80 },
+  { id: 'deep', name: 'Deep', what: 'the whole map', turns: 150 },
+];
+
+/** A token count in short words: 1234 → "1.2 k", 2345678 → "2.3 M". */
+function tokens(n) {
+  return n >= 1e6 ? `${(n / 1e6).toFixed(1)} M` : n >= 1e3 ? `${Math.round(n / 1e3)} k` : String(n);
+}
+
+/** What the last runs at a depth used (state/usage.json, written by the runner), and the reminder to check the plan. */
+function archEstimate(depthId, data) {
+  const runs = ((data.usage && data.usage.jobs) || {})[`arch-${depthId}`] || [];
+  const out = [];
+  if (runs.length) {
+    const r = runs[runs.length - 1];
+    const avg = (k) => Math.round(runs.reduce((n, x) => n + (x[k] || 0), 0) / runs.length);
+    out.push(el('strong', { text: 'Last time: ' }),
+      `${berlinDay(new Date(utc(r.date)))}, ${modelName(r.model)}: ${r.turns} turns, ${tokens(r.output)} tokens written, ` +
+      `${tokens(r.input + r.cache_write)} read new and ${tokens(r.cache_read)} read again from the cache.`);
+    if (runs.length > 1) out.push(` Average of the last ${runs.length}: ${tokens(avg('output'))} written, ${tokens(avg('input') + avg('cache_write'))} new, ${tokens(avg('cache_read'))} from the cache.`);
+  } else {
+    out.push(el('strong', { text: 'No run at this depth yet: ' }), 'the first one gives the estimate for next time.');
+  }
+  out.push(' The page cannot see how much of your plan is left: check /usage in the Claude app before you start. ' +
+    'If the depth\'s turns run out, Oyster gets one short turn to write up what it found.');
+  return out;
+}
+
 function startForm(id, data, cardId) {
   const info = agentInfo(id);
   const base = info.id;
@@ -1111,10 +1145,17 @@ function startForm(id, data, cardId) {
     const note = c.state === 'taken' ? ' (go on with it)' : after.length ? ` (after ${after.join(', ')})` : c.parts['Wait for'] ? ' (waits)' : '';
     job.append(el('option', { value: c.id, text: `${c.id}${note}${when}` }));
   }
+  // Oyster's architecture review (D78): optional, at a depth the owner picks; the runner caps its turns.
+  if (base === 'oyster') job.append(el('option', { value: 'arch', text: 'Architecture review (optional)' }));
   job.append(el('option', { value: 'new', text: 'Something else (write it below)' }));
   if (cardId && jobs.some((c) => c.id === cardId)) job.value = cardId;
   const model = modelSelect(data.roster.models[base]);
   const words = textBox('What to do, or anything to add (optional for a card)');
+  const depth = el('select', { 'aria-label': 'Depth' },
+    ...ARCH_DEPTHS.map((d) => el('option', { value: d.id, text: `${d.name} · ${d.what} · ${d.turns} turns` })));
+  const estimate = el('p', { class: 'fine estimate' });
+  const archBox = el('div', { class: 'arch-box', hidden: '' }, el('label', { text: 'Depth' }), depth, estimate);
+  let archModelSet = false;
   const card = () => data.cards.find((c) => c.id === job.value) || null;
   /** Who starts: the card's holder, or the one it is for. A card meant for one numbered mushroom (Oyster's fix cards
    *  for Turkey tail 1) stays with it while it runs: the button then gives it the card (D46). Otherwise, if that one is
@@ -1134,6 +1175,11 @@ function startForm(id, data, cardId) {
   const runs = () => !self && Boolean(localRun(who(), data));
   const startLabel = () => runs() ? `Give it to ${agentLabel(who())}` : `Start ${agentLabel(who())}`;
   const update = () => {
+    const arch = job.value === 'arch';
+    archBox.hidden = !arch;
+    if (arch && !archModelSet) { model.value = 'claude-fable-5-2'; archModelSet = true; }
+    if (arch) estimate.replaceChildren(...archEstimate(depth.value, data));
+    words.placeholder = arch ? 'An area to look at, or anything to add (optional)' : 'What to do, or anything to add (optional for a card)';
     const c = card();
     waits.replaceChildren();
     if (c && c.parts['Wait for']) waits.append(el('strong', { text: 'Waits for: ' }), rich(c.parts['Wait for'].replace(/\s+/g, ' ')), ' Start it only once that is done.');
@@ -1142,7 +1188,9 @@ function startForm(id, data, cardId) {
     for (const o of c ? cardOverlaps(c, data.cards) : []) {
       waits.append(el('span', {}, el('strong', { text: ' Same code: ' }), `${agentLabel(o.card.takenBy)} works on ${o.card.id}, which also changes ${o.modules.join(', ')}. Both can run, but they may get in each other's way.`));
     }
-    if (runs()) waits.append(el('span', {}, el('strong', { text: ` ${agentLabel(who())} is already running on the Mac` }),
+    if (arch && runs()) waits.append(el('span', {}, el('strong', { text: ' Oyster is running on the Mac' }),
+      ': the review caps Oyster\'s turns, so it starts only in a new session. Start it once Oyster has ended (its chat shows when).'));
+    else if (runs()) waits.append(el('span', {}, el('strong', { text: ` ${agentLabel(who())} is already running on the Mac` }),
       ': the button puts this job in its mailbox, and it takes it after the job it is on. The model stays the one it runs.'));
     else if (!self) waits.append(el('span', { text: ` The button starts ${agentLabel(who())} on the Mac: the runner there picks it up within about 30 seconds.` }));
     const b = send.querySelector('button');
@@ -1151,6 +1199,12 @@ function startForm(id, data, cardId) {
   const send = sendButton(startLabel(), () => {
     const text = words.value.trim();
     if (job.value === 'new' && !text) throw new Error('Write what the job is.');
+    if (job.value === 'arch') {
+      if (runs()) throw new Error('Oyster is running: start the review once it has ended.');
+      const d = ARCH_DEPTHS.find((x) => x.id === depth.value) || ARCH_DEPTHS[0];
+      const fields = { kind: 'start', agent: who(), task: 'arch', depth: d.id, model: model.value, text };
+      return { title: noteTitle(fields, `start Oyster (architecture review, ${d.name.toLowerCase()}, ${modelName(model.value)})`), fields };
+    }
     if (runs()) {
       const words2 = job.value === 'new'
         ? `A new job from the owner: ${text} Write it up as a task card for yourself first (from: owner), then do it.`
@@ -1164,6 +1218,7 @@ function startForm(id, data, cardId) {
     return { title, fields };
   });
   job.addEventListener('change', update);
+  depth.addEventListener('change', update);
   words.addEventListener('input', update);
   update();
   const taken = busy.map((c) => el('p', { class: 'fine' }, el('strong', { text: `${c.id}: ` }),
@@ -1180,7 +1235,7 @@ function startForm(id, data, cardId) {
       : 'Honey fungus is not running: the Mac starts it for each note to it, so writing to it in its chat is enough. Start it here only to have it ready.' }),
       el('label', { text: 'Model' }), model, again];
   }
-  return [...taken, el('label', { text: 'Job' }), job, waits, el('label', { text: 'Model' }), model, words, send];
+  return [...taken, el('label', { text: 'Job' }), job, archBox, waits, el('label', { text: 'Model' }), model, words, send];
 }
 
 /** The card a running mushroom holds: it has a session and a taken card, so a stopped turn can be told to go on. */

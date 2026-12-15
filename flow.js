@@ -79,6 +79,7 @@ const FLOW_STARTS = [
   ['Honey fungus', 'For each note to it, and its daily round from 07:00 (D77)', 'Never: write to it in its chat'],
   ['Turkey tail', 'Each milestone, after your go-ahead', 'Start, pick the milestone card'],
   ['Oyster', 'Once per milestone, at its first review card (then it stays on); a Start for each Mac job (full run, unsteady tests)', 'Start when you get "Oyster: a review waits for your Start"'],
+  ['Oyster, architecture review', 'Optional, when you have plan usage left (D78)', 'Start on Oyster → Architecture review, pick a depth (Light 30, Medium 80, Deep 150 turns); it writes one card for Turkey tail'],
   ['Hat thrower', 'Once per milestone, at its first ready speed card (then it stays on, D56)', 'Start when you get "Hat thrower: a job waits for your Start"'],
   ['Lion\'s mane', 'Sundays after the analyse job', 'Start with the weekly card'],
   ['Lion\'s mane, proposals', 'Before each milestone (D62, D70)', 'Start when you get "Lion\'s mane: a job waits for your Start"; your answers to its proposals go to Honey fungus, so it need not stay on'],
@@ -91,6 +92,7 @@ const FLOW_STARTS = [
 const FLOW_COST = [
   ['Turkey tail', 'Opus', 'Hours per step, while it builds', 3, 'The biggest share: long sessions writing code and reading test output.'],
   ['Oyster', 'Opus', 'A few minutes per pull request', 2, 'Short reads, but on Opus; Mac runs wait without the model.'],
+  ['Oyster, architecture review', 'Fable 5.2', 'Only when you start it', 2, 'Capped by its depth (30, 80 or 150 turns); the Start form shows what the last run at that depth used (D78).'],
   ['Honey fungus', 'Sonnet', 'Each note, and a short round once a day', 1, 'Only when you write to it (D77); waiting for notes uses no model.'],
   ['Hat thrower', 'Sonnet', 'A few minutes per measurement', 1, 'The Mac runs (hours) wait in the background without the model.'],
   ['Stargazer', 'Haiku', 'When something changes (at most every 15 minutes), else every 30 minutes', 1, 'One short run each time (D74, D77).'],
