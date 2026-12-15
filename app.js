@@ -627,8 +627,9 @@ async function loadAll(source) {
   const days = new Set(eventFiles.map((f) => f.path.slice(7, 17)));
   const printFiles = pick(/^prints\/\d{4}-\d{2}-\d{2}\/.+\.md$/).filter((f) => f.path.slice(7, 17) >= [...days][0] || days.size === 0);
   const cardFiles = pick(/^tasks\/.+\.md$/).filter((f) => !f.path.endsWith('README.md'));
-  // Lion's mane's weekly reports, every week, not only the last days: its window lists them all.
-  const weeklyFiles = pick(/^prints\/\d{4}-\d{2}-\d{2}\/lions-mane-weekly-.+\.md$/).filter((f) => !printFiles.includes(f));
+  // Lion's mane's weekly reports and Fly agaric's weekly reviews, every week, not only the last days: their windows
+  // list them all (D82).
+  const weeklyFiles = pick(/^prints\/\d{4}-\d{2}-\d{2}\/(lions-mane-weekly-|fly-agaric-workflow-).+\.md$/).filter((f) => !printFiles.includes(f));
   const briefFile = pick(/^briefs\/\d{4}-\d{2}-\d{2}\.md$/).sort(byName).pop();
   const rosterFile = pick(/^state\/roster\.json$/)[0];
   const macFile = pick(/^state\/mac\.json$/)[0]; // the Mac lock (D45), written by tools/mac.py
@@ -636,10 +637,11 @@ async function loadAll(source) {
   const progressFiles = pick(/^state\/progress\/[^/]+\.json$/); // the progress bars (D61), tools/progress.py
   const linksFile = pick(/^state\/links\.json$/)[0]; // the owner's links, e.g. the Game research app's address
   const usageFile = pick(/^state\/usage\.json$/)[0]; // what capped jobs used (D78), written by tools/local.py
+  const milestonesFile = pick(/^state\/milestones\.json$/)[0]; // pixel's milestones (D81), tools/milestones.py
   const localFiles = pick(/^state\/local\/[^/]+\.json$/); // local mode (D71), written by tools/local.py on the Mac
 
   const files = [...eventFiles, ...printFiles, ...cardFiles, ...(briefFile ? [briefFile] : []), ...(rosterFile ? [rosterFile] : []),
-    ...(macFile ? [macFile] : []), ...(starFile ? [starFile] : []), ...progressFiles, ...weeklyFiles, ...(linksFile ? [linksFile] : []), ...(usageFile ? [usageFile] : []), ...localFiles];
+    ...(macFile ? [macFile] : []), ...(starFile ? [starFile] : []), ...progressFiles, ...weeklyFiles, ...(linksFile ? [linksFile] : []), ...(usageFile ? [usageFile] : []), ...(milestonesFile ? [milestonesFile] : []), ...localFiles];
   const texts = await mapLimit(files, 6, (f) => source.text(f));
   const content = new Map(files.map((f, i) => [f.path, texts[i]]));
 
@@ -656,6 +658,8 @@ async function loadAll(source) {
   try { if (starFile) roadmap = JSON.parse(content.get(starFile.path)); } catch { /* tools/check.py reports it */ }
   let usage = { jobs: {} };
   try { if (usageFile) usage = JSON.parse(content.get(usageFile.path)) || usage; } catch { /* tools/check.py reports it */ }
+  let milestones = null;
+  try { if (milestonesFile) milestones = JSON.parse(content.get(milestonesFile.path)); } catch { /* tools/check.py reports it */ }
   let links = {};
   try { if (linksFile) links = JSON.parse(content.get(linksFile.path)) || {}; } catch { /* shown without it */ }
   const progress = {};
@@ -683,7 +687,7 @@ async function loadAll(source) {
   let notesError = '';
   try { notes = (await source.notes()).map(parseNote); } catch (err) { notesError = err.message; }
   const olderNotes = (source.olderNotes || []).map(parseNote);
-  return { events, prints, cards, brief, roster, mac, roadmap, progress, olderWeeklies, links, usage, notes, olderNotes, notesError, local };
+  return { events, prints, cards, brief, roster, mac, roadmap, progress, olderWeeklies, links, usage, milestones, notes, olderNotes, notesError, local };
 }
 
 
@@ -1945,10 +1949,13 @@ function agentPanel(id, data) {
   if (links.children.length) body.append(links);
   // Lion's mane: every week's analysis (the owner, 2026-12-13).
   if (base === 'lions-mane') { const w = weeklyList(data); if (w) body.append(w); }
+  // Fly agaric: every week's workflow review, the same way (the owner, 2026-12-15, D82).
+  if (base === 'fly-agaric') { const w = reviewList(data); if (w) body.append(w); }
 
   // 4. Its last report, folded (Lion's mane's weekly ones are in its Weekly analyses already).
   const print = [...data.prints].reverse().find((p) => p.agent === id);
-  if (print && !(base === 'lions-mane' && /^weekly-game-research-/.test(print.task))) {
+  if (print && !(base === 'lions-mane' && /^weekly-game-research-/.test(print.task))
+    && !(base === 'fly-agaric' && /^workflow-\d{4}-w\d+$/.test(print.task))) {
     const d = el('details', { class: 'print' }, el('summary', {}, 'Last report ', el('span', { class: 'when', text: `${print.task} · ${ago(print.end)}` })));
     for (const label of ['Done', 'Checked', 'Next', 'Disk']) {
       if (print.parts[label]) d.append(el('p', { class: 'pre' }, el('strong', { text: `${label}: ` }), rich(print.parts[label])));
@@ -2078,6 +2085,91 @@ function weeklyList(data) {
   return box;
 }
 
+// ------------------------------------------------------------------ Fly agaric's weekly workflow reviews (D82)
+
+/** A review print's Done part (agents/fly-agaric.md, "The print's Done"): the verdict, the counts ("Counts: 12.5 h
+ *  waiting on you, 6 friction events, …"), the time wasters (numbered, each with its link) and the "Also" line. Null
+ *  when it does not have that shape (then the text is shown as it is). */
+function reviewParts(done) {
+  const lines = done.split('\n').map((l) => l.trim()).filter(Boolean);
+  const verdict = ((lines.find((l) => /^Week \d+ review:/i.test(l)) || '').replace(/^Week \d+ review:\s*/i, ''));
+  const counts = ((lines.find((l) => /^Counts:/.test(l)) || '').replace(/^Counts:\s*/, '')).split(/,\s*|\s+·\s+/)
+    .map((c) => c.trim().replace(/\.$/, '').match(/^([\d.,]+(?:\s*(?:h|min|%))?)\s+(.+)$/)).filter(Boolean)
+    .map((m) => ({ n: m[1], word: m[2] }));
+  const top = lines.filter((l) => /^\d+\.\s/.test(l)).map((l) => {
+    const url = (l.match(/https:\/\/\S+$/) || [])[0] || '';
+    return { text: l.replace(/^\d+\.\s+/, '').replace(/\s*https:\/\/\S+$/, ''), url };
+  });
+  const also = (lines.find((l) => /^Also:/.test(l)) || '').replace(/^Also:\s*/, '');
+  if (!verdict && !counts.length && !top.length) return null;
+  return { verdict, counts, top, also };
+}
+
+/** One card per week, the newest first and open, like Lion's mane's Weekly analyses (the owner, 2026-12-15: "the
+ *  result of fly agarics analysis should be displayed like lions manes weekly analysis"): the week and its dates, the
+ *  verdict, the counts, the three biggest time wasters with their links, the fixes it proposes (answered at the top of
+ *  this window or in For you), and the whole review in the reader. From the week's latest print of the card
+ *  workflow-<year>-w<n>. */
+function reviewList(data) {
+  const all = [...(data.olderWeeklies || []), ...data.prints].filter((p) => p.agent === 'fly-agaric');
+  const byWeek = new Map();
+  for (const p of all) {
+    const m = p.task.match(/^workflow-(\d{4})-w(\d{1,2})$/);
+    if (!m) continue;
+    const key = `${m[1]}-w${m[2].padStart(2, '0')}`;
+    const had = byWeek.get(key);
+    if (!had || p.end > had.print.end) byWeek.set(key, { key, year: +m[1], week: +m[2], print: p });
+  }
+  const box = el('section', { class: 'weeklies' }, el('h3', { class: 'section-h', text: 'Weekly reviews' }));
+  if (!byWeek.size) {
+    box.append(el('p', { class: 'fine', text: 'No review yet. Every Monday Honey fungus writes the review card for the '
+      + 'week just ended; it waits for your Start in For you, and the review appears here.' }));
+    return box;
+  }
+  const open = new Set(questionsOf('fly-agaric', data).map((q) => q.question));
+  const fmt = (d) => d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+  [...byWeek.values()].sort((a, b) => (a.key < b.key ? 1 : -1)).forEach((w, i) => {
+    const [mon, sun] = isoWeekDays(w.year, w.week);
+    const done = w.print.parts.Done || '';
+    const parts = reviewParts(done);
+    const fixes = w.print.needs || [];
+    const d = el('details', { class: 'week', 'data-key': `review-${w.key}` },
+      el('summary', { class: 'week-head' },
+        el('span', { class: 'week-name', text: `Week ${w.week}` }),
+        el('span', { class: 'week-dates', text: `${fmt(mon)} – ${fmt(sun)} ${w.year}` }),
+        fixes.length ? el('span', { class: 'week-count', text: `${fixes.length} fix${fixes.length > 1 ? 'es' : ''}` }) : null));
+    d.open = i === 0;
+    const body = el('div', { class: 'week-body' });
+    if (parts) {
+      if (parts.verdict) body.append(el('p', { class: 'week-verdict' }, rich(parts.verdict)));
+      if (parts.counts.length) {
+        body.append(el('dl', { class: `week-stats${parts.counts.length === 4 ? ' n4' : ''}` },
+          ...parts.counts.map((c) => el('div', {}, el('dt', { text: c.n }), el('dd', { text: c.word })))));
+      }
+      if (parts.top.length) {
+        body.append(el('p', { class: 'week-label', text: 'Biggest time wasters' }),
+          el('ol', { class: 'week-top' }, ...parts.top.map((f) => el('li', {}, rich(f.text),
+            f.url ? el('a', { class: 'src', ...linkTarget(f.url), rel: 'noopener noreferrer', title: f.url, text: 'source ↗' }) : null))));
+      }
+      if (parts.also) body.append(el('p', { class: 'week-also' }, el('strong', { text: 'Also: ' }), rich(parts.also)));
+    } else {
+      body.append(el('p', { class: 'pre' }, rich(done || 'No summary in its report.')));
+    }
+    if (fixes.length) {
+      body.append(el('p', { class: 'week-label', text: 'Fixes it proposes' }),
+        el('ol', { class: 'week-top' }, ...fixes.map((f) => el('li', {}, rich(f.question || f.title || ''),
+          el('span', { class: 'src', text: open.has(f.question) ? ' · waits for your answer, at the top' : ' · answered' })))));
+    }
+    const review = `findings/workflow/${w.key}.md`;
+    body.append(el('p', { class: 'week-links' },
+      el('a', { class: 'btn-link', ...linkTarget(repoFileUrl(review)), rel: 'noopener noreferrer', text: 'The whole review' }),
+      el('a', { class: 'quiet-link', ...linkTarget(repoFileUrl(w.print.path)), rel: 'noopener noreferrer', text: 'Its report' })));
+    d.append(body);
+    box.append(d);
+  });
+  return box;
+}
+
 function renderTimeline(data) {
   const ol = $('timeline');
   ol.replaceChildren();
@@ -2131,6 +2223,93 @@ const BOARD_KEY = 'mycelium.boardOpen';
 const BOARD_DEFAULT = { taken: true, open: true, blocked: true, done: false, dropped: false };
 function boardOpen() {
   try { return { ...BOARD_DEFAULT, ...JSON.parse(localStorage.getItem(BOARD_KEY) || '{}') }; } catch { return { ...BOARD_DEFAULT }; }
+}
+
+// ------------------------------------------------------------------ the milestones (D81)
+
+const MS_STATUS = {
+  done: { icon: '✓', word: 'Done', cls: 'ms-done' },
+  now: { icon: '▶', word: 'Being built', cls: 'ms-now' },
+  next: { icon: '◎', word: 'Next', cls: 'ms-next' },
+  planned: { icon: '○', word: 'Planned', cls: 'ms-planned' },
+  deferred: { icon: '⏸', word: 'Deferred', cls: 'ms-later' },
+  'not scheduled': { icon: '–', word: 'Not scheduled', cls: 'ms-later' },
+  'roadmap only': { icon: '–', word: 'Roadmap only', cls: 'ms-later' },
+  'nothing built': { icon: '∅', word: 'Nothing built', cls: 'ms-later' },
+};
+
+/** The task card that builds a milestone: build-pixel-m15, build-pixel-m14-5 (Turkey tail's cards). */
+function milestoneCard(id, data) {
+  return (data.cards || []).find((c) => c.id === `build-pixel-m${id.replace('.', '-')}`) || null;
+}
+
+/** pixel's milestones, past and future, each with its summary (state/milestones.json, copied from pixel's
+ *  docs/MILESTONES.md by tools/milestones.py; the owner, 2026-12-15: "display all the milestones (past and future) with
+ *  a summary so i have an overview"). The one Turkey tail builds (its card taken) is "Being built", else the first
+ *  planned one is "Next". */
+function renderMilestones(data) {
+  const box = $('milestones');
+  const m = data.milestones;
+  if (!m || !Array.isArray(m.milestones) || !m.milestones.length) {
+    box.replaceChildren(el('p', { class: 'fine', text: 'No milestones yet: the Mac runner copies them from pixel\'s '
+      + 'docs/MILESTONES.md every 10 minutes (state/milestones.json).' }));
+    return;
+  }
+  const list = m.milestones;
+  const building = list.find((x) => x.status !== 'done' && (milestoneCard(x.id, data) || {}).state === 'taken');
+  const next = building ? null : list.find((x) => x.status === 'planned');
+  const done = list.filter((x) => x.status === 'done').length;
+  const ahead = list.filter((x) => x.status === 'planned').length;
+  const read = new Date(m.read);
+  const head = el('p', { class: 'fine ms-head' },
+    `${done} done · ${ahead} planned · ${list.length - done - ahead} later or not built. From pixel's `,
+    el('a', { ...linkTarget(list[0].link.split('#')[0]), rel: 'noopener noreferrer', text: 'docs/MILESTONES.md' }),
+    ` at ${m.commit}${Number.isNaN(+read) ? '' : `, read ${ago(read)}`}.`);
+  const ol = el('ol', { class: 'ms-list' });
+  for (const x of list) {
+    const key = x === building ? 'now' : x === next ? 'next' : x.status;
+    const st = MS_STATUS[key] || MS_STATUS.planned;
+    const card = milestoneCard(x.id, data);
+    const when = x.done ? new Date(`${x.done}T12:00:00Z`).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) : '';
+    const meta = [x.size && `Size ${x.size}`, x.features && x.features !== '—' && `Features: ${x.features}`,
+      x.status !== 'done' && x.needs && `Needs: ${x.needs}`].filter(Boolean).join(' · ');
+    const pills = el('p', { class: 'pills' });
+    if (x.link) pills.append(pill(x.link, '📄', 'Plan'));
+    if (card) {
+      const b = el('button', { type: 'button', class: 'pill', text: `🗂 ${card.id} · ${card.state}` });
+      b.addEventListener('click', () => {
+        boardTab('tasks');
+        const target = document.querySelector(`#board .card[data-card="${CSS.escape(card.id)}"]`);
+        if (target) reveal(target);
+      });
+      pills.append(b);
+    }
+    const share = card && data.progress && data.progress[card.id] ? progressOf(data.progress[card.id].steps) : null;
+    let bar = null;
+    if (share !== null && key === 'now') {
+      const fill = el('span', { class: 'pbar-fill' });
+      fill.style.clipPath = `inset(0 ${100 - Math.round(share * 100)}% 0 0)`;
+      bar = el('div', { class: 'pbar', role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': '100',
+        'aria-valuenow': String(Math.round(share * 100)), 'aria-label': `Milestone ${x.id}` }, fill);
+    }
+    ol.append(el('li', { class: `ms ${st.cls}${key === 'now' || key === 'next' ? ' ms-focus' : ''}`, 'data-ms': x.id },
+      el('div', { class: 'ms-top' },
+        el('span', { class: 'ms-n', text: x.id }),
+        el('strong', { class: 'ms-name', text: x.name }),
+        el('span', { class: `ms-badge ${st.cls}`, text: `${st.icon} ${st.word}${when ? ` ${when}` : ''}` })),
+      bar,
+      x.summary ? el('p', { class: 'ms-sum', text: x.summary }) : null,
+      meta ? el('p', { class: 'ms-meta', text: meta }) : null,
+      pills.children.length ? pills : null));
+  }
+  box.replaceChildren(head, ol);
+}
+
+/** How far a list of steps is (D61): done and skipped whole, the one being done half. */
+function progressOf(steps) {
+  if (!steps || !steps.length) return null;
+  const got = steps.reduce((n, s) => n + (['done', 'skipped'].includes(s.status) ? 1 : s.status === 'doing' ? 0.5 : 0), 0);
+  return Math.max(0, Math.min(1, got / steps.length));
 }
 
 function renderBoard(data) {
@@ -2280,6 +2459,7 @@ async function run(keepBanner = false, quiet = false) {
     renderNotes(empty);
     renderTimeline(empty);
     renderBoard(empty);
+    renderMilestones(empty);
     buildWorld(empty);
     setSetup(true);
     $('foot').textContent = 'Not connected yet: the forest is asleep.';
@@ -2314,6 +2494,7 @@ async function run(keepBanner = false, quiet = false) {
       sporesCounts(data);
       renderTimeline(data);
       renderBoard(data);
+      renderMilestones(data);
       buildWorld(data);
       renderStars(data);
       showAsleep(data, demo);
@@ -2380,6 +2561,7 @@ function hudCount(id, text) {
 $('settings').addEventListener('click', () => { World.opener = $('settings'); openPanel('settings'); });
 $('asleep').addEventListener('click', () => openTree());
 for (const t of ['for', 'from']) $(`tab-${t}`).addEventListener('click', () => sporesTab(t));
+for (const t of ['tasks', 'milestones']) $(`tab-${t}`).addEventListener('click', () => boardTab(t));
 $('hud-letters').addEventListener('click', () => { World.opener = $('hud-letters'); openPanel('letters'); });
 $('refresh').addEventListener('click', () => run());
 

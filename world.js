@@ -1018,6 +1018,7 @@ const PANELS = {
   spores: { title: 'Spores: to you and from you', node: 'spores', art: 'spores' },
   today: { title: 'Journal: what happened', node: 'timeline', art: null },
   tasks: { title: 'Task board: what is waiting', node: 'board', art: null },
+  milestones: { title: 'Task board: what is waiting', node: 'board', art: null },
   settings: { title: 'Connect to your Mycelium', node: 'setup', art: null },
   alerts: { title: 'Notifications and the app', node: 'alerts', art: null },
 };
@@ -1053,6 +1054,8 @@ function closeDialog() {
 
 function openPanel(name) {
   if (name === 'mac') return openMac();
+  // The Task board opens at Tasks; Milestones is its other tab (D81).
+  if (name === 'tasks' || name === 'milestones') boardTab(name);
   // Letters and notes are one place now, the Spores (D52); the old names open it at their part.
   if (name === 'letters' || name === 'notes' || name === 'spores') {
     openPanel_('spores');
@@ -1063,6 +1066,18 @@ function openPanel(name) {
     return;
   }
   openPanel_(name);
+}
+
+/** The Task board's two tabs (D81): "tasks" (the cards) or "milestones" (pixel's milestones, past and future). */
+function boardTab(which) {
+  for (const t of ['tasks', 'milestones']) {
+    $(`tab-${t}`).setAttribute('aria-selected', String(t === which));
+    $(t === 'tasks' ? 'board' : 'milestones').hidden = t !== which;
+  }
+  if (which === 'milestones') {
+    const now = document.querySelector('#milestones .ms.ms-focus');
+    if (now) requestAnimationFrame(() => now.scrollIntoView({ block: 'center' }));
+  }
 }
 
 /** The Spores' two tabs (D52): "for" (the mushrooms' questions) or "from" (the owner's notes). */
