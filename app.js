@@ -725,11 +725,11 @@ function parseNote(n) {
 function handler(fields, labels) {
   const agent = fields.agent || 'honey-fungus';
   if (['help', 'model', 'start'].includes(fields.kind) || agentInfo(agent).id === 'honey-fungus') return 'honey-fungus';
-  // D62, D70: the owner's answer to a proposal for pixel (a proposals print, Lion's mane's now) and every answer to Fly
-  // agaric (its workflow fixes; before D70 its proposals) goes to Honey fungus, who carries it out, unless that mushroom
-  // still runs (then its mailbox, label `waiting`). A sent note says which by its label; a new one by the roster.
-  const toCarry = (fields.kind === 'answer' && /-proposals-/.test(fields.source || ''))
-    || (agentInfo(agent).id === 'fly-agaric' && ['answer', 'reply'].includes(fields.kind));
+  // D62, D70: the owner's answer to a proposal for pixel (a proposals print, Lion's mane's now) goes to Honey fungus, who
+  // carries it out, unless that mushroom still runs (then its mailbox, label `waiting`). A sent note says which by its
+  // label; a new one by the roster. Every other note goes to the mushroom it is for; one that does not run is started
+  // for it by the Mac (D76; until then answers to Fly agaric went to Honey fungus too, and the owner found it confusing).
+  const toCarry = fields.kind === 'answer' && /-proposals-/.test(fields.source || '');
   if (toCarry) {
     const toHoney = labels ? !labels.includes('waiting') : !(World.data && liveSessions(World.data)[agent]);
     if (toHoney) return 'honey-fungus';
@@ -779,7 +779,7 @@ function noteState(n) {
     }
     const d = typeof World !== 'undefined' ? World.data : null;
     if (d && d.roster && !liveSessions(d)[who]) {
-      return { icon: '⏳', word: `In ${agentLabel(who)}'s mailbox: it reads it when it starts`, cls: 'st-work' };
+      return { icon: '⏳', word: `In ${agentLabel(who)}'s mailbox: the Mac starts ${agentLabel(who)} for it`, cls: 'st-work' };
     }
     return { icon: '⏳', word: `Waiting for ${agentLabel(who)}`, cls: 'st-work' };
   }
@@ -900,7 +900,7 @@ function sendButton(label, collect) {
             ? `Sent as note #${r.number} into ${agentLabel(who)}'s mailbox, but ${agentLabel(who)} waits in its own session and does not read its mailbox now: open its session and send the line shown with the note (Spores → From you).`
           : running
             ? `Sent as note #${r.number} into ${agentLabel(who)}'s mailbox: it reads it within about a minute; the note shows "Handled" when it is done.`
-            : `Sent as note #${r.number} into ${agentLabel(who)}'s mailbox. ${agentLabel(who)} is not running: it reads the note when you start it.`
+            : `Sent as note #${r.number} into ${agentLabel(who)}'s mailbox. ${agentLabel(who)} is not running: the Mac starts it for this note within about a minute (D76).`
         : listening()
           ? `Sent as note #${r.number}. Honey fungus picks it up within about 30 seconds; the note shows "Handled" when it is done.`
           : `Sent as note #${r.number}, but Honey fungus is not listening right now: start it (Honey fungus → Start) and it reads the note first.`, 'info');

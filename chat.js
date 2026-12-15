@@ -93,12 +93,12 @@ function chatMessages(id, data) {
       const f = x.fields || {};
       const words = f.kind === 'start' ? `Start${f.task ? ` with ${f.task}` : ''}${f.text ? `: ${f.text}` : ''}`
         : f.kind === 'model' ? `Model: ${f.model}` : f.text || x.title.replace(/^note( for [^:]+)?: /, '');
-      out.push({ t: x.created.getTime(), who: 'me', text: words, note: x, state: threadState(n, notes) });
+      out.push({ t: x.created.getTime(), who: 'me', text: words, note: x, root: n, state: threadState(n, notes) });
       for (const r of x.replies || []) {
         const words = cleanReply(r.text);
         // The runner's replies (a Start it started or refused) begin with "The Mac:" (tools/local.py).
         const a = /^The Mac: /.test(words) ? { who: 'the-mac', text: words.slice(9) } : replyAuthor(words);
-        out.push({ t: r.date.getTime(), who: a.who, text: a.text, note: x, url: r.url });
+        out.push({ t: r.date.getTime(), who: a.who, text: a.text, note: x, root: n, url: r.url });
       }
     }
   }
@@ -129,11 +129,14 @@ function chatItem(it, id) {
   }
   const m = it.msg;
   const mine = m.who === 'me';
-  const name = mine ? 'You' : m.who === 'the-mac' ? 'The Mac' : agentLabel(m.who);
+  // Honey fungus in another mushroom's chat carries out an answer for it (a proposal, D62): it says so.
+  const name = mine ? 'You' : m.who === 'the-mac' ? 'The Mac'
+    : m.who !== id && agentInfo(m.who).id === 'honey-fungus' ? `Honey fungus, for ${agentLabel(id)}` : agentLabel(m.who);
   const meta = mine
     ? `#${m.note.number} · ${m.state.icon} ${m.state.word}`
     : `on #${m.note.number}`;
-  return el('li', { class: `msg ${mine ? 'me' : 'it'}${!mine && m.who !== id ? ' other' : ''}` },
+  return el('li', { class: `msg ${mine ? 'me' : 'it'}${!mine && m.who !== id ? ' other' : ''}`,
+    'data-note': String(m.note.number), 'data-root': String(m.root.number) },
     el('div', { class: 'msg-head' }, el('strong', { text: name }), el('span', { class: 'when', text: ` ${lockTime(m.t)} · ${meta}` })),
     el('div', { class: 'msg-text' }, rich(m.text)));
 }
@@ -143,7 +146,7 @@ function chatHint(id, data) {
   if (agentInfo(id).id === 'honey-fungus') return 'Honey fungus reads it within about a minute.';
   const loc = localRun(id, data);
   if (feedWorking(id, data) || (loc && loc.state === 'working')) return `${agentLabel(id)}'s turn runs: it reads your message when the turn ends (it cannot be reached during a turn).`;
-  if (!loc) return `${agentLabel(id)} is not running: it reads your message when you Start it.`;
+  if (!loc) return `${agentLabel(id)} is not running: the Mac starts it for your message within about a minute.`;
   return `${agentLabel(id)} waits: it wakes for your message within about a minute.`;
 }
 
@@ -208,6 +211,38 @@ function chatSend(id, data) {
   // Cmd+Enter or Ctrl+Enter sends; Enter alone makes a new line (a message can have several).
   words.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' && (ev.metaKey || ev.ctrlKey)) { ev.preventDefault(); send(); } });
   return el('div', { class: 'chat-send' }, el('div', { class: 'chat-row' }, words, btn), status);
+}
+
+/** Which mushroom's chat holds a note: the one it is for; Honey fungus's for its own and the help notes
+ *  (chatMessages() picks the same ones). */
+function chatOwner(n) {
+  const f = (n && n.fields) || {};
+  return !f.agent || f.kind === 'help' ? 'honey-fungus' : f.agent;
+}
+
+/** Opens that mushroom's window at a note's newest message (a notification's #note=<n>, D76), unfolded and glowing.
+ *  False when the chat does not hold it (an archived note, or one too old for the chat). */
+function openNoteInChat(number) {
+  const notes = (World.data && World.data.notes) || [];
+  const n = notes.find((x) => String(x.number) === String(number));
+  if (!n) return false;
+  const root = n.fields.kind === 'reply' && n.fields.thread ? String(n.fields.thread) : String(n.number);
+  const owner = chatOwner(notes.find((x) => String(x.number) === root) || n);
+  const btn = document.querySelector(`.chamber[data-agent="${CSS.escape(owner)}"]`);
+  if (!btn) return false;
+  openAgent(owner, btn);
+  const all = [...document.querySelectorAll(`#dlg .chat-log [data-root="${CSS.escape(root)}"]`)];
+  const target = all[all.length - 1];
+  if (!target) return false;
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    const log = target.closest('.chat-log');
+    log.scrollTop = target.offsetTop - log.offsetTop - log.clientHeight / 3;
+    target.closest('.chat').scrollIntoView({ block: 'start', behavior: 'smooth' });
+    target.classList.remove('flash');
+    void target.offsetWidth;
+    target.classList.add('flash');
+  }));
+  return true;
 }
 
 /** A new feed or new notes: the boxes and an open chat change in place; what is being written stays. */

@@ -481,6 +481,8 @@ function openTarget(href) {
     if (start) start.click();
   } else if (what === 'note') {
     // A follow-up note is shown inside the conversation it continues.
+    // In the chat of the mushroom it is for (D76), at its newest message; else in the notes list.
+    if (openNoteInChat(value)) return;
     const n = (World.data.notes || []).find((x) => String(x.number) === value);
     const root = n && n.fields.kind === 'reply' && n.fields.thread ? String(n.fields.thread) : value;
     openPanel('notes');
