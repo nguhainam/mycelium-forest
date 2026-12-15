@@ -402,11 +402,25 @@ function stateKeyFor(id, data, now) {
   // Holding no card, a hand-off (or a report written in the same second, which sorts either way) is its last word:
   // it has finished, not working (2026-12-12: Hat thrower showed Working after its card was done).
   const { last } = agentStateKey(id, data.events, now);
-  if (!holds && last && last.kind === 'handoff' && key === 'working') return 'report';
+  if (!holds && last && last.kind === 'handoff' && key === 'working') return settled(id, 'report', last, loc, data, now);
   // Its last word was a question, but a new turn runs on the Mac: it has your answer.
   if (key === 'needs_me' && loc && loc.state === 'working') return 'working';
   // Its last word was a question, but every letter it sent is answered: it has not read the answer yet.
-  return key === 'needs_me' ? 'answered' : key;
+  return key === 'needs_me' ? 'answered' : holds ? key : settled(id, key, last, loc, data, now);
+}
+
+/** After its report, what the Mac says decides (D88; the owner: "when does reported go to quiet/resting?"): Reported
+ *  for SETTLE_MINUTES, then Resting while its session is open and idle on the Mac, or Ended once the session ended.
+ *  Quiet (no event for 12 hours) only when no session runs; one that runs and rests shows Resting. */
+const SETTLE_MINUTES = 30;
+function settled(id, key, last, loc, data, now) {
+  if (['report', 'pr_merged', 'quiet'].includes(key) && loc && ['working', 'starting'].includes(loc.state)) return 'working';
+  const resting = loc && loc.state === 'idle';
+  if (key === 'quiet') return resting ? 'idle' : key;
+  if (!['report', 'pr_merged'].includes(key) || !last || now - last.date < SETTLE_MINUTES * 60000) return key;
+  if (resting) return 'idle';
+  const s = data.local && data.local.agents ? data.local.agents[id] : null;
+  return s && s.state === 'ended' ? 'ended' : key;
 }
 
 /** Why a mushroom that holds a card has stopped (D32), or null: its own last event is "idle" (it ended its turn and

@@ -57,6 +57,7 @@ const STATES = {
   mac_free: { icon: '◡', word: 'Resting', cls: 'st-rest' },
   working: { icon: '●', word: 'Working', cls: 'st-work' },
   quiet: { icon: '◡', word: 'Quiet', cls: 'st-rest' },
+  ended: { icon: '◦', word: 'Ended', cls: 'st-rest' },
   none: { icon: '·', word: 'Not started', cls: 'st-rest' },
   answered: { icon: '✓', word: 'Answered', cls: 'st-rest' },
   starting: { icon: '▶', word: 'Starting', cls: 'st-work' },
