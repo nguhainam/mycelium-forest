@@ -851,10 +851,12 @@ function sendButton(label, collect) {
     btn.textContent = 'Sending…';
     try {
       const mailbox = direct(note.fields);
-      const r = await sendNote(note.title, noteBody(note.fields), mailbox ? ['waiting'] : []);
+      const r = await sendNote(note.title, noteBody(note.fields), note.labels || (mailbox ? ['waiting'] : []));
       const who = handler(note.fields);
       const running = World.data && World.data.roster && (World.data.roster.sessions || {})[who];
       showBanner(r.demo ? 'Demo: the note is shown in the Spores under "From you", but nothing was sent.'
+        : (note.labels || []).includes('mode')
+          ? `Sent as note #${r.number} to the Mac (local mode): it starts ${agentLabel(note.fields.agent)} there within about a minute, after its cloud session hands over if one runs. The note shows how it went.`
         : mailbox && (r.labels || []).includes('waiting')
           ? running && mailboxDeaf(who)
             ? `Sent as note #${r.number} into ${agentLabel(who)}'s mailbox, but ${agentLabel(who)} waits in its own session and does not read its mailbox now: open its session and send the line shown with the note (Spores → From you).`
@@ -1166,8 +1168,11 @@ function startForm(id, data, cardId) {
     return info.many ? free() : want;
   };
   const waits = el('p', { class: 'fine waits' });
+  // Local mode (D73): a mushroom that uses the Mac starts on the Mac, through the watcher there; it "runs" only if it
+  // runs locally (a cloud session of it hands over first).
+  const local = () => !self && Boolean(info.mac) && modeState(data).mode === 'local';
   // Already running (and not Honey fungus): the button gives it the job in its mailbox instead (D44).
-  const runs = () => !self && Boolean(sessions[who()]);
+  const runs = () => !self && (local() ? Boolean(localRun(who(), data)) : Boolean(sessions[who()]));
   const startLabel = () => runs() ? `Give it to ${agentLabel(who())}` : `Start ${agentLabel(who())}`;
   const update = () => {
     prompt.value = self ? honeyPrompt() : startPrompt(who(), card(), words.value.trim());
@@ -1179,8 +1184,12 @@ function startForm(id, data, cardId) {
     for (const o of c ? cardOverlaps(c, data.cards) : []) {
       waits.append(el('span', {}, el('strong', { text: ' Same code: ' }), `${agentLabel(o.card.takenBy)} works on ${o.card.id}, which also changes ${o.modules.join(', ')}. Both can run, but they may get in each other's way.`));
     }
-    const running = sessions[who()];
-    if (running && !self) waits.append(el('span', {}, el('strong', { text: ` ${agentLabel(who())} is already running` }),
+    if (local() && !runs()) waits.append(el('span', {}, el('strong', { text: ' Local mode: ' }),
+      `the button starts ${agentLabel(who())} on the Mac (the watcher there picks it up within about 30 seconds). No need to open Claude.`));
+    const running = runs() && sessions[who()];
+    if (running && !self && running.local) waits.append(el('span', {}, el('strong', { text: ` ${agentLabel(who())} runs locally on the Mac` }),
+      ': the button puts this job in its mailbox, and it takes it after the job it is on.'));
+    else if (running && !self) waits.append(el('span', {}, el('strong', { text: ` ${agentLabel(who())} is already running` }),
       ' (', safeLink(running.url, 'its session ↗'), '): the button puts this job in its mailbox, and it takes it within about a ' +
       'minute, after the job it is on. The model stays the one its session runs.'));
     const b = send.querySelector('button');
@@ -1198,7 +1207,9 @@ function startForm(id, data, cardId) {
       return { title: noteTitle(fields, `${agentLabel(who())}: do ${job.value === 'new' ? 'a new job' : job.value}`), fields };
     }
     const fields = { kind: 'start', agent: who(), task: job.value, model: model.value, text };
-    return { title: noteTitle(fields, `start ${agentLabel(who())} (${job.value === 'new' ? 'new job' : job.value}, ${modelName(model.value)})`), fields };
+    const title = noteTitle(fields, `start ${agentLabel(who())} (${job.value === 'new' ? 'new job' : job.value}, ${modelName(model.value)})`);
+    // In local mode the watcher on the Mac starts it (label mode); Honey fungus leaves such notes alone (D73).
+    return local() ? { title: title.replace(/\)$/, ', on the Mac)'), fields, labels: ['waiting', 'mode'] } : { title, fields };
   });
   job.addEventListener('change', update);
   words.addEventListener('input', update);
