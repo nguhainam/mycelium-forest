@@ -280,10 +280,10 @@ function drawInside(g, room, t, mood, cave) {
   }
   // A thought bubble with the mood.
   const emote = mood.done ? EMOTES.report : mood.asleep ? { glyph: 'z', color: '#6d5f4f' } : EMOTES[room.stateKey];
+  // It stays still (the owner, 2026-12-15: "the speech bubbles should never move/be animated").
   if (emote && !(mood.asleep && room.stateKey === 'none')) {
-    const bob = mood.needs && t % 6 < 3 && !REDUCED_MOTION ? 1 : 0;
     const bx = x + 20;
-    const by = y - 2 - bob - (mood.asleep ? (t % 8 < 4 ? 1 : 0) : 0);
+    const by = y - 2;
     px(g, bx, by, '#fffaf0', 7, 8); px(g, bx + 1, by - 1, '#fffaf0', 5, 1); px(g, bx + 1, by + 8, '#fffaf0', 5, 1);
     px(g, bx - 1, by + 1, '#fffaf0', 1, 6); px(g, bx + 7, by + 1, '#fffaf0', 1, 6);
     px(g, bx - 1, by + 9, '#fffaf0', 2, 1);

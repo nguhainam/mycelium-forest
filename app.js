@@ -1654,7 +1654,7 @@ function startJobs(data) {
   const base = (a) => a.replace(/-\d+$/, '');
   return (data.cards || []).filter((c) => c.state === 'open' && !c.parts['Wait for'] && !cardUnmet(c, data.cards).length
     && base(c.for) !== 'honey-fungus'
-    && (!running.has(base(c.for)) || (base(c.for) === 'oyster' && !c.id.startsWith('review-'))))
+    && (!running.has(base(c.for)) || (base(c.for) === 'oyster' && !/^(review|arch)-/.test(c.id))))
     .sort(byRank(data.cards));
 }
 
@@ -1866,6 +1866,10 @@ function wokeByNote(id, data, now) {
   // A mushroom that does not run did not read the note: someone else closed it (2026-12-13: note
   // #43 closed for the owner made the ended Hat thrower show Working).
   if (!liveSessions(data)[id]) return null;
+  // On the Mac the runner says whether a turn runs (D74): a mushroom that answered a note and ended its turn is idle,
+  // not working (the owner, 2026-12-15: Fly agaric showed Working for an hour, then went to sleep at the next note).
+  const loc = localRun(id, data);
+  if (loc && loc.state !== 'working' && loc.state !== 'starting') return null;
   const mine = data.events.filter((e) => e.agent === id);
   const last = mine[mine.length - 1];
   return (data.notes || []).find((n) => n.closed && !isArchived(n) && handler(n.fields || {}, n.labels) === id &&
