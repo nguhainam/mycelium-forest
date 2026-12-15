@@ -784,6 +784,8 @@ function noteState(n) {
     }
     return { icon: '⏳', word: `Waiting for ${agentLabel(who)}`, cls: 'st-work' };
   }
+  // A Start is the Mac runner's (D74): it starts the mushroom within a minute, or says why not.
+  if ((n.fields || {}).kind === 'start') return { icon: '⏳', word: 'Waiting for the Mac to start it', cls: 'st-work' };
   return { icon: '⏳', word: 'Waiting for Honey fungus', cls: 'st-work' };
 }
 
@@ -1450,7 +1452,8 @@ function conversation(n, notes, form) {
   }
   const words = textBox('Your reply');
   const agent = n.fields.agent || 'honey-fungus';
-  const to = handler(n.fields, n.labels);
+  // A reply to a Start goes to the mushroom it starts (its mailbox): the Mac runner reads no replies (D74).
+  const to = n.fields.kind === 'start' ? (n.fields.agent || 'honey-fungus') : handler(n.fields, n.labels);
   box.append(el('details', { class: 'reply-box' }, el('summary', { text: `Reply to ${agentLabel(to)}` }),
     el('div', { class: 'form' }, words, sendButton('Send reply', () => {
       const text = words.value.trim();
