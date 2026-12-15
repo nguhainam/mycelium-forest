@@ -99,7 +99,8 @@ function tellNew(u) {
   const toast = $('toast');
   $('toast-text').textContent = text;
   toast.dataset.open = letters.length ? 'letters' : 'notes';
-  toast.dataset.href = '';
+  // One reply: Read opens it in its mushroom's chat, unfolded and glowing (D76), not just the list of notes.
+  toast.dataset.href = !letters.length && replies.length === 1 ? `#note=${replies[0].item.note.number}` : '';
   toast.dataset.notice = '';
   // What it tells about: once all of it is read (here or on another device), the message goes (marks.js).
   Marks.toastItems = { letters: letters.map((x) => x.item.question), replies: replies.map((x) => x.item.key) };
