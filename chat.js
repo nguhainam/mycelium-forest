@@ -86,7 +86,8 @@ function chatMessages(id, data) {
   const notes = data.notes || [];
   const out = [];
   const honey = agentInfo(id).id === 'honey-fungus';
-  const mine = (n) => (honey ? (n.fields.agent || 'honey-fungus') === 'honey-fungus' || n.fields.kind === 'help' : n.fields.agent === id);
+  // Help notes from before D77 went to Honey fungus (agent: honey-fungus); since D77 they go to the mushroom that asked.
+  const mine = (n) => (honey ? (n.fields.agent || 'honey-fungus') === 'honey-fungus' : n.fields.agent === id);
   const roots = threads(notes).roots.filter((n) => !isArchived(n) && mine(n));
   for (const n of roots.slice(0, 12)) {
     for (const x of [n, ...(threads(notes).followUps.get(n.number) || [])]) {
@@ -213,11 +214,10 @@ function chatSend(id, data) {
   return el('div', { class: 'chat-send' }, el('div', { class: 'chat-row' }, words, btn), status);
 }
 
-/** Which mushroom's chat holds a note: the one it is for; Honey fungus's for its own and the help notes
- *  (chatMessages() picks the same ones). */
+/** Which mushroom's chat holds a note: the one it is for (chatMessages() picks the same ones). */
 function chatOwner(n) {
   const f = (n && n.fields) || {};
-  return !f.agent || f.kind === 'help' ? 'honey-fungus' : f.agent;
+  return f.agent || 'honey-fungus';
 }
 
 /** Opens that mushroom's window at a note's newest message (a notification's #note=<n>, D76), unfolded and glowing.

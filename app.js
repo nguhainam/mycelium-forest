@@ -1,8 +1,8 @@
 // Mycelium's page: reads the private mycelium repo through GitHub's API in this browser, and shows what needs the
 // owner, what each agent is doing, today's events and the task board. Formats: agents/COMMON.md in that repo.
-// The owner talks to the agents with notes: each note is a GitHub issue in that repo. Honey fungus's permanent
-// session watches for them (every 10 seconds), starts sessions and passes answers on (decisions D23, D29, D31;
-// agents/honey-fungus.md). Start can also copy a start prompt to paste into Claude by hand (D28).
+// The owner talks to the agents with notes: each note is a GitHub issue in that repo. Every mushroom runs on the
+// owner's Mac (D74): the runner there (tools/local.py) starts a mushroom for a Start or a note to it, and each running
+// mushroom's watcher shows it its notes within seconds (decisions D23, D29, D31, D76, D77; setup/local.md).
 'use strict';
 
 const CONFIG = { owner: 'nguhainam', repo: 'mycelium', branch: 'main', days: 7, notes: 40 };
@@ -11,7 +11,6 @@ const NOTES_BACK_DAYS = 21;
 const NOTE_PREFIX = 'note: ';
 // Every note starts with "note: " (D29); older notes for another mushroom started with "note for <name>: " (D28).
 const NOTE_TITLE = /^note(?: for [^:]+)?: /;
-const CLAUDE_NEW = 'https://claude.ai/code';
 const ARCHIVED = 'archived';
 const isArchived = (n) => (n.labels || []).includes(ARCHIVED);
 
@@ -88,12 +87,8 @@ function safeLink(url, label) {
   return el('a', { ...linkTarget(url), rel: 'noopener noreferrer', text: label || shortUrl(url), class: label === '↗' ? 'arrow-link' : '' });
 }
 
-/** On the Mac, a Claude session opens in the Claude app, not in Chrome (D53): the app answers claude:// links
- *  (claude://claude.ai/chat/<id> is on its help page; the same form for a Code session is not listed there, so it is
- *  not verified). The phone's Claude app takes claude.ai links over by itself. */
-const ON_MAC = /Macintosh/.test(navigator.userAgent) && !(navigator.maxTouchPoints > 1);
+/** A link opens in a new tab. (D53's claude:// links to cloud sessions went with D74: there are none any more.) */
 function linkTarget(url) {
-  if (ON_MAC && /^https:\/\/claude\.ai\/code\/session_[\w-]+$/.test(url)) return { href: url.replace(/^https:/, 'claude:'), title: 'Opens in the Claude app' };
   return { href: url, target: '_blank' };
 }
 
@@ -420,7 +415,7 @@ class DemoSource {
     const day = new Date().toISOString().slice(0, 10);
     const t = new Date().toISOString().slice(11, 16);
     this.files[`prints/${day}/oyster-review-sample-live.md`] = [
-      `# oyster · pixel · review-sample · ${day}T${t}Z → ${day}T${t}Z · cloud`,
+      `# oyster · pixel · review-sample · ${day}T${t}Z → ${day}T${t}Z · mac`,
       'Done: Sample: reviewed the sample pull request; one question for you.',
       'Checked: none',
       'Needs me:',
@@ -451,7 +446,7 @@ class DemoSource {
       [6.4, 'do', 'Push the report'], [7, 'end', 'Turn 4 ended after 7 min'],
     ];
     const shown = script.filter(([m]) => start + m * 60000 <= Date.now());
-    const honey = [[1, 'turn', 'Turn 12 starts: its hourly check-in'], [1.3, 'do', 'Reads state/roster.json'],
+    const honey = [[1, 'turn', 'Turn 3 starts: reads your note #40'], [1.3, 'do', 'Reads state/roster.json'],
       [1.6, 'say', 'Demo: all notes are handled; nothing is stuck.'], [2, 'end', 'Turn 12 ended']];
     return { updated: new Date().toISOString().slice(0, 19) + 'Z', agents: {
       oyster: { turn: 4, working: shown.length < script.length, steps: shown.map(([m, k, x]) => ({ t: at(m), k, x })) },
@@ -637,14 +632,13 @@ async function loadAll(source) {
   const briefFile = pick(/^briefs\/\d{4}-\d{2}-\d{2}\.md$/).sort(byName).pop();
   const rosterFile = pick(/^state\/roster\.json$/)[0];
   const macFile = pick(/^state\/mac\.json$/)[0]; // the Mac lock (D45), written by tools/mac.py
-  const lookFile = pick(/^state\/sessions\.json$/)[0]; // what each session is doing (D52), written by tools/lookout.py
   const starFile = pick(/^state\/roadmap\.json$/)[0]; // the star path's next steps and today in brief (D54), tools/stars.py
   const progressFiles = pick(/^state\/progress\/[^/]+\.json$/); // the progress bars (D61), tools/progress.py
   const linksFile = pick(/^state\/links\.json$/)[0]; // the owner's links, e.g. the Game research app's address
   const localFiles = pick(/^state\/local\/[^/]+\.json$/); // local mode (D71), written by tools/local.py on the Mac
 
   const files = [...eventFiles, ...printFiles, ...cardFiles, ...(briefFile ? [briefFile] : []), ...(rosterFile ? [rosterFile] : []),
-    ...(macFile ? [macFile] : []), ...(lookFile ? [lookFile] : []), ...(starFile ? [starFile] : []), ...progressFiles, ...weeklyFiles, ...(linksFile ? [linksFile] : []), ...localFiles];
+    ...(macFile ? [macFile] : []), ...(starFile ? [starFile] : []), ...progressFiles, ...weeklyFiles, ...(linksFile ? [linksFile] : []), ...localFiles];
   const texts = await mapLimit(files, 6, (f) => source.text(f));
   const content = new Map(files.map((f, i) => [f.path, texts[i]]));
 
@@ -657,8 +651,6 @@ async function loadAll(source) {
   try { if (rosterFile) roster = JSON.parse(content.get(rosterFile.path)); } catch { /* tools/check.py reports it */ }
   let mac = null;
   try { if (macFile) mac = JSON.parse(content.get(macFile.path)); } catch { /* tools/check.py reports it */ }
-  let looked = null;
-  try { if (lookFile) looked = JSON.parse(content.get(lookFile.path)); } catch { /* tools/check.py reports it */ }
   let roadmap = null;
   try { if (starFile) roadmap = JSON.parse(content.get(starFile.path)); } catch { /* tools/check.py reports it */ }
   let links = {};
@@ -676,22 +668,19 @@ async function loadAll(source) {
     } catch { /* tools/check.py reports it */ }
   }
   // Every mushroom runs on the Mac (D74): its session is the one in state/local/<agent>.json that has not ended. The
-  // roster keeps the models and Honey fungus's hourly check-in; the lookout (D52) is retired.
+  // roster keeps only the models (D77); the lookout (D52) and its state/sessions.json are retired.
   local.list = Object.keys(local.agents).filter((a) => local.agents[a].state !== 'ended');
-  const honeyLine = (roster.sessions || {})['honey-fungus'];
   roster.sessions = {};
   for (const a of local.list) {
     const x = local.agents[a];
     roster.sessions[a] = { local: true, task: x.card || '', started: x.since, model: (roster.models || {})[a.replace(/-\d+$/, '')] || '' };
   }
-  if (honeyLine && roster.sessions['honey-fungus']) roster.sessions['honey-fungus'] = { ...honeyLine, ...roster.sessions['honey-fungus'], checked: honeyLine.checked };
-  looked = null;
   // Notes need "Issues" on the token; without it the rest of the page still works.
   let notes = [];
   let notesError = '';
   try { notes = (await source.notes()).map(parseNote); } catch (err) { notesError = err.message; }
   const olderNotes = (source.olderNotes || []).map(parseNote);
-  return { events, prints, cards, brief, roster, mac, looked, roadmap, progress, olderWeeklies, links, notes, olderNotes, notesError, local };
+  return { events, prints, cards, brief, roster, mac, roadmap, progress, olderWeeklies, links, notes, olderNotes, notesError, local };
 }
 
 
@@ -724,7 +713,8 @@ function parseNote(n) {
  *  A note for a mushroom goes straight into its mailbox (D40); Honey fungus passes on only one without the label. */
 function handler(fields, labels) {
   const agent = fields.agent || 'honey-fungus';
-  if (['help', 'model', 'start'].includes(fields.kind) || agentInfo(agent).id === 'honey-fungus') return 'honey-fungus';
+  // Help with a question goes to the mushroom that asked it (D77); Start notes are the Mac runner's.
+  if (['model', 'start'].includes(fields.kind) || agentInfo(agent).id === 'honey-fungus') return 'honey-fungus';
   // D62, D70: the owner's answer to a proposal for pixel (a proposals print, Lion's mane's now) goes to Honey fungus, who
   // carries it out, unless that mushroom still runs (then its mailbox, label `waiting`). A sent note says which by its
   // label; a new one by the roster. Every other note goes to the mushroom it is for; one that does not run is started
@@ -740,21 +730,20 @@ function handler(fields, labels) {
 /** Notes the website puts straight into a mushroom's mailbox (label `waiting`), so the mushroom's own watcher reads
  *  them without Honey fungus passing them on (D40): answers, messages (Go on is one) and replies to a mushroom. */
 function direct(fields) {
-  return ['answer', 'message', 'reply'].includes(fields.kind) && handler(fields) !== 'honey-fungus';
+  return ['answer', 'message', 'reply', 'help'].includes(fields.kind) && handler(fields) !== 'honey-fungus';
 }
 
 function noteTitle(fields, words) {
   return `${NOTE_PREFIX}${words}`;
 }
 
-/** Is Honey fungus's permanent session alive? It checks in every hour (roster: sessions.honey-fungus.checked); two
- *  hours without a check-in, or no session at all, means it stopped and the owner should start it (D29). */
+/** Are notes picked up? The Mac runner listens for them and starts the mushroom a note is for, Honey fungus too (D77):
+ *  it checks in every 30 minutes; 75 minutes without means the Mac is off, asleep or the runner stopped. */
 function honeyAwake(data) {
-  const s = data && data.roster && data.roster.sessions ? data.roster.sessions['honey-fungus'] : null;
-  if (!s) return { awake: false, text: 'Honey fungus is not listening for notes.' };
-  const last = new Date(String(s.checked || s.started).replace(/T(\d\d:\d\d)Z$/, 'T$1:00Z'));
-  if (Date.now() - last > 2 * 3600 * 1000) return { awake: false, text: `Honey fungus stopped listening for notes (last check-in ${ago(last)}).` };
-  return { awake: true };
+  const m = modeState(data);
+  if (m.alive) return { awake: true };
+  return { awake: false, text: Number.isNaN(m.checked) ? 'The Mac runner has not checked in yet: notes wait until it runs (setup/local.md).'
+    : `The Mac has not checked in since ${lockTime(m.checked)}: notes wait until it is back (on, awake and unlocked).` };
 }
 
 function showAsleep(data, demo) {
@@ -763,10 +752,10 @@ function showAsleep(data, demo) {
   if (!h.awake) $('asleep-text').textContent = h.text;
 }
 
-/** Honey fungus's permanent session, when the roster has one (D29). */
+/** Notes are picked up: the Mac runner runs (D77; Honey fungus is started for its notes). */
 function listening() {
   const d = typeof World !== 'undefined' ? World.data : null;
-  return d && d.roster && d.roster.sessions ? d.roster.sessions['honey-fungus'] || null : null;
+  return Boolean(d && honeyAwake(d).awake);
 }
 
 function noteState(n) {
@@ -786,9 +775,8 @@ function noteState(n) {
   return { icon: '⏳', word: 'Waiting for Honey fungus', cls: 'st-work' };
 }
 
-/** A note in a running mushroom's mailbox for more than 5 minutes: its watcher should have woken it within about a
- *  minute, so its session is probably asleep (its cloud machine was put away while idle). Only the owner can wake it:
- *  open the session and send a line (D31). */
+/** A note in a running mushroom's mailbox for more than 5 minutes while it is not in a turn: the runner's watcher
+ *  shows it a note within seconds (D74), so the runner on the Mac has probably stopped. */
 const STUCK_MINUTES = 5;
 function stuck(n) {
   if (n.state !== 'open' || !(n.labels || []).includes('waiting')) return null;
@@ -796,11 +784,8 @@ function stuck(n) {
   const data = typeof World !== 'undefined' ? World.data : null;
   const session = data && data.roster && data.roster.sessions ? data.roster.sessions[who] : null;
   if (!session) return null;
-  // The lookout sees its session waiting in its own chat, or ended: its note watcher is off, so no wait is needed
-  // (2026-12-13: Turkey tail 1 waited in its session for the Mac to wake, and a Message sat in its mailbox).
-  if (mailboxDeaf(who)) return session;
-  // The lookout sees it working (2026-12-13: Turkey tail ran a 20-minute test batch and showed as asleep): it is awake
-  // and reads its mailbox at its next pause.
+  // In a turn (2026-12-13: Turkey tail ran a 20-minute test batch and showed as asleep): it reads its mailbox when the
+  // turn ends.
   if (mailboxBusy(who)) return null;
   if (Date.now() - n.created < STUCK_MINUTES * 60000) return null;
   return session;
@@ -828,40 +813,19 @@ function modeState(data) {
 }
 const RUNNER_STALE_MINUTES = 75;
 
-/** Its session, as the lookout lately saw it, waits in its own chat (a question or an approval) or has ended: nothing
- *  reads its mailbox until it goes on in that chat. */
-function mailboxDeaf(who) {
-  const data = typeof World !== 'undefined' ? World.data : null;
-  // A local mushroom's loop reads its mailbox whenever it waits (D71).
-  if (localRun(who, data)) return false;
-  const looked = data && data.looked && data.looked.sessions && Date.now() - utc(data.looked.checked) < LOOKOUT_STALE_MINUTES * 60000 ? data.looked.sessions : {};
-  const l = looked[who];
-  return Boolean(l && ['waiting', 'finished', 'failed'].includes(l.state) && !lookOutdated(who, data));
-}
-
-/** Its session, as the lookout lately saw it, is working (a long command, such as a test batch, runs): awake. */
+/** It is in a turn on the Mac (a long command, such as a test batch, may run): it reads its mailbox when the turn ends. */
 function mailboxBusy(who) {
   const data = typeof World !== 'undefined' ? World.data : null;
   const loc = localRun(who, data);
-  if (loc) return loc.state === 'working' || loc.state === 'starting';
-  const looked = data && data.looked && data.looked.sessions && Date.now() - utc(data.looked.checked) < LOOKOUT_STALE_MINUTES * 60000 ? data.looked.sessions : {};
-  const l = looked[who];
-  return Boolean(l && l.state === 'working' && !lookOutdated(who, data));
+  return Boolean(loc && (loc.state === 'working' || loc.state === 'starting'));
 }
 
-/** The line that wakes a sleeping mushroom and has it read its mailbox. */
-const WAKE_LINE = 'Check your mailbox: read the notes waiting for you (agents/COMMON.md 3.2) and start your note watcher again.';
-
+/** A note not picked up: what to check. */
 function wakeHint(session, who) {
-  const copy = el('button', { type: 'button', class: 'small', text: 'Copy the line' });
-  copy.addEventListener('click', async () => {
-    try { await navigator.clipboard.writeText(WAKE_LINE); copy.textContent = 'Copied ✓'; } catch { copy.textContent = 'Copy failed: select the line'; }
-  });
   return el('div', { class: 'wake' },
-    el('p', {}, el('strong', { text: mailboxDeaf(who) ? `${agentLabel(who)} waits in its own session. ` : `${agentLabel(who)} seems asleep. ` }),
-      'Its session has not read this note. Open it, paste this line and send it:'),
-    el('p', { class: 'pre wake-line', text: WAKE_LINE }),
-    el('p', { class: 'row' }, copy, safeLink(session.url, `Open ${agentLabel(who)}'s session ↗`)));
+    el('p', {}, el('strong', { text: `${agentLabel(who)} has not picked this note up. ` }),
+      'Its watcher on the Mac shows it a note within seconds, so the runner there has probably stopped: the Mother Tree ' +
+      'shows whether it runs. Check that the Mac is on, awake and unlocked (setup/local.md).'));
 }
 
 let sendNote = async () => { throw new Error('Not connected.'); };
@@ -896,14 +860,12 @@ function sendButton(label, collect) {
         : toMac
           ? `Sent as note #${r.number} to the Mac: it starts ${agentLabel(note.fields.agent)} there within about a minute. The note shows how it went.`
         : mailbox && (r.labels || []).includes('waiting')
-          ? running && mailboxDeaf(who)
-            ? `Sent as note #${r.number} into ${agentLabel(who)}'s mailbox, but ${agentLabel(who)} waits in its own session and does not read its mailbox now: open its session and send the line shown with the note (Spores → From you).`
-          : running
+          ? running
             ? `Sent as note #${r.number} into ${agentLabel(who)}'s mailbox: it reads it within about a minute; the note shows "Handled" when it is done.`
             : `Sent as note #${r.number} into ${agentLabel(who)}'s mailbox. ${agentLabel(who)} is not running: the Mac starts it for this note within about a minute (D76).`
         : listening()
-          ? `Sent as note #${r.number}. Honey fungus picks it up within about 30 seconds; the note shows "Handled" when it is done.`
-          : `Sent as note #${r.number}, but Honey fungus is not listening right now: start it (Honey fungus → Start) and it reads the note first.`, 'info');
+          ? `Sent as note #${r.number}. The Mac starts Honey fungus for it within about a minute; the note shows "Handled" when it is done.`
+          : `Sent as note #${r.number}, but the Mac is not answering right now: Honey fungus reads it once the Mac is back.`, 'info');
       btn.textContent = 'Sent ✓';
       // What was sent no longer counts as typing, so the page redraws with news while this window stays open.
       for (const t of document.querySelectorAll('#dlg textarea')) t.dataset.sent = t.value;
@@ -1093,73 +1055,35 @@ function readyAnswer(text) {
   return { choice: c && c[1] ? c[1] : '', text: t ? t[1].trim() : '' };
 }
 
-/** Help with a letter: ask Honey fungus to explain it and suggest an answer; its replies show here, each with a
- *  button that puts its ready answer into the letter's form. Nothing goes to the agent until the owner sends it. */
+/** Help with a letter: ask the mushroom that asked to explain it and suggest an answer (D77; Honey fungus before);
+ *  its replies show here, each with a button that puts its ready answer into the letter's form. Nothing counts as the
+ *  answer until the owner sends it. */
 function helpBox(item, target, notes, form) {
   const box = el('div', { class: 'help' });
   const asked = notes.filter((n) => n.fields.kind === 'help' && n.fields.question === item.question)
     .sort((a, b) => (a.created < b.created ? -1 : 1));
   for (const n of asked) {
     const st = threadState(n, notes);
-    box.append(el('p', { class: 'head' }, el('span', { class: `badge ${st.cls}`, text: `${st.icon} ${st.word === 'Handled' ? 'Helped' : 'Honey fungus is reading it'}` }),
+    box.append(el('p', { class: 'head' }, el('span', { class: `badge ${st.cls}`, text: `${st.icon} ${st.word === 'Handled' ? 'Helped' : `${agentLabel(handler(n.fields))} is reading it`}` }),
       el('span', { class: 'when', text: ` · asked ${ago(n.created)} ` }), safeLink(n.url, `#${n.number}`)));
     box.append(conversation(n, notes, form));
   }
+  const who = agentLabel(target);
   const words = textBox('What would you like to know? (optional)');
-  const ask = el('div', { class: 'form' }, words, sendButton('Ask Honey fungus', () => ({
-    title: `${NOTE_PREFIX}help with ${agentLabel(target)}'s question: ${item.question.slice(0, 50)}`, // Honey fungus
-    fields: { kind: 'help', agent: 'honey-fungus', about: target, question: item.question, source: item.source, text: words.value.trim() },
+  const ask = el('div', { class: 'form' }, words, sendButton(`Ask ${who}`, () => ({
+    title: `${NOTE_PREFIX}help with ${who}'s question: ${item.question.slice(0, 50)}`,
+    fields: { kind: 'help', agent: target, about: target, question: item.question, source: item.source, text: words.value.trim() },
   })));
-  box.append(el('details', { class: 'ask' }, el('summary', { text: asked.length ? 'Ask Honey fungus again' : 'Not sure? Ask Honey fungus about this one' }),
-    el('p', { class: 'hint', text: 'Honey fungus reads the question and what it is about, then replies here in plain words with its advice and a ready answer. Nothing is sent to the mushroom until you send the answer below.' }),
+  box.append(el('details', { class: 'ask' }, el('summary', { text: asked.length ? `Ask ${who} again` : `Not sure? Ask ${who} to explain it` }),
+    el('p', { class: 'hint', text: `${who} explains its own question here in plain words, with its advice and a ready answer (the Mac starts it if it is not running). It is not your answer: nothing counts until you send the answer below.` }),
     ask));
   return box;
 }
 
-/** The start prompt for a mushroom: who it is, what to read (its role card's own start prompt names the rest), the
- *  job from its task card, and the owner's words. Honey fungus cannot start sessions (a scheduled task's session has
- *  no tool for it), so the owner starts each one in Claude with this prompt (D28). */
-function startPrompt(id, card, words) {
-  const info = agentInfo(id);
-  const where = info.mac ? `cloud session ${info.mac}. Start in Auto mode (D22).` : 'cloud session.';
-  const lines = [
-    `Written for: ${agentLabel(id)} (${info.role.toLowerCase()}), ${where}`,
-    '',
-    `You are ${id}, the ${info.role.toLowerCase()} in Mycelium (nguhainam/mycelium). Read agents/COMMON.md and`,
-    `agents/${info.id}.md, then everything your role card's "Start prompt" names, in its order${card ? `, then your task card tasks/${card.id}.md` : ''}.`,
-    'Then read your open notes (COMMON.md section 3) and record this session (state/roster.json, sessions).',
-    'Before you look at the work itself, push a task_started event (COMMON.md 1.4): until it is on main the forest shows you as Starting, and a review or result you only send by message does not count (D35).',
-    '',
-  ];
-  if (card) {
-    lines.push(card.parts.Start
-      ? `Your job: ${card.parts.Start.replace(/\s+/g, ' ')}`
-      : `Your job: your task card ${card.id} (its What; Done when says when it ends). If you worked on it before, go on from your last spore print's Next.`);
-    lines.push(`First take it with \`python3 tools/card.py take ${card.id} --agent ${id}\` (COMMON.md 2.3, D46): if it says STOP, do not work on it; report why and end.`);
-  } else {
-    lines.push('Your job: the owner\'s words below. Write it up as a task card for yourself first (from: owner).');
-  }
-  if (words) lines.push('', `From the owner: ${words}`);
-  return lines.join('\n');
-}
-
-/** Copies the prompt and opens a new Claude Code session. The link also carries the prompt and repositories, which
- *  claude.ai fills in when it opens in a browser; the desktop app opens an empty session, so the copy is what works
- *  everywhere: paste with ⌘V. */
-/** Start a mushroom: a Start note that Honey fungus's permanent session turns into a session (D29). Below it, the
- *  start prompt to paste into Claude by hand, for when Honey fungus is not listening, and to start Honey fungus itself
- *  (D28): Start copies the prompt and opens claude.ai/code; the desktop app opens an empty session, so paste with ⌘V. */
-/** The roster's sessions that still run: a session the lookout lately saw finished or failed has ended for good, its
- *  note watcher with it, so nothing reads its mailbox (2026-12-13: Hat thrower's session of 12 December had finished,
- *  and Start put the job in its mailbox instead of starting a new session). */
+/** The mushrooms that run now: on the Mac, each whose state has not ended (D74). */
 function liveSessions(data) {
   const all = (data.roster && data.roster.sessions) || {};
-  const looked = data.looked && data.looked.sessions && Date.now() - utc(data.looked.checked) < LOOKOUT_STALE_MINUTES * 60000 ? data.looked.sessions : {};
-  const live = Object.fromEntries(Object.entries(all).filter(([aid, sess]) => {
-    const l = looked[aid];
-    return !(l && ['finished', 'failed'].includes(l.state) && (!l.session || l.session === sess.session) && !lookOutdated(aid, data));
-  }));
-  // A mushroom in local mode (D71) runs, though its cloud session has finished.
+  const live = {};
   for (const aid of ((data.local && data.local.list) || [])) {
     if (localRun(aid, data)) live[aid] = { ...(all[aid] || {}), local: true };
   }
@@ -1191,7 +1115,6 @@ function startForm(id, data, cardId) {
   if (cardId && jobs.some((c) => c.id === cardId)) job.value = cardId;
   const model = modelSelect(data.roster.models[base]);
   const words = textBox('What to do, or anything to add (optional for a card)');
-  const prompt = el('textarea', { class: 'prompt', rows: '8', readonly: '', 'aria-label': 'Start prompt' });
   const card = () => data.cards.find((c) => c.id === job.value) || null;
   /** Who starts: the card's holder, or the one it is for. A card meant for one numbered mushroom (Oyster's fix cards
    *  for Turkey tail 1) stays with it while it runs: the button then gives it the card (D46). Otherwise, if that one is
@@ -1211,7 +1134,6 @@ function startForm(id, data, cardId) {
   const runs = () => !self && Boolean(localRun(who(), data));
   const startLabel = () => runs() ? `Give it to ${agentLabel(who())}` : `Start ${agentLabel(who())}`;
   const update = () => {
-    prompt.value = self ? honeyPrompt() : startPrompt(who(), card(), words.value.trim());
     const c = card();
     waits.replaceChildren();
     if (c && c.parts['Wait for']) waits.append(el('strong', { text: 'Waits for: ' }), rich(c.parts['Wait for'].replace(/\s+/g, ' ')), ' Start it only once that is done.');
@@ -1247,31 +1169,18 @@ function startForm(id, data, cardId) {
   const taken = busy.map((c) => el('p', { class: 'fine' }, el('strong', { text: `${c.id}: ` }),
     `${agentLabel(c.takenBy)} is on it on the Mac, so it is not offered here.`));
   if (self) {
-    // Honey fungus runs all the time on the Mac (D74): the runner starts it again within a minute if it stops.
+    // Honey fungus is started for each note to it and on Monday mornings (D77): writing to it in its chat is enough.
     const on = localRun('honey-fungus', data);
     const again = sendButton('Start Honey fungus on the Mac', () => {
-      const fields = { kind: 'start', agent: 'honey-fungus', task: '', model: model.value, text: 'Run as the permanent session.' };
+      const fields = { kind: 'start', agent: 'honey-fungus', task: '', model: model.value, text: 'Handle the open notes for you.' };
       return { title: noteTitle(fields, 'start Honey fungus'), fields };
     });
     return [el('p', { class: 'fine', text: on
-      ? `Honey fungus runs on the Mac (${on.state}). The runner there keeps it running; start it here only if it stopped.`
-      : 'Honey fungus is not running on the Mac. The runner starts it by itself within a minute; if it does not, the Mac may be off, asleep or its runner not installed (setup/local.md).' }),
+      ? `Honey fungus runs on the Mac (${on.state}). Write to it in its chat; it ends after two hours without a note.`
+      : 'Honey fungus is not running: the Mac starts it for each note to it, so writing to it in its chat is enough. Start it here only to have it ready.' }),
       el('label', { text: 'Model' }), model, again];
   }
   return [...taken, el('label', { text: 'Job' }), job, waits, el('label', { text: 'Model' }), model, words, send];
-}
-
-/** The start prompt for Honey fungus's permanent session (D29). */
-function honeyPrompt() {
-  return [
-    'Written for: Honey fungus (coordinator), its permanent session. Cloud session in Auto mode (D22, D29).',
-    '',
-    'You are Honey fungus, the coordinator in Mycelium (nguhainam/mycelium). Read agents/COMMON.md and',
-    'agents/honey-fungus.md, then everything your role card\'s "Start prompt" names, in its order.',
-    '',
-    'Your job: run as the permanent session, as agents/honey-fungus.md section "The permanent session" says:',
-    'record yourself in state/roster.json, start the note watcher and the hourly check-in, and handle the open notes.',
-  ].join('\n');
 }
 
 /** The card a running mushroom holds: it has a session and a taken card, so a stopped turn can be told to go on. */
@@ -1287,9 +1196,9 @@ function goOnCard(id, data) {
 /** The message that sends a mushroom that ended its turn back to work on its card. */
 function goOnText(cardId, silent) {
   if (silent) {
-    return `You ended without reporting on ${cardId}. Do your start steps now: attach and clone nguhainam/mycelium, ` +
-      'read your rules, push a task_started event, record this session and start your note watcher. Then write what ' +
-      'you did as your rules say (events, spore print, card) and go on with your job without ending your turn.';
+    return `You ended without reporting on ${cardId}. Do your start steps now: read your rules and push a ` +
+      'task_started event. Then write what you did as your rules say (events, spore print, card) and go on with your ' +
+      'job without ending your turn.';
   }
   return `Go on with your card ${cardId}: do the next step now and keep going through every step to its "Done when" ` +
     'without ending your turn. Stop only for a question to the owner, a blocker, or the end of the card.';
@@ -1297,26 +1206,11 @@ function goOnText(cardId, silent) {
 
 function goOnForm(id, data) {
   const c = goOnCard(id, data);
-  if (c.silent) {
-    // It never set up its mailbox, so a note would not reach it: the owner answers in its session (D41).
-    const session = (data.roster.sessions || {})[id] || {};
-    const line = `Yes, I'm asking you: do your start steps and your job ${c.id} as your start prompt says.`;
-    const copy = el('button', { type: 'button', class: 'small', text: 'Copy the line' });
-    copy.addEventListener('click', async () => {
-      try { await navigator.clipboard.writeText(line); copy.textContent = 'Copied ✓'; } catch { copy.textContent = 'Copy failed: select the line'; }
-    });
-    return [el('p', { class: 'fine' }, `${agentLabel(id)} was started for `, el('strong', { text: c.id }),
-      ' and has not reported yet: it may be asking you something in its session. A note would not reach it (it has not ' +
-      'started its mailbox yet), so open its session, read what it asks, and answer there; to let it go ahead, paste:'),
-    el('p', { class: 'pre', text: line }),
-    el('p', { class: 'row' }, copy, safeLink(session.url, `Open ${agentLabel(id)}'s session ↗`))];
-  }
   const why = c.silent ? ' was started for ' : ' holds ';
   const what = c.silent ? '. It ended without reporting, so this sends it a note to do its start steps and report. It arrives'
     : '. If its session stopped between steps, this sends it a note to go on. It arrives';
   return [el('p', { class: 'fine' }, `${agentLabel(id)}${why}`, el('strong', { text: c.id }),
-    what + ' in its mailbox within about a ' +
-    'minute; if the note shows ⚠ after 5 minutes, its session is asleep and the note shows how to wake it.'),
+    what + ' in its mailbox: it reads it when its turn ends, or the Mac starts it for it.'),
   el('p', { class: 'pre', text: goOnText(c.id, c.silent) }),
   sendButton('Send "go on"', () => {
     const fields = { kind: 'message', agent: id, text: goOnText(c.id, c.silent) };
@@ -1615,8 +1509,10 @@ function noteItem(n, notes) {
  *  already answered by a note (even one the mushroom has not read yet) is left out. */
 function collectNeeds(data) {
   const items = [];
-  if (data.brief) items.push(...data.brief.needs);
-  const briefDay = data.brief ? data.brief.date : '';
+  // Honey fungus's daily brief is no longer written (D77); an old one counts for two days at most.
+  const brief = data.brief && Date.now() - Date.parse(`${data.brief.date}T12:00:00Z`) < 2 * 86400000 ? data.brief : null;
+  if (brief) items.push(...brief.needs);
+  const briefDay = brief ? brief.date : '';
   const seen = new Set(items.map((i) => i.question));
   for (const p of data.prints) {
     if (!p.needs.length || p.path.slice(7, 17) < briefDay) continue;
@@ -1628,14 +1524,13 @@ function collectNeeds(data) {
   return items.filter((i) => !answered.has(i.question));
 }
 
-/** Questions a mushroom asks in its own Claude session (D55): a needs_me event (or a line of Honey fungus's that needs
- *  you) with no later word from that mushroom, and every session the lookout sees waiting for an approval or an
- *  answer. They are not letters: the answer goes into the session, so each has "Answer in its session". The owner can
- *  hide one here; it also leaves once the mushroom writes again. */
+/** Questions a mushroom asked you without a letter (D55): a needs_me event (or a line of Honey fungus's that needs
+ *  you) with no later word from that mushroom and no note of yours after it. For you shows one only for a mushroom
+ *  with no letter open (forYou(): a "needs me" that points at its letters is not shown twice), with "Answer in its
+ *  chat". The owner can hide one here; it also leaves once the mushroom writes again. */
 function sessionAsks(data) {
   const now = Date.now();
   const hidden = { has: (key) => marksHas('asks', key) }; // hidden on any of the owner's devices (marks.js)
-  const looked = data.looked && data.looked.sessions && now - utc(data.looked.checked) < LOOKOUT_STALE_MINUTES * 60000 ? data.looked.sessions : {};
   const holder = (task) => { const c = (data.cards || []).find((x) => x.id === task); return c && (c.takenBy || c.for); };
   const out = new Map();
   const ev = data.events || [];
@@ -1644,27 +1539,14 @@ function sessionAsks(data) {
     const about = e.agent === 'honey-fungus' ? holder(e.task) || e.agent : e.agent;
     // It went on (or asked again): any later line of that mushroom but its Mac lock being freed.
     if (ev.slice(i + 1).some((x) => x.agent === about && x.kind !== 'mac_free')) return;
-    // Its session ended (nothing to answer there any more), or you already answered it with a note after it asked.
-    const look = looked[about];
-    if (look && ['finished', 'failed'].includes(look.state) && !lookOutdated(about, data)) return;
+    // You already answered it with a note after it asked.
     if ((data.notes || []).some((n) => ['answer', 'message', 'reply'].includes(n.fields.kind)
       && n.fields.agent === about && n.created > e.date)) return;
     const key = `${e.agent}|${e.time}`;
     if (hidden.has(key)) return;
     out.set(about, { key, agent: about, from: e.agent, text: e.text, date: e.date });
   });
-  for (const [agent, s] of Object.entries(looked)) {
-    if (s.state !== 'waiting' || lookOutdated(agent, data)) continue;
-    const had = out.get(agent);
-    const key = had ? had.key : `look|${agent}|${s.since}`;
-    if (hidden.has(key)) continue;
-    out.set(agent, { key, agent, from: had ? had.from : agent, text: had ? had.text : s.needs || 'an approval or an answer',
-      needs: s.needs, date: had ? had.date : new Date(utc(s.since)), session: s.session });
-  }
-  const sessions = (data.roster && data.roster.sessions) || {};
-  return [...out.values()].map((a) => ({ ...a, url: a.session ? `https://claude.ai/code/${a.session}`
-    : looked[a.agent] ? `https://claude.ai/code/${looked[a.agent].session}` : (sessions[a.agent] || {}).url || '' }))
-    .sort((x, y) => y.date - x.date);
+  return [...out.values()].sort((x, y) => y.date - x.date);
 }
 
 function askCard(a) {
@@ -1677,10 +1559,22 @@ function askCard(a) {
   });
   return el('li', { class: 'ask-card', 'data-ask': a.agent, 'data-from': a.from || a.agent },
     el('div', { class: 'ask-head' }, sprite(agentInfo(a.agent).sprite, 'small'),
-      el('strong', { text: `${agentLabel(a.agent)} asks in its session` }), el('span', { class: 'when', text: ago(a.date) })),
+      el('strong', { text: `${agentLabel(a.agent)} asks you` }), el('span', { class: 'when', text: ago(a.date) })),
     el('p', { class: 'ask-text' }, a.from !== a.agent ? el('span', { class: 'fine-inline', text: `${agentLabel(a.from)}: ` }) : null, rich(a.text)),
-    a.needs && a.needs !== a.text ? el('p', { class: 'fine', text: `Its session shows: ${a.needs}` }) : null,
-    el('p', { class: 'pills' }, a.url ? pill(a.url, '✋', 'Answer in its session', 'hot') : el('span', { class: 'fine', text: 'Its session link is not known.' }), hide));
+    el('p', { class: 'pills' }, chatButton(a.agent), hide));
+}
+
+/** Opens a mushroom's window at its chat (D74: on the Mac there is no session page to answer in). */
+function chatButton(id) {
+  const b = el('button', { type: 'button', class: 'pill hot', text: '✎ Answer in its chat' });
+  b.addEventListener('click', () => {
+    const btn = document.querySelector(`.chamber[data-agent="${CSS.escape(id)}"]`);
+    if (!btn) return;
+    openAgent(id, btn);
+    const chat = document.querySelector('#dlg .chat');
+    if (chat) requestAnimationFrame(() => chat.scrollIntoView({ block: 'start', behavior: 'smooth' }));
+  });
+  return b;
 }
 
 /** Jobs that wait for the owner's Start (D59), the same rule as the "waits for your Start" notification
@@ -1722,16 +1616,15 @@ function startCard(c, data) {
 function renderNeeds(data) {
   const list = $('needs-list');
   list.replaceChildren();
-  const items = collectNeeds(data);
-  const asks = sessionAsks(data);
-  const jobs = startJobs(data);
-  if (asks.length) list.append(el('h4', { class: 'asks-h', text: 'Asked in their own session' }), el('ul', { class: 'asks' }, ...asks.map(askCard)));
-  if (jobs.length) list.append(el('h4', { class: 'asks-h', text: 'Waiting for your Start' }), el('ul', { class: 'asks' }, ...jobs.map((c) => startCard(c, data))));
-  if (items.length && (asks.length || jobs.length)) list.append(el('h4', { class: 'asks-h', text: 'Letters' }));
-  if (!items.length) {
-    if (!asks.length && !jobs.length) list.append(el('p', { class: 'empty', text: 'Nothing for you right now: no mushroom is asking anything.' }));
+  const { items, asks, jobs } = forYou(data);
+  if (!items.length && !asks.length && !jobs.length) {
+    list.append(el('p', { class: 'empty', text: 'Nothing for you right now: no mushroom is asking anything.' }));
     return;
   }
+  // One list of questions, first, so what the top of the page announces is right here (the owner, 2026-12-15: "i have
+  // to scroll down to look at the letters", and "asked in their own sessions and letters not the same?"): the letters,
+  // then a question a mushroom asked without a letter, answered in its chat; then the jobs waiting for your Start.
+  if ((items.length || asks.length) && jobs.length) list.append(el('h4', { class: 'asks-h', text: 'Questions' }));
   // One mushroom's question list (one spore print) stays together: explained together, answered together (D30).
   const groups = new Map();
   for (const it of items) {
@@ -1743,6 +1636,24 @@ function renderNeeds(data) {
     if (group.length < 2) { list.append(needCard(group[0], data, false)); continue; }
     list.append(needGroup(group, data));
   }
+  if (asks.length) list.append(el('ul', { class: 'asks' }, ...asks.map(askCard)));
+  if (jobs.length) list.append(el('h4', { class: 'asks-h', text: 'Waiting for your Start' }), el('ul', { class: 'asks' }, ...jobs.map((c) => startCard(c, data))));
+}
+
+/** What For you holds: the letters (questions), the asks of mushrooms that have no letter (one whose "needs me" points
+ *  at its letters is not shown twice), and the jobs waiting for your Start. */
+function forYou(data) {
+  const items = collectNeeds(data);
+  const lettered = new Set(items.map((it) => it.from || 'honey-fungus'));
+  return { items, asks: sessionAsks(data).filter((a) => !lettered.has(a.agent)), jobs: startJobs(data) };
+}
+
+/** One mushroom's open questions (its letters), and a key that changes when one is answered or a new one comes. */
+function questionsOf(id, data) {
+  return collectNeeds(data).filter((n) => (n.from || 'honey-fungus') === id);
+}
+function questionsKey(id, data) {
+  return questionsOf(id, data).map((n) => n.question).join('\n');
 }
 
 /** Several questions from one mushroom's list: one "explain them all" for Honey fungus at the top, the questions
@@ -1775,17 +1686,17 @@ function needGroup(group, data) {
     .sort((a, b) => (a.created < b.created ? -1 : 1));
   for (const n of asked) {
     const st = threadState(n, notes);
-    help.append(el('p', { class: 'head' }, el('span', { class: `badge ${st.cls}`, text: `${st.icon} ${st.word === 'Handled' ? 'Helped' : 'Honey fungus is reading it'}` }),
+    help.append(el('p', { class: 'head' }, el('span', { class: `badge ${st.cls}`, text: `${st.icon} ${st.word === 'Handled' ? 'Helped' : `${agentLabel(handler(n.fields))} is reading it`}` }),
       el('span', { class: 'when', text: ` · asked ${ago(n.created)} ` }), safeLink(n.url, `#${n.number}`)));
     help.append(conversation(n, notes, filler));
   }
   const words = textBox('What would you like to know? (optional)');
-  const ask = el('div', { class: 'form' }, words, sendButton(`Ask Honey fungus about all ${group.length}`, () => ({
+  const ask = el('div', { class: 'form' }, words, sendButton(`Ask ${agentLabel(target)} about all ${group.length}`, () => ({
     title: `${NOTE_PREFIX}help with ${agentLabel(target)}'s ${group.length} questions`,
-    fields: { kind: 'help', agent: 'honey-fungus', about: target, question: 'all', source, text: words.value.trim() },
+    fields: { kind: 'help', agent: target, about: target, question: 'all', source, text: words.value.trim() },
   })));
   help.append(el('details', { class: 'ask' },
-    el('summary', { text: asked.length ? 'Ask Honey fungus again' : `Not sure? Honey fungus explains all ${group.length} in one reply` }),
+    el('summary', { text: asked.length ? `Ask ${agentLabel(target)} again` : `Not sure? ${agentLabel(target)} explains all ${group.length} in one reply` }),
     el('p', { class: 'hint', text: 'It explains every question in plain words, with its advice and a ready answer for each. Nothing goes to the mushroom until you send your answers.' }),
     ask));
   box.append(help);
@@ -1884,7 +1795,7 @@ function startedSilent(id, data, now) {
  *  even before it writes its next event (agents/COMMON.md 3.2 asks it to write one). Null otherwise. */
 const WOKE_MINUTES = 60;
 function wokeByNote(id, data, now) {
-  // An ended session (the lookout saw it finished) did not read the note: someone else closed it (2026-12-13: note
+  // A mushroom that does not run did not read the note: someone else closed it (2026-12-13: note
   // #43 closed for the owner made the ended Hat thrower show Working).
   if (!liveSessions(data)[id]) return null;
   const mine = data.events.filter((e) => e.agent === id);
@@ -1926,28 +1837,34 @@ function agentPanel(id, data) {
   const { last } = agentStateKey(id, data.events, now);
   const body = el('div', { class: 'agent-panel' });
   const base = info.id;
-  const looked = data.looked && data.looked.sessions ? data.looked : null;
-  const look = looked && looked.sessions[id] && now - utc(looked.checked) < LOOKOUT_STALE_MINUTES * 60000 && !lookOutdated(id, data) ? looked.sessions[id] : null;
 
-  // 1. The status: its state, where it runs, and what its Claude session is doing (the lookout, D52).
+  // 1. The status: its state, and what its session on the Mac does (D74).
   const head = el('p', { class: 'agent-state' }, el('span', { class: `badge ${state.cls}`, text: `${state.icon} ${state.word}` }));
   const loc = localRun(id, data);
   if (loc) head.append(el('span', { class: 'where', text: ` · 💻 on the Mac since ${lockTime(utc(loc.since))}, ${loc.state}: ${loc.doing}` }));
-  else if (last) head.append(el('span', { class: 'where', text: last.where === 'mac' ? ' on the Mac' : ' in the cloud' }));
-  if (look && look.state !== 'waiting' && !loc) {
-    const st = NOW[look.state] || NOW.unknown;
-    head.append(el('span', { class: 'where', text: ` · session: ${st.word.toLowerCase()} ${['finished', 'failed'].includes(look.state) ? 'at' : 'since'} ${lockTime(utc(look.since))}` }));
-  }
+  else if (last) head.append(el('span', { class: 'where', text: ' · not running' }));
   body.append(head);
 
-  // 2. One speech bubble: what it asks you in its session, else its latest line.
+  // 1b. Its questions for you, at the top and answerable right here (the owner, 2026-12-15: "this 2 questions for you
+  // wasnt obvious enough when i clicked on the mushroom, it should be at the top and more visible").
+  const mine = questionsOf(id, data);
+  if (mine.length) {
+    const qs = el('section', { class: 'my-questions', 'data-qs': questionsKey(id, data) },
+      el('p', { class: 'mq-head' }, el('span', { class: 'mq-mark', text: '!' }),
+        el('strong', { text: `${mine.length} question${mine.length > 1 ? 's' : ''} for you` }),
+        el('span', { class: 'fine', text: mine.length > 1 ? ' · answer them here, then Send all answers' : ' · answer it here' })),
+      mine.length > 1 ? needGroup(mine, data) : needCard(mine[0], data, false));
+    const touched = () => { qs.dataset.touched = '1'; };
+    qs.addEventListener('input', touched);
+    qs.addEventListener('change', touched);
+    qs.addEventListener('click', (ev) => { if (ev.target.closest('button')) touched(); });
+    body.append(qs);
+  }
+
+  // 2. One speech bubble: its latest line.
   const fresh = startedSilent(id, data, now);
   const woke = key === 'working' && wokeByNote(id, data, now);
-  if (look && look.state === 'waiting') {
-    body.append(el('div', { class: 'speech ask' }, el('strong', { text: 'Waiting for you in its session: ' }),
-      look.needs || 'an approval or an answer',
-      el('p', { class: 'ask-go' }, pill(`https://claude.ai/code/${look.session}`, '✋', 'Answer in its session', 'hot'))));
-  } else if (fresh) {
+  if (fresh) {
     body.append(el('p', { class: 'speech' }, `Starting: my session began ${ago(fresh)}. I am reading my task card; my first report comes soon.`));
   } else if (key === 'stopped' && stoppedBy(id, data)) {
     body.append(el('p', { class: 'speech' }, rich(stoppedBy(id, data).text), ' ',
@@ -1955,8 +1872,6 @@ function agentPanel(id, data) {
     if (goOnCard(id, data)) body.append(el('p', { class: 'fine', text: 'If it should go on, press Go on below.' }));
   } else if (woke) {
     body.append(el('p', { class: 'speech' }, `Read your note #${woke.number} ${ago(woke.closed)} and went back to work. My next report comes here.`));
-  } else if (look && (look.did || look.doing) && (!last || utc(look.since) > last.date)) {
-    body.append(el('p', { class: 'speech' }, look.did || look.doing, el('span', { class: 'when', text: ' · its session' })));
   } else if (last) {
     body.append(el('p', { class: 'speech' }, rich(last.text), el('span', { class: 'when', text: ` · ${ago(last.date)}` })));
   } else {
@@ -1967,27 +1882,12 @@ function agentPanel(id, data) {
   body.append(chatPanel(id, data));
 
   // 3. The links, as a row of small buttons.
-  const session = (data.roster.sessions || {})[id];
-  const sessionUrl = look ? `https://claude.ai/code/${look.session}` : session && session.url;
   const task = data.cards.find((c) => c.state === 'taken' && c.takenBy === id) ||
     data.cards.find((c) => c.state === 'open' && (c.for === id || c.for === base));
   const links = el('p', { class: 'pills' });
-  if (sessionUrl && !loc && !(look && look.state === 'waiting')) links.append(pill(sessionUrl, '◉', 'Its session'));
-  // On the Mac the session pills open the Claude app (D53); the browser stays one tap away.
-  if (sessionUrl && !loc && ON_MAC && /^https:\/\/claude\.ai\//.test(sessionUrl)) {
-    links.append(el('a', { class: 'pill quiet', href: sessionUrl, target: '_blank', rel: 'noopener noreferrer' },
-      el('span', { class: 'pill-i', text: '◌' }), 'In the browser', el('span', { class: 'pill-out', text: '↗' })));
-  }
   if (task) links.append(pill(repoFileUrl(task.path), '▤', `${task.state === 'taken' ? 'On' : 'Next'}: ${task.id}`));
   if (last && last.link) links.append(pill(last.link, '↪', 'Latest link'));
   if (links.children.length) body.append(links);
-  const mine = collectNeeds(data).filter((n) => (n.from || 'honey-fungus') === id);
-  if (mine.length) {
-    const b = el('button', { type: 'button', class: 'small hot-btn', text: `! ${mine.length} question${mine.length > 1 ? 's' : ''} for you` });
-    b.addEventListener('click', () => openPanel('letters'));
-    body.append(el('p', {}, b));
-  }
-
   // Lion's mane: every week's analysis (the owner, 2026-12-13).
   if (base === 'lions-mane') { const w = weeklyList(data); if (w) body.append(w); }
 
@@ -2423,7 +2323,7 @@ function hudCount(id, text) {
 }
 
 $('settings').addEventListener('click', () => { World.opener = $('settings'); openPanel('settings'); });
-$('asleep').addEventListener('click', () => openAgent('honey-fungus', $('asleep')));
+$('asleep').addEventListener('click', () => openTree());
 for (const t of ['for', 'from']) $(`tab-${t}`).addEventListener('click', () => sporesTab(t));
 $('hud-letters').addEventListener('click', () => { World.opener = $('hud-letters'); openPanel('letters'); });
 $('refresh').addEventListener('click', () => run());

@@ -43,7 +43,7 @@ const FLOW_RESEARCH = [
     pass: 'proposals → you (For you)' },
   { who: 'you', title: 'You decide',
     text: 'In For you, per proposal: Now (the next milestone, or the running one if you say so), Later (a milestone you name), or Not at all.',
-    pass: 'your answer → Honey fungus, within about 30 seconds' },
+    pass: 'your answer → Honey fungus, started for it within about a minute' },
   { who: 'honey-fungus', title: 'Honey fungus writes it into pixel\'s plan',
     text: 'For Now and Later: one documents-only pull request in pixel, merged straight away (pixel\'s rule for documents): the new or changed feature row in its milestone, the milestone\'s steps, a decision record that links the proposal, a line in the change log. Every answer, No included, goes into findings/proposals.md, so nothing is proposed twice.',
     pass: 'the plan → Turkey tail\'s milestone card; only for the running milestone, and only if you said so: a build card → Turkey tail' },
@@ -66,17 +66,17 @@ const FLOW_REVIEW = [
 
 const FLOW_ALWAYS = [
   { who: 'honey-fungus', title: 'Honey fungus · coordinator',
-    text: 'Reads your notes within about 30 seconds (its watcher uses no model while it waits), starts the sessions you ask for, passes your answers on, and every hour checks the Mac lock and stuck mushrooms. It runs on the Mac and never ends (D74).' },
+    text: 'Started on the Mac when you write to it, and once a day from 07:00 for its round (cards that wait, the weekly cards). Answers your questions, records decisions, keeps the task board; reads pixel\'s overview at each start. Ends after two hours without a note (D77).' },
   { who: 'runner', title: 'The runner on the Mac · script',
-    text: 'Every 30 seconds, using no model (D74): starts a mushroom when you press Start, keeps Honey fungus and the sender running, starts the Stargazer when a plan is due, frees a Mac lock its holder left behind, and writes what each session is doing: the box under each chamber and "Needs you". The lookout (D52) is retired.' },
+    text: 'Every 30 seconds, using no model (D74): starts a mushroom when you press Start, starts Honey fungus for its notes and its daily round, keeps the sender running, starts the Stargazer when a plan is due, frees a Mac lock its holder left behind, and writes what each session is doing: the box under each chamber and "Needs you". The lookout (D52) is retired.' },
   { who: 'stargazer', title: 'The Stargazer · helper',
-    text: 'When cards or events change (at most every 15 minutes, else every 100): the order of the next steps on the star path, Today in brief, one plain sentence per mushroom.' },
+    text: 'When cards or events change (at most every 15 minutes), and every 30 minutes anyway: the order of the next steps on the star path, Today in brief, one plain sentence per mushroom.' },
   { who: 'script', title: 'Watchers and the sender · scripts',
     text: 'Every 30 seconds each running mushroom\'s note watcher looks for your notes, new cards and hand-offs, and wakes it. The sender (on the Mac since D74) pushes notifications to your phone and Mac. No model.' },
 ];
 
 const FLOW_STARTS = [
-  ['Honey fungus', 'Never: the runner keeps it running (D74)', 'Only if the runner reports it stopped: Start on its chamber'],
+  ['Honey fungus', 'For each note to it, and its daily round from 07:00 (D77)', 'Never: write to it in its chat'],
   ['Turkey tail', 'Each milestone, after your go-ahead', 'Start, pick the milestone card'],
   ['Oyster', 'Once per milestone, at its first review card (then it stays on); a Start for each Mac job (full run, unsteady tests)', 'Start when you get "Oyster: a review waits for your Start"'],
   ['Hat thrower', 'Once per milestone, at its first ready speed card (then it stays on, D56)', 'Start when you get "Hat thrower: a job waits for your Start"'],
@@ -91,9 +91,9 @@ const FLOW_STARTS = [
 const FLOW_COST = [
   ['Turkey tail', 'Opus', 'Hours per step, while it builds', 3, 'The biggest share: long sessions writing code and reading test output.'],
   ['Oyster', 'Opus', 'A few minutes per pull request', 2, 'Short reads, but on Opus; Mac runs wait without the model.'],
-  ['Honey fungus', 'Sonnet', 'Each note, and once an hour', 2, 'On all day; waiting for notes uses no model.'],
+  ['Honey fungus', 'Sonnet', 'Each note, and a short round once a day', 1, 'Only when you write to it (D77); waiting for notes uses no model.'],
   ['Hat thrower', 'Sonnet', 'A few minutes per measurement', 1, 'The Mac runs (hours) wait in the background without the model.'],
-  ['Stargazer', 'Haiku', 'At most every 15 minutes', 1, 'Only when cards or events change; one short run each time (D74).'],
+  ['Stargazer', 'Haiku', 'When something changes (at most every 15 minutes), else every 30 minutes', 1, 'One short run each time (D74, D77).'],
   ['Lion\'s mane', 'Sonnet', 'Weekly, monthly', 1, ''],
   ['Fly agaric', 'Opus', 'Weekly, Monday', 1, 'A script counts the week; Fly agaric reads the counts and writes the review. Opus by the owner\'s choice (2026-12-15).'],
   ['Analyse job (Game-Research)', 'Haiku', 'Weekly, Sunday 06:00', 1, 'GitHub Actions, logged in with your plan.'],
@@ -169,7 +169,7 @@ function openFlow() {
     always.append(el('div', { class: 'flow-box' }, el('p', { class: 'flow-head' }, flowWho(s.who), el('strong', { text: s.title })),
       el('p', { class: 'flow-text', text: s.text })));
   }
-  body.append(flowSection('Always on', 'These run all day. You start only Honey fungus; it keeps the two helpers going.', always));
+  body.append(flowSection('Always on', 'The runner on the Mac runs all day and starts the rest; you start nothing here.', always));
 
   const milestone = flowSection('A pixel milestone, step by step', 'Steps 2 to 5 repeat for every step of the milestone.', flowSteps(FLOW_MILESTONE));
   body.append(milestone);

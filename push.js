@@ -19,14 +19,12 @@ const SENDER_STALE_MINUTES = 40;
 /** What a device can hear about; the third value is the default. Kinds match tools/notify.py. */
 const ALERT_KINDS = [
   ['needs', 'A question for you', true],
-  ['waiting', 'A session waits for your approval or answer in its own chat', true],
   ['blocked', 'A mushroom is blocked', true],
   ['tests', 'Tests failing', true],
   ['stopped', 'A mushroom stopped, has been quiet for 45 minutes, or holds the Mac past its time', true],
-  ['asleep', 'A note not picked up in 5 minutes (asleep?)', true],
+  ['asleep', 'A note not picked up in 5 minutes (is the Mac runner stopped?)', true],
   ['start', 'A job waiting for your Start (reviews while Oyster is off, test runs on the Mac, speed checks)', true],
   ['reply', 'A reply to your note (Honey fungus or a mushroom answered your message)', true],
-  ['mode', 'Cloud or local: the Mac picked up your switch, finished it, or could not', true],
   ['done', 'A task card done', true],
   ['merged', 'A pull request merged', false],
   ['handoff', 'A hand-off between mushrooms', false],
@@ -263,10 +261,10 @@ function statusRow(ok, strong, fine) {
 
 function senderRow() {
   const age = senderAge();
-  if (age == null) return statusRow(false, 'The sender has not started.', 'Honey fungus starts it (tools/notify.py) next to its note watcher; until then nothing is sent.');
+  if (age == null) return statusRow(false, 'The sender has not started.', 'The runner on the Mac starts it (tools/notify.py, D74); until then nothing is sent.');
   const when = ago(new Date(Date.now() - age * 60000));
   if (age > SENDER_STALE_MINUTES) {
-    return statusRow(false, `The sender last checked in ${when}.`, 'Honey fungus\'s session is probably asleep, so nothing is sent: open it and send "Check your mailbox".');
+    return statusRow(false, `The sender last checked in ${when}.`, 'The runner on the Mac has probably stopped, so nothing is sent: check that the Mac is on, awake and unlocked (setup/local.md).');
   }
   return statusRow(true, 'The sender is running', `(checked in ${when}).`);
 }

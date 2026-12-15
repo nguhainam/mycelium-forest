@@ -42,10 +42,10 @@ const INFO_STATES = {
   pr_merged: 'Its pull request was merged.',
   idle: 'Nothing to do right now.',
   quiet: 'No news from it for 12 hours.',
-  asleep: 'A note has waited in its mailbox for over 5 minutes: its session is probably asleep. Open the note: it shows how to wake it.',
-  listening: 'Honey fungus only: waiting for your next note. It hands work on and does not wait for the mushroom it started.',
-  starting: 'Its session just started; it is reading its task card and reports soon.',
-  stopped: 'It holds a task card but ended its turn: it said why (an "idle" event), or Honey fungus saw its session idle. If it should go on, open it and press Go on.',
+  asleep: 'A note has waited in its mailbox for over 5 minutes while it was not in a turn: the runner on the Mac has probably stopped. The Mother Tree shows whether it runs.',
+  listening: 'Honey fungus only: waiting for your next note. It ends after two hours without one; your next note starts it again (D77).',
+  starting: 'The Mac just started it; it is reading its task card and reports soon.',
+  stopped: 'It holds a task card but ended its turn: it said why (an "idle" event). If it should go on, open it and press Go on.',
   none: 'Never started yet.',
   answered: 'You answered all its letters; it reads your answer next time it runs, then its status moves on.',
 };
@@ -57,7 +57,7 @@ const INFO_BUBBLES = [
   ['.', '#1f5f7a', 'Working.'],
   ['v', '#3f6b2a', 'Finished: it reported or its pull request merged, and now sleeps.'],
   ['z', '#6d5f4f', 'Asleep: resting, nothing to do.'],
-  ['~', '#8a5a12', 'Listening: Honey fungus waits for your next note; it wakes for each one and checks in every hour.'],
+  ['~', '#8a5a12', 'Listening: Honey fungus waits for your next note; it wakes for each one, and the Mac starts it again for your next note once it has ended.'],
 ];
 
 /** One speech bubble, drawn with the forest's own pixel font. */
@@ -84,10 +84,10 @@ function openInfo() {
   box.append(infoSection('How it works, in short',
     el('p', { text: 'You are the Mother Tree. The mushrooms are Claude sessions that work in your repos (pixel and Game-Research). They write down everything they do in the mycelium repo, and this page reads it.' }),
     el('ol', { class: 'flow' },
-      el('li', {}, el('strong', { text: 'Start. ' }), 'Press Start on a mushroom, or on a card on the task board. It sends a note; Honey fungus starts that mushroom\'s session within about 30 seconds. If it needs the Mac, approve it once in the Claude app.'),
+      el('li', {}, el('strong', { text: 'Start. ' }), 'Press Start on a mushroom, or on a card on the task board. It sends a note; the runner on the Mac starts that mushroom\'s session within about a minute.'),
       el('li', {}, el('strong', { text: 'Work. ' }), 'The mushroom works on its own: its lantern is lit, its bubble shows dots, and the journal fills up.'),
-      el('li', {}, el('strong', { text: 'Questions. ' }), 'When it needs you, a letter arrives: the mailbox lights up and the ✉ count goes up. Answer on the letter. Not sure? "Ask Honey fungus" explains it and suggests an answer.'),
-      el('li', {}, el('strong', { text: 'Your words. ' }), 'Answers, messages and replies are notes. Honey fungus passes each into the mushroom\'s session within about a minute, or leaves it in its mailbox for it to pick up.'),
+      el('li', {}, el('strong', { text: 'Questions. ' }), 'When it needs you, a letter arrives: the mailbox lights up and the ✉ count goes up. Answer on the letter. Not sure? "Ask" on the letter has the mushroom that asked explain it and suggest an answer.'),
+      el('li', {}, el('strong', { text: 'Your words. ' }), 'Answers, messages and replies are notes in the mushroom\'s mailbox. A running mushroom reads each within seconds; one that does not run is started for it within about a minute.'),
       el('li', {}, el('strong', { text: 'Done. ' }), 'It writes a report, its bubble shows ✓ and it goes to sleep. The next card waits on the task board.'))));
 
   const roles = el('ul', { class: 'roles' });
@@ -118,18 +118,18 @@ function openInfo() {
     el('dl', { class: 'words' },
       el('dt', { text: 'Star path (the sky)' }), el('dd', { text: 'Gold stars: the last things done. The shooting star: what is being done now. Pale stars: the next ten things, in the order they will happen (a hollow one is a step expected that has no card yet; orange needs you). ‹ › step through them; tap a star to read it, tap again for all the details. The order is written by the Stargazer, a small Haiku helper.' }),
       el('dt', { text: 'Spores (puffball)' }), el('dd', { text: 'Everything between you and the mushrooms, in one place. "For you": their questions; one leaves once you answer it, "No longer needed" drops one. "From you": everything you sent (starts, answers, messages) with the replies. Archive puts one away.' }),
-      el('dt', { text: 'Box under a chamber' }), el('dd', { text: 'What its Claude session is doing now, looked at every 5 minutes: working, waiting for you (an approval or a question in its chat: tap "Answer in its session"), idle (its turn ended; its own watcher or timer wakes it), or turn ended (nothing wakes it but you), with its last words.' }),
+      el('dt', { text: 'Box under a chamber' }), el('dd', { text: 'Its state, the progress of its card, what it does in plain words, its last steps live from the Mac, and whether it runs there now (its turn and state). Tap the chamber for its chat.' }),
       el('dt', { text: 'Task board' }), el('dd', { text: 'One card per job, for one mushroom: waiting, being worked on, blocked, done. Start is on each waiting card.' }),
       el('dt', { text: 'Journal' }), el('dd', { text: 'What happened today, line by line.' }),
       el('dt', { text: 'The Mac' }), el('dd', { text: 'Your Mac, shared by the mushrooms that build, test and measure. One heavy job at a time.' }),
-      el('dt', { text: 'Red bar at the bottom' }), el('dd', { text: 'Honey fungus is not listening for notes. Tap it, then Start, to bring it back. It restarts itself every 4 days on its own.' }))));
+      el('dt', { text: 'Red bar at the bottom' }), el('dd', { text: 'The Mac runner has not checked in, so notes wait: check that the Mac is on, awake and unlocked (setup/local.md).' }))));
 
   box.append(infoSection('Words',
     el('dl', { class: 'words' },
       el('dt', { text: 'Spore' }), el('dd', { text: 'A message either way: a question a mushroom sends you, or a note you send (a GitHub issue in mycelium).' }),
       el('dt', { text: 'Spore print' }), el('dd', { text: 'A mushroom\'s report on a piece of work: done, checked, next.' }),
       el('dt', { text: 'Task card' }), el('dd', { text: 'One job for one mushroom, with what to read and when it is done.' }),
-      el('dt', { text: 'Brief' }), el('dd', { text: 'Honey fungus\'s daily summary: what needs you, what got done, what comes next.' }))),
+      el('dt', { text: 'Brief' }), el('dd', { text: 'Retired (D77): Today in brief at the top of the journal and For you cover it. A brief shows only when you ask Honey fungus for one.' }))),
     el('p', { class: 'fine', text: 'Tap a mushroom for its window: what it is doing, its chat (what its session does, live, and a box to write to it), its last report, Start and Model.' }));
 
   World.opener = $('info');

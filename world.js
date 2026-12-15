@@ -1,6 +1,6 @@
 // The forest: a cut through the ground. Sky and the Mother Tree on top (day and night follow the clock), the forest
 // floor with the Spores (what needs me and my notes, D52) and the Mac's hut, and below the soil each
-// mushroom's chamber, joined by mycelium threads on which pulses travel when the mushrooms work. Everything is drawn
+// mushroom's chamber, joined by mycelium threads on which pulses travel while the mushrooms work. Everything is drawn
 // in code as pixel art; text stays real text. Tapping anything opens a window (a dialog) with the details.
 'use strict';
 
@@ -376,9 +376,9 @@ function stateKeyFor(id, data, now) {
   const { key } = agentStateKey(id, data.events, now);
   const needs = collectNeeds(data).some((n) => (n.from || 'honey-fungus') === id);
   if (needs) return 'needs_me';
-  // Its session waits in its own chat for an approval or an answer, as the lookout saw it lately (D52).
-  const look = data.looked && data.looked.sessions && data.looked.sessions[id];
-  if (look && look.state === 'waiting' && Date.now() - utc(data.looked.checked) < LOOKOUT_STALE_MINUTES * 60000 && !lookOutdated(id, data)) return 'needs_me';
+  // On the Mac it ended its turn to wait for you (D74: the runner's state "waiting").
+  const loc = typeof localRun === 'function' ? localRun(id, data) : null;
+  if (loc && loc.state === 'waiting') return 'needs_me';
   if ((data.notes || []).some((n) => handler(n.fields || {}, n.labels) === id && stuck(n))) return 'asleep';
   // It handled one of your notes after its last event, so it is awake and acting on it (wokeByNote).
   const resting = ['report', 'pr_merged', 'handoff', 'idle', 'mac_free', 'quiet', 'needs_me', 'none'];
@@ -403,8 +403,8 @@ function stateKeyFor(id, data, now) {
   // it has finished, not working (2026-12-12: Hat thrower showed Working after its card was done).
   const { last } = agentStateKey(id, data.events, now);
   if (!holds && last && last.kind === 'handoff' && key === 'working') return 'report';
-  // Its last word was a question, but its session works again (the lookout saw it): the owner answered there.
-  if (key === 'needs_me' && look && look.state === 'working' && Date.now() - utc(data.looked.checked) < LOOKOUT_STALE_MINUTES * 60000) return 'working';
+  // Its last word was a question, but a new turn runs on the Mac: it has your answer.
+  if (key === 'needs_me' && loc && loc.state === 'working') return 'working';
   // Its last word was a question, but every letter it sent is answered: it has not read the answer yet.
   return key === 'needs_me' ? 'answered' : key;
 }
@@ -468,6 +468,7 @@ function buildWorld(data) {
   }
   const order = ['lions-mane', 'honey-fungus', 'fly-agaric', 'turkey-tail', 'oyster', 'hat-thrower'];
   shown.sort((a, b) => order.indexOf(agentInfo(a).id) - order.indexOf(agentInfo(b).id) || (a < b ? -1 : 1));
+  const wasBusy = Object.keys(World.activity || {}).filter((a) => World.activity[a]).sort().join(' ');
   World.activity = {};
   // The same mushrooms as before: change their plates in place, so the forest does not blink (D32).
   const before = World.rooms.filter((r) => r.character).map((r) => r.id);
@@ -475,6 +476,8 @@ function buildWorld(data) {
     for (const room of World.rooms.filter((r) => r.character)) updateChamber(room, data, now);
     updateDeep(data);
     buildFloor(data);
+    // A thread that starts or stops carrying nutrients is drawn lighter or darker: redraw the threads then.
+    if (Object.keys(World.activity).filter((a) => World.activity[a]).sort().join(' ') !== wasBusy) requestAnimationFrame(drawBackgroundStatic);
     frame();
     return;
   }
@@ -486,7 +489,7 @@ function buildWorld(data) {
     const st = STATES[key] || STATES.working;
     const mine = data.events.filter((e) => e.agent === id);
     const last = mine[mine.length - 1];
-    World.activity[id] = mine.filter((e) => now - e.date < 6 * 3600000).length;
+    World.activity[id] = busyNow(id, key, data) ? 3 : 0;
     const canvas = el('canvas', { width: String(CHAMBER.w), height: String(CHAMBER.h), 'aria-hidden': 'true' });
     const say = chamberSay(id, key, last, data, now);
     const btn = el('button', {
@@ -525,86 +528,34 @@ function buildWorld(data) {
 
 // ------------------------------------------------------------------ what each session is doing now (D52)
 
-/** The lookout's words for a session's state (tools/lookout.py). */
-const NOW = {
-  working: { icon: '●', word: 'Working now', cls: 'st-work', foot: 'running now' },
-  idle: { icon: '◡', word: 'Idle', cls: 'st-rest', foot: 'idle, wakes by itself' }, // its own watcher or timer wakes it
-  waiting: { icon: '!', word: 'Waiting for you', cls: 'st-needs', foot: '' },
-  finished: { icon: '✓', word: 'Turn ended', cls: 'st-done', foot: 'turn ended' },
-  failed: { icon: '✗', word: 'Turn failed', cls: 'st-needs', foot: 'turn failed' },
-  unknown: { icon: '?', word: 'Unknown', cls: 'st-rest', foot: '' },
-};
-const LOOKOUT_STALE_MINUTES = 45;
-
-/** The lookout's line about a mushroom is out of date once the mushroom wrote an event after the lookout's look
- *  (2026-12-13: Turkey tail 1 showed "waits for a Bash approval" from 00:55 after it went on at 01:12): the newer
- *  word wins until the lookout looks again. */
-function lookOutdated(id, data) {
-  const at = data && data.looked ? utc(data.looked.checked) : NaN;
-  if (Number.isNaN(at)) return false;
-  return (data.events || []).some((e) => e.agent === id && e.kind !== 'mac_free' && e.date && +e.date > at + 60000);
-}
-
-/** The box under a chamber (D52): its state as the header with the time, one line of what it does or asks, and its
- *  session's link with what the session is doing. The name plate above holds only the name. say: chamberSay's line. */
+/** The box under a chamber (D52, D74): its state as the header with the time, the progress bar, one line of what it
+ *  does or asks (the Stargazer's plain sentence while that is newer), its live steps from the Mac (D75), and where it
+ *  runs. The name plate above holds only the name. say: chamberSay's line. */
 function nowBox(id, data, now, say) {
   const key = stateKeyFor(id, data, now);
   const st = STATES[key] || STATES.working;
   const { last } = agentStateKey(id, data.events, now);
-  const looked = data.looked && data.looked.sessions ? data.looked : null;
-  // A local mushroom (D71): its cloud session's look is old news; its state comes from its events and its loop.
   const loc = typeof localRun === 'function' ? localRun(id, data) : null;
-  const raw = looked && !lookOutdated(id, data) && !loc ? looked.sessions[id] : null;
-  const s = raw && /^session_[A-Za-z0-9]+$/.test(raw.session || '') ? raw : null;
-  const checked = looked ? utc(looked.checked) : NaN;
-  const stale = !(now - checked < LOOKOUT_STALE_MINUTES * 60000);
-  const waiting = Boolean(s && !stale && s.state === 'waiting');
-  // The newest words win: its session's own summary when that is newer than its last event. An ask in its last
-  // event is answered once its session works again, so the session's words win then too (the owner, 2026-12-12: "I
-  // already answered the question and it's running some tests, no?").
-  const answered = Boolean(s && !stale && s.state === 'working' && last && (last.kind === 'needs_me' || last.needs_me) && checked > last.date.getTime());
-  // The lookout's look is newer than the last event (an event after it drops the look, lookOutdated), so its words are.
-  const fromSession = Boolean(s && !stale && (s.did || s.doing) && (!last || answered || utc(s.since) > last.date.getTime() || checked > last.date.getTime()));
-  const when = answered ? new Date(checked) : waiting || fromSession ? new Date(utc(s.since)) : last ? last.date : null;
-  const box = el('div', { class: `now${waiting ? ' now-waiting' : ''}` });
-  // A state the lookout sees shows since when it holds ("since 02:11"), not how long ago something happened (the owner,
-  // 2026-12-13: "how can it even be 21 min ago?" while the lookout had looked 2 minutes before).
-  const lasting = (waiting || fromSession) && !answered;
+  const when = last ? last.date : null;
+  const box = el('div', { class: 'now' });
   box.append(el('div', { class: 'now-head' }, el('span', { class: `badge ${st.cls}`, text: `${st.icon} ${st.word}` }),
-    when && !Number.isNaN(when.getTime()) ? el('span', { class: 'when', text: lasting ? `since ${lockTime(when.getTime())}` : ago(when),
-      title: lasting && !stale ? `The lookout last looked at ${lockTime(checked)}` : '' }) : null));
-  const exact = waiting ? s.needs || 'an approval or an answer' : fromSession ? s.did || s.doing : say || 'Not started yet.';
+    when && !Number.isNaN(when.getTime()) ? el('span', { class: 'when', text: ago(when) }) : null));
+  const exact = say || 'Not started yet.';
   // The Stargazer's plain sentence (D54, Haiku) while it is newer than the words it would replace; the exact words stay
-  // as the hover tip. A waiting session's ask is always shown exactly.
+  // as the hover tip.
   const plain = data.roadmap && data.roadmap.plain ? data.roadmap.plain[id] : '';
   const planAt = data.roadmap ? utc(data.roadmap.checked) : NaN;
-  // The session's own words win when the lookout wrote them after the Stargazer's sentence (its file is saved when a
-  // summary changes, or every 30 minutes).
-  const usePlain = Boolean(plain && !waiting && planAt >= (when && !Number.isNaN(when.getTime()) ? when.getTime() - 60000 : 0)
-    && !answered && !(fromSession && checked > planAt));
+  const usePlain = Boolean(plain && planAt >= (when && !Number.isNaN(when.getTime()) ? when.getTime() - 60000 : 0));
   // The progress bar right under the state (D61).
   const bar = progressBar(id, data);
   if (bar) box.append(bar);
-  box.append(el('p', { class: 'now-text', title: usePlain ? exact : '' }, waiting ? el('strong', { text: 'It asks: ' }) : null, usePlain ? plain : exact));
-  // Only the link: the word beside it ("running now") was taken away (the owner, 2026-12-13). The link does not need a
-  // fresh look: the lookout's last look (even one an event made outdated), else the roster's session (the owner,
-  // 2026-12-13: "the its session link is gone for Lion's mane and Turkey tail").
-  const anyLook = looked && looked.sessions[id] && /^session_[A-Za-z0-9]+$/.test(looked.sessions[id].session || '') ? looked.sessions[id].session : '';
-  const rosterSession = ((data.roster && data.roster.sessions) || {})[id];
-  const rosterId = rosterSession && /^session_[A-Za-z0-9]+$/.test(rosterSession.session || '') ? rosterSession.session : '';
-  // A session started after the lookout's last look is the newer one (the owner, 2026-12-13: a new Turkey tail
-  // session still linked to the old one).
-  const rosterNewer = Boolean(rosterId && (!looked || utc(rosterSession.started) > checked));
-  const link = rosterNewer ? rosterId : s ? s.session : anyLook || rosterId;
+  box.append(el('p', { class: 'now-text', title: usePlain ? exact : '' }, usePlain ? plain : exact));
   // Its last steps, live from the Mac (D75, chat.js).
   const live = typeof nowLive === 'function' ? nowLive(id, data) : null;
   if (live) box.append(live);
   if (loc) {
     box.append(el('div', { class: 'now-foot' }, el('span', { class: 'when', text: `💻 on the Mac · ${loc.state} · turn ${loc.turns}`,
       title: `${loc.doing} (since ${lockTime(utc(loc.since))}); local-status in Terminal shows more` })));
-  } else if (link) {
-    box.append(el('div', { class: 'now-foot' },
-      pill(`https://claude.ai/code/${link}`, waiting ? '✋' : '◉', waiting ? 'Answer in its session' : 'Its session', waiting ? 'hot' : '')));
   }
   return box;
 }
@@ -641,6 +592,15 @@ function chamberSay(id, key, last, data, now) {
 }
 
 /** Updates one chamber's plate, line and drawing state; a plate whose state changed glows briefly. */
+/** Nutrients flow to the Mother Tree only while a mushroom works (the owner, 2026-12-15: "this animation should only
+ *  play when the mushroom is not sleeping, only when its active/does any kind of work"): a turn runs on the Mac, or its
+ *  state is working, starting or a Mac job. */
+function busyNow(id, key, data) {
+  const loc = typeof localRun === 'function' ? localRun(id, data) : null;
+  if (loc) return loc.state === 'working' || loc.state === 'starting';
+  return ['working', 'starting', 'mac_busy'].includes(key);
+}
+
 function updateChamber(room, data, now) {
   const id = room.id;
   const info = agentInfo(id);
@@ -648,7 +608,7 @@ function updateChamber(room, data, now) {
   const st = STATES[key] || STATES.working;
   const mine = data.events.filter((e) => e.agent === id);
   const last = mine[mine.length - 1];
-  World.activity[id] = mine.filter((e) => now - e.date < 6 * 3600000).length;
+  World.activity[id] = busyNow(id, key, data) ? 3 : 0;
   const say = chamberSay(id, key, last, data, now);
   const was = room.cell && room.cell.querySelector('.now');
   const nb = nowBox(id, data, now, say);
@@ -728,7 +688,8 @@ function buildTree(data) {
 
 function buildFloor(data) {
   buildTree(data);
-  const needs = collectNeeds(data).length + sessionAsks(data).length + startJobs(data).length;
+  const fy = forYou(data);
+  const needs = fy.items.length + fy.asks.length + fy.jobs.length;
   const waiting = data.notes.filter((n) => n.state === 'open').length;
   const mac = macState(data);
   World.forYou = needs;
@@ -762,8 +723,9 @@ function buildFloor(data) {
 // it counts the things for the owner not yet seen on this browser, and clears when the Spores are opened. The floor's
 // Spores keep the full count until each thing is answered.
 function needKeys(data) {
-  return [...collectNeeds(data).map((n) => `q|${n.from || 'honey-fungus'}|${n.question}`), ...sessionAsks(data).map((a) => a.key),
-    ...startJobs(data).map((c) => `start|${c.id}`)];
+  const fy = forYou(data);
+  return [...fy.items.map((n) => `q|${n.from || 'honey-fungus'}|${n.question}`), ...fy.asks.map((a) => a.key),
+    ...fy.jobs.map((c) => `start|${c.id}`)];
 }
 
 function updateHudLetters(data) {
@@ -1009,7 +971,7 @@ function drawBackground() {
   if (!World.bgStatic) return;
   g.drawImage(World.bgStatic, 0, 0);
   const t = World.t;
-  // Pulses: travel the threads of mushrooms that were busy in the last six hours.
+  // Pulses: travel the threads of mushrooms that work now (busyNow).
   for (const th of World.threads) {
     const n = World.activity[th.id] || 0;
     if (!n) continue;
@@ -1097,7 +1059,7 @@ function openPanel(name) {
     markSeen('letters');
     markSeen('notes');
     markNeedsSeen();
-    sporesTab(name === 'notes' ? 'from' : name === 'letters' ? 'for' : (collectNeeds(World.data).length || sessionAsks(World.data).length || startJobs(World.data).length ? 'for' : 'from'));
+    sporesTab(name === 'notes' ? 'from' : name === 'letters' ? 'for' : (needKeys(World.data).length ? 'for' : 'from'));
     return;
   }
   openPanel_(name);
@@ -1113,7 +1075,8 @@ function sporesTab(which) {
 
 /** The tabs' counts: questions waiting for the owner, and notes not handled yet. */
 function sporesCounts(data) {
-  const asks = collectNeeds(data).length + sessionAsks(data).length + startJobs(data).length;
+  const fy = forYou(data);
+  const asks = fy.items.length + fy.asks.length + fy.jobs.length;
   const open = threads(data.notes || []).roots.filter((n) => !isArchived(n) && threadState(n, data.notes).cls !== 'st-done').length;
   $('tab-for').textContent = asks ? `For you · ${asks}` : 'For you';
   $('tab-from').textContent = open ? `From you · ${open} waiting` : 'From you';
@@ -1146,7 +1109,7 @@ function openMac() {
     h ? `${agentLabel(h.agent)} holds it: ${h.what}.` : 'No mushroom holds it now.'));
     if (h) {
       box.append(el('p', { class: 'last', text: `Since ${lockTime(utc(h.since))}, until about ${lockTime(utc(h.until))}${h.task ? ` · card ${h.task}` : ''}` }));
-      if (mac.stale) box.append(el('p', { class: 'fine', text: 'Over an hour past its time: another mushroom may take it over, and Honey fungus frees it at its check-in if the session has ended.' }));
+      if (mac.stale) box.append(el('p', { class: 'fine', text: 'Over its time: another mushroom may take it over, and the runner on the Mac frees it 15 minutes past its time if the session has ended (D74).' }));
       else if (mac.late) box.append(el('p', { class: 'fine', text: 'Past its time: the job may just be slow. After one more hour others may take it over.' }));
     } else if (mac.freed) {
       box.append(el('p', { class: 'last', text: `Last: ${agentLabel(mac.freed.agent)} (${mac.freed.what}), freed ${lockTime(utc(mac.freed.freed))}${mac.freed.by !== mac.freed.agent ? ` by ${agentLabel(mac.freed.by)}` : ''}` }));
@@ -1206,6 +1169,9 @@ function openAgent(id, opener) {
     // A form the owner opened (Start, Model, the chat's message) stays as it is.
     // Opened folds and the scroll place are kept by refreshOpenWindow (keepView).
     if (body.querySelector('.acts > .form:not([hidden])')) return;
+    // Answers being written to its questions stay, unless one was answered or a new one came.
+    const qs = body.querySelector('.my-questions[data-touched]');
+    if (qs && qs.dataset.qs === questionsKey(id, World.data)) return;
     body.replaceChildren(agentPanel(id, World.data));
   };
   markSeen('agent', id);

@@ -51,11 +51,10 @@ function starPath(data) {
   }
   done.sort((a, b) => a.date - b.date);
   // Now: the taken cards, each with its latest line.
-  const looked = data.looked && data.looked.sessions && Date.now() - utc(data.looked.checked) < LOOKOUT_STALE_MINUTES * 60000 ? data.looked.sessions : {};
   const nowAll = data.cards.filter((c) => c.state === 'taken').map((c) => {
     const e = [...data.events].reverse().find((x) => x.task === c.id && STAR_NOW_KINDS.includes(x.kind));
     const agent = c.takenBy || c.for;
-    const look = looked[agent];
+    const loc = typeof localRun === 'function' ? localRun(agent, data) : null;
     // The card in a few words ("Build milestone 14.5"), then its latest line; after a merge or a report it is between
     // steps, so the line is not repeated from Done as if it were still going on.
     const short = shortWhat(c.parts.What) || c.id;
@@ -63,7 +62,7 @@ function starPath(data) {
     const title = !e ? short : between ? `${short}: between steps (last: ${e.text})` : `${short}: ${e.text}`;
     return { kind: 'now', agent, card: c.id, short, title, date: e ? e.date : null,
       link: repoFileUrl(c.path), stuck: Boolean(e && ['blocked', 'stopped', 'tests_failed'].includes(e.kind)),
-      waiting: Boolean(look && look.state === 'waiting') };
+      waiting: Boolean(loc && loc.state === 'waiting') };
   }).sort((a, b) => (b.date || 0) - (a.date || 0));
   // One star per mushroom (2026-12-14: Turkey tail held six cards and showed six Now stars while it ran one check):
   // the card with its latest line; the others it holds (taken to fold into a later pull request, or a milestone
@@ -249,7 +248,7 @@ function openStars(focus) {
             s.kind === 'next' || s.kind === 'expected' ? el('span', { class: 'badge st-rest', text: `${idx + 1}` }) : null,
             s.kind === 'expected' ? el('span', { class: 'badge st-rest', text: '☆ expected, no card yet' }) : null,
             s.owner ? el('span', { class: 'badge st-needs', text: '✋ needs you' }) : null,
-            s.waiting ? el('span', { class: 'badge st-needs', text: '✋ waits for you in its session' }) : null,
+            s.waiting ? el('span', { class: 'badge st-needs', text: '✋ waits for you' }) : null,
             s.stuck && !s.waiting ? el('span', { class: 'badge st-blocked', text: '⛔ stuck' }) : null,
             s.card ? safeLink(s.link || '', s.card) : s.link ? safeLink(s.link, '↗') : null)));
       n++;

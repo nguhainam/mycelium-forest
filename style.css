@@ -221,8 +221,6 @@ body.booting .world { opacity: 0; }
 .now-head .badge { font-size: 0.64rem; }
 .now .when { color: #b8a888; font-size: 0.66rem; white-space: nowrap; }
 .now-text { margin: 0; font-size: 0.74rem; line-height: 1.35; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 5; overflow: hidden; }
-.now-waiting { border-color: var(--gold); box-shadow: 0 0 0 1px var(--gold); }
-.now-waiting .now-text { color: #fff1c8; -webkit-line-clamp: 6; }
 .now.news { animation: news 2.4s ease-out 1; }
 .chamber canvas { display: block; max-width: 100%; filter: drop-shadow(0 3px 0 rgba(0, 0, 0, 0.35)); transition: transform 0.12s; }
 .chamber:hover canvas, .obj:hover canvas { transform: translateY(-2px); }
@@ -623,8 +621,6 @@ p.a-q, p.a-a { margin: 0; }
 .dlg ol.steps { margin: 10px 0 4px; padding-left: 1.4em; }
 .dlg ol.steps li { margin: 2px 0; }
 .dlg kbd { font: 700 0.85rem var(--pixel); border: 1px solid var(--wood-dark); padding: 0 4px; background: var(--rest-bg); }
-.dlg textarea.prompt { width: 100%; font: 16px/1.4 var(--pixel); }
-.dlg details.prompt-box { margin-top: 8px; }
 .dlg details.start-card { margin-top: 6px; }
 .dlg details.start-card > summary { cursor: pointer; font-weight: 700; color: var(--work); }
 /* Quiet buttons: archive, "No longer needed". */
@@ -678,8 +674,6 @@ p.a-q, p.a-a { margin: 0; }
 /* A mushroom that has not picked up its note: how to wake it (D31). */
 .wake { margin: 8px 12px 0; padding: 8px 10px; background: var(--needs-bg); border-left: 4px solid var(--needs); }
 .wake p { margin: 0 0 6px; }
-.wake .wake-line { padding: 6px 8px; background: #fffaf0; font-family: var(--pixel); font-size: 0.85rem; user-select: all; }
-.wake .row { margin: 0; }
 .waits { margin: 4px 0 0; }
 .waits .warn { display: block; margin-top: 4px; color: #8a5a00; }
 
@@ -810,6 +804,11 @@ p.a-q, p.a-a { margin: 0; }
 .agent-panel details.earlier { margin-top: 12px; }
 .agent-panel .model { margin-top: 14px; }
 .hot-btn { background: #ffe7a3; }
+/* A mushroom's questions at the top of its window (2026-12-15): marked, so they are seen first. */
+.my-questions { border: 3px solid var(--needs); background: var(--needs-bg); padding: 10px 12px; margin: 10px 0 14px; }
+.my-questions .mq-head { margin: 0 0 8px; display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
+.my-questions .mq-mark { background: var(--needs); color: #fff; font-weight: 700; padding: 0 7px; font-family: var(--pixel); }
+.my-questions .need-group, .my-questions .need { margin: 0; }
 .dlg a.arrow-link, a.arrow-link { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: #f6ead0; border: 2px solid #d9c49a; color: var(--moss, #4a6b2f); font-size: 0.72rem; text-decoration: none; vertical-align: 1px; }
 a.arrow-link:hover { border-color: var(--moss, #4a6b2f); }
 
