@@ -419,8 +419,11 @@ function settled(id, key, last, loc, data, now) {
   if (key === 'quiet') return resting ? 'idle' : key;
   if (!['report', 'pr_merged'].includes(key) || !last || now - last.date < SETTLE_MINUTES * 60000) return key;
   if (resting) return 'idle';
-  const s = data.local && data.local.agents ? data.local.agents[id] : null;
-  return s && s.state === 'ended' ? 'ended' : key;
+  if (!data.local || !data.local.agents) return key; // the Mac runner's states not read: no way to tell
+  // No session on the Mac at all (it never ran there, or its state file is gone) is ended too (2026-12-15: Hat thrower,
+  // last run before the Mac runner kept its state, showed Reported for 11 hours).
+  const s = data.local.agents[id];
+  return !s || s.state === 'ended' ? 'ended' : key;
 }
 
 /** Why a mushroom that holds a card has stopped (D32), or null: its own last event is "idle" (it ended its turn and
