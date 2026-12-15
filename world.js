@@ -552,7 +552,9 @@ function nowBox(id, data, now, say) {
   const st = STATES[key] || STATES.working;
   const { last } = agentStateKey(id, data.events, now);
   const looked = data.looked && data.looked.sessions ? data.looked : null;
-  const raw = looked && !lookOutdated(id, data) ? looked.sessions[id] : null;
+  // A local mushroom (D71): its cloud session's look is old news; its state comes from its events and its loop.
+  const loc = typeof localRun === 'function' ? localRun(id, data) : null;
+  const raw = looked && !lookOutdated(id, data) && !loc ? looked.sessions[id] : null;
   const s = raw && /^session_[A-Za-z0-9]+$/.test(raw.session || '') ? raw : null;
   const checked = looked ? utc(looked.checked) : NaN;
   const stale = !(now - checked < LOOKOUT_STALE_MINUTES * 60000);
@@ -594,7 +596,10 @@ function nowBox(id, data, now, say) {
   // session still linked to the old one).
   const rosterNewer = Boolean(rosterId && (!looked || utc(rosterSession.started) > checked));
   const link = rosterNewer ? rosterId : s ? s.session : anyLook || rosterId;
-  if (link) {
+  if (loc) {
+    box.append(el('div', { class: 'now-foot' }, el('span', { class: 'when', text: `💻 local on the Mac · ${loc.state} · turn ${loc.turns}`,
+      title: `${loc.doing} (since ${lockTime(utc(loc.since))}); local-status in Terminal shows more` })));
+  } else if (link) {
     box.append(el('div', { class: 'now-foot' },
       pill(`https://claude.ai/code/${link}`, waiting ? '✋' : '◉', waiting ? 'Answer in its session' : 'Its session', waiting ? 'hot' : '')));
   }
@@ -702,7 +707,24 @@ function lockTime(ms) {
   return day === berlinDay(new Date()) ? clock(d) : `${day.slice(8, 10)}.${day.slice(5, 7)}. ${clock(d)}`;
 }
 
+/** The Mother Tree's plate (D72): its name and the mode, cloud or local, like the other plates' states. */
+function buildTree(data) {
+  const m = modeState(data);
+  const sub = m.pending ? `⏳ to ${m.pending.want}…` : m.mode === 'local' ? '💻 local' : '☁ cloud';
+  const cls = m.pending ? 'st-work' : m.mode === 'local' ? 'st-work' : 'st-rest';
+  const tree = $('tree');
+  const plate = el('span', { class: 'plate small' }, el('span', { class: 'name', text: 'Mother Tree' }), el('span', { class: `chip ${cls}`, text: sub }));
+  const old = tree.querySelector('.plate');
+  if (!old || old.textContent !== plate.textContent) tree.replaceChildren(plate);
+  tree.setAttribute('role', 'button');
+  tree.tabIndex = 0;
+  tree.setAttribute('aria-label', `Mother Tree: ${sub}. Switch between cloud and local`);
+  tree.onclick = () => { World.opener = tree; openTree(); };
+  tree.onkeydown = (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); tree.onclick(); } };
+}
+
 function buildFloor(data) {
+  buildTree(data);
   const needs = collectNeeds(data).length + sessionAsks(data).length + startJobs(data).length;
   const waiting = data.notes.filter((n) => n.state === 'open').length;
   const mac = macState(data);
@@ -1139,6 +1161,75 @@ function openMac() {
   box.append(el('p', { class: 'fine', text: 'The Mac builds and tests pixel. One heavy job at a time (a build, a test run or a measurement): a mushroom takes the Mac lock first, others wait their turn in order (tools/mac.py, D45).' }));
   openDialog('The Mac', objectPortrait('hut'), box);
   World.redraw = openMac;
+}
+
+/** The Mother Tree's window (D72): cloud or local mode, and the switch. A switch is a note (label `mode`) that the
+ *  Mac's watcher (tools/local.py watch, launchd) acts on: local-start or local-stop, as in Terminal. */
+function openTree() {
+  const data = World.data;
+  const m = modeState(data);
+  const box = el('div', { class: 'mac-panel' });
+  const since = Number.isNaN(m.since) ? '' : ` since ${lockTime(m.since)}`;
+  box.append(el('p', {}, el('span', { class: `badge ${m.mode === 'local' ? 'st-work' : 'st-rest'}`, text: m.mode === 'local' ? '💻 Local' : '☁ Cloud' }), ' ',
+    m.mode === 'local'
+      ? `The mushrooms that use the Mac run as local sessions on the Mac${since}: no approval stops them.`
+      : `The mushrooms run in the cloud${since}.`));
+  if (m.mode === 'local' && m.list.length) {
+    box.append(el('ul', { class: 'mac-queue' }, ...m.list.map((a) => {
+      const s = m.agents[a] || {};
+      return el('li', { text: `${agentLabel(a)}: ${s.state || '?'}${s.card ? ` · ${s.card}` : ''}${s.turns ? ` · turn ${s.turns}` : ''}` });
+    })));
+  }
+  if (m.pending) {
+    const late = m.pending.open && Date.now() - m.pending.created > 2 * 60000;
+    box.append(el('p', {}, el('span', { class: `badge ${late ? 'st-needs' : 'st-work'}`, text: late ? '! Not picked up' : '⏳ Switching' }), ' ',
+      `To ${m.pending.want}: note #${m.pending.number}, sent ${lockTime(+m.pending.created)}. `,
+      late ? 'The Mac has not picked it up after 2 minutes: is it awake, on power and unlocked, and is its watcher installed (setup/local.md)?'
+        : m.pending.open ? 'The Mac picks it up within about 30 seconds.' : 'The Mac is switching; handing over from the cloud can take up to 40 minutes. The result is written on the note.'));
+    box.append(el('p', { class: 'pills' }, pill(m.pending.url, '↗', `Note #${m.pending.number}`)));
+  }
+  // The switch: two buttons, the current mode pressed; the other asks for a second tap, like every Send.
+  const want = m.mode === 'local' ? 'cloud' : 'local';
+  const now = el('input', { type: 'checkbox', id: 'mode-now' });
+  const status = el('span', { class: 'sent', role: 'status' });
+  const opts = el('div', { class: 'row mode-switch' });
+  let armed = null;
+  for (const [mode, label] of [['cloud', '☁ Cloud'], ['local', '💻 Local']]) {
+    const b = el('button', { type: 'button', class: `opt${mode === m.mode ? ' current' : ''}`, 'aria-pressed': String(mode === m.mode), text: label });
+    if (mode === m.mode || m.pending) b.disabled = true;
+    b.addEventListener('click', async () => {
+      if (!armed) {
+        b.textContent = `Tap again: switch to ${mode}`;
+        armed = setTimeout(() => { armed = null; b.textContent = label; }, 5000);
+        return;
+      }
+      clearTimeout(armed);
+      armed = null;
+      b.disabled = true;
+      b.textContent = 'Sending…';
+      const fields = { kind: 'mode', agent: 'honey-fungus', mode, ...(mode === 'cloud' && now.checked ? { now: 'yes' } : {}),
+        text: mode === 'local' ? 'Switch to local mode (D71): local-start on the Mac.' : 'Switch back to the cloud (D71): local-stop on the Mac.' };
+      try {
+        // `waiting` keeps Honey fungus's watcher away from it; `mode` is what the Mac's watcher looks for.
+        const r = await sendNote(`note: switch to ${mode}`, noteBody(fields), ['waiting', 'mode']);
+        status.textContent = r.demo ? 'Demo: nothing was sent.' : `Sent as note #${r.number}: the Mac picks it up within about 30 seconds.`;
+        b.textContent = 'Sent ✓';
+        run(true);
+      } catch (err) {
+        status.textContent = err.message;
+        b.disabled = false;
+        b.textContent = label;
+      }
+    });
+    opts.append(b);
+  }
+  box.append(opts, status);
+  if (want === 'cloud') {
+    box.append(el('p', { class: 'fine' }, el('label', { for: 'mode-now' }, now, ' End the local turns at once (otherwise each mushroom finishes its current turn first)')));
+  }
+  box.append(el('p', { class: 'fine', text: 'Local: Turkey tail, Oyster and Hat thrower (those with a card) run as Claude Code sessions on your Mac, so no approval stops them at night; keep the Mac on power, awake and unlocked (tests open app windows). Cloud: they run in the cloud and borrow the Mac. Switching sends a note; the watcher on your Mac does the rest (tools/local.py, D71, D72).' }));
+  openDialog('Mother Tree', null, box);
+  World.redraw = openTree;
 }
 
 function openAgent(id, opener) {

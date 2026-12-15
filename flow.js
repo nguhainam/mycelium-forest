@@ -96,7 +96,7 @@ const FLOW_COST = [
   ['Hat thrower', 'Sonnet', 'A few minutes per measurement', 1, 'The Mac runs (hours) wait in the background without the model.'],
   ['Stargazer', 'Haiku', 'At most every 15 minutes', 1, 'Only when cards or events change.'],
   ['Lion\'s mane', 'Sonnet', 'Weekly, monthly', 1, ''],
-  ['Fly agaric', 'Sonnet', 'Weekly, Monday', 1, 'A script counts the week; Fly agaric reads the counts and writes the review.'],
+  ['Fly agaric', 'Opus', 'Weekly, Monday', 1, 'A script counts the week; Fly agaric reads the counts and writes the review. Opus by the owner\'s choice (2026-12-15).'],
   ['Analyse job (Game-Research)', 'Haiku', 'Weekly, Sunday 06:00', 1, 'GitHub Actions, logged in with your plan.'],
   ['Watchers, sender, clocks, collecting', 'No model', 'Every 30 seconds to weekly', 0, 'Scripts; GitHub Actions within its free minutes.'],
 ];

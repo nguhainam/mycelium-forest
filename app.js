@@ -613,9 +613,10 @@ async function loadAll(source) {
   const starFile = pick(/^state\/roadmap\.json$/)[0]; // the star path's next steps and today in brief (D54), tools/stars.py
   const progressFiles = pick(/^state\/progress\/[^/]+\.json$/); // the progress bars (D61), tools/progress.py
   const linksFile = pick(/^state\/links\.json$/)[0]; // the owner's links, e.g. the Game research app's address
+  const localFiles = pick(/^state\/local\/[^/]+\.json$/); // local mode (D71), written by tools/local.py on the Mac
 
   const files = [...eventFiles, ...printFiles, ...cardFiles, ...(briefFile ? [briefFile] : []), ...(rosterFile ? [rosterFile] : []),
-    ...(macFile ? [macFile] : []), ...(lookFile ? [lookFile] : []), ...(starFile ? [starFile] : []), ...progressFiles, ...weeklyFiles, ...(linksFile ? [linksFile] : [])];
+    ...(macFile ? [macFile] : []), ...(lookFile ? [lookFile] : []), ...(starFile ? [starFile] : []), ...progressFiles, ...weeklyFiles, ...(linksFile ? [linksFile] : []), ...localFiles];
   const texts = await mapLimit(files, 6, (f) => source.text(f));
   const content = new Map(files.map((f, i) => [f.path, texts[i]]));
 
@@ -638,12 +639,20 @@ async function loadAll(source) {
   for (const f of progressFiles) {
     try { const p = JSON.parse(content.get(f.path)); if (p && p.card && Array.isArray(p.steps)) progress[p.card] = p; } catch { /* tools/check.py reports it */ }
   }
+  const local = { mode: 'cloud', since: '', agents: {} };
+  for (const f of localFiles) {
+    try {
+      const x = JSON.parse(content.get(f.path));
+      if (f.path.endsWith('/mode.json')) Object.assign(local, { mode: x.mode, since: x.since, list: x.agents || [] });
+      else if (x && x.agent) local.agents[x.agent] = x;
+    } catch { /* tools/check.py reports it */ }
+  }
   // Notes need "Issues" on the token; without it the rest of the page still works.
   let notes = [];
   let notesError = '';
   try { notes = (await source.notes()).map(parseNote); } catch (err) { notesError = err.message; }
   const olderNotes = (source.olderNotes || []).map(parseNote);
-  return { events, prints, cards, brief, roster, mac, looked, roadmap, progress, olderWeeklies, links, notes, olderNotes, notesError };
+  return { events, prints, cards, brief, roster, mac, looked, roadmap, progress, olderWeeklies, links, notes, olderNotes, notesError, local };
 }
 
 
@@ -758,10 +767,37 @@ function stuck(n) {
   return session;
 }
 
+/** Local mode (D71): the mushroom runs as a local session on the Mac (tools/local.py), not in the cloud. Its state
+ *  ({state, since, card, turns, doing}) while local mode is on and it has not ended, else null. */
+function localRun(who, data) {
+  const l = data && data.local;
+  if (!l || l.mode !== 'local' || !(l.list || []).includes(who)) return null;
+  const a = l.agents[who];
+  return a && a.state !== 'ended' ? a : null;
+}
+
+/** Cloud or local mode (D71, D72): the mode now, since when, which mushrooms run locally, and a switch the owner
+ *  sent from the Mother Tree that the Mac has not finished yet (its newest `kind: mode` note). */
+function modeState(data) {
+  const l = (data && data.local) || { mode: 'cloud', since: '', agents: {} };
+  const mode = l.mode === 'local' ? 'local' : 'cloud';
+  const since = l.since ? utc(l.since) : NaN;
+  const note = ((data && data.notes) || []).filter((n) => (n.fields || {}).kind === 'mode')
+    .sort((a, b) => b.created - a.created)[0];
+  const want = note ? note.fields.mode : '';
+  // Pending: still open (the Mac has not picked it up), or picked up but the mode has not changed yet (a hand-over
+  // takes up to 40 minutes); a switch older than an hour that did not happen is not shown as pending any more.
+  const pending = note && (note.state === 'open' || (want !== mode && !(since > +note.created) && Date.now() - note.created < 3600000))
+    ? { number: note.number, want, created: note.created, open: note.state === 'open', url: note.url } : null;
+  return { mode, since, list: l.list || [], agents: l.agents || {}, pending };
+}
+
 /** Its session, as the lookout lately saw it, waits in its own chat (a question or an approval) or has ended: nothing
  *  reads its mailbox until it goes on in that chat. */
 function mailboxDeaf(who) {
   const data = typeof World !== 'undefined' ? World.data : null;
+  // A local mushroom's loop reads its mailbox whenever it waits (D71).
+  if (localRun(who, data)) return false;
   const looked = data && data.looked && data.looked.sessions && Date.now() - utc(data.looked.checked) < LOOKOUT_STALE_MINUTES * 60000 ? data.looked.sessions : {};
   const l = looked[who];
   return Boolean(l && ['waiting', 'finished', 'failed'].includes(l.state) && !lookOutdated(who, data));
@@ -770,6 +806,8 @@ function mailboxDeaf(who) {
 /** Its session, as the lookout lately saw it, is working (a long command, such as a test batch, runs): awake. */
 function mailboxBusy(who) {
   const data = typeof World !== 'undefined' ? World.data : null;
+  const loc = localRun(who, data);
+  if (loc) return loc.state === 'working' || loc.state === 'starting';
   const looked = data && data.looked && data.looked.sessions && Date.now() - utc(data.looked.checked) < LOOKOUT_STALE_MINUTES * 60000 ? data.looked.sessions : {};
   const l = looked[who];
   return Boolean(l && l.state === 'working' && !lookOutdated(who, data));
@@ -1077,10 +1115,15 @@ function startPrompt(id, card, words) {
 function liveSessions(data) {
   const all = (data.roster && data.roster.sessions) || {};
   const looked = data.looked && data.looked.sessions && Date.now() - utc(data.looked.checked) < LOOKOUT_STALE_MINUTES * 60000 ? data.looked.sessions : {};
-  return Object.fromEntries(Object.entries(all).filter(([aid, sess]) => {
+  const live = Object.fromEntries(Object.entries(all).filter(([aid, sess]) => {
     const l = looked[aid];
     return !(l && ['finished', 'failed'].includes(l.state) && (!l.session || l.session === sess.session) && !lookOutdated(aid, data));
   }));
+  // A mushroom in local mode (D71) runs, though its cloud session has finished.
+  for (const aid of ((data.local && data.local.list) || [])) {
+    if (localRun(aid, data)) live[aid] = { ...(all[aid] || {}), local: true };
+  }
+  return live;
 }
 
 function startForm(id, data, cardId) {
@@ -1873,8 +1916,10 @@ function agentPanel(id, data) {
 
   // 1. The status: its state, where it runs, and what its Claude session is doing (the lookout, D52).
   const head = el('p', { class: 'agent-state' }, el('span', { class: `badge ${state.cls}`, text: `${state.icon} ${state.word}` }));
-  if (last) head.append(el('span', { class: 'where', text: last.where === 'mac' ? ' on the Mac' : ' in the cloud' }));
-  if (look && look.state !== 'waiting') {
+  const loc = localRun(id, data);
+  if (loc) head.append(el('span', { class: 'where', text: ` · 💻 a local session on the Mac (local mode since ${lockTime(utc(data.local.since))}), ${loc.state}: ${loc.doing}` }));
+  else if (last) head.append(el('span', { class: 'where', text: last.where === 'mac' ? ' on the Mac' : ' in the cloud' }));
+  if (look && look.state !== 'waiting' && !loc) {
     const st = NOW[look.state] || NOW.unknown;
     head.append(el('span', { class: 'where', text: ` · session: ${st.word.toLowerCase()} ${['finished', 'failed'].includes(look.state) ? 'at' : 'since'} ${lockTime(utc(look.since))}` }));
   }
@@ -1909,9 +1954,9 @@ function agentPanel(id, data) {
   const task = data.cards.find((c) => c.state === 'taken' && c.takenBy === id) ||
     data.cards.find((c) => c.state === 'open' && (c.for === id || c.for === base));
   const links = el('p', { class: 'pills' });
-  if (sessionUrl && !(look && look.state === 'waiting')) links.append(pill(sessionUrl, '◉', 'Its session'));
+  if (sessionUrl && !loc && !(look && look.state === 'waiting')) links.append(pill(sessionUrl, '◉', 'Its session'));
   // On the Mac the session pills open the Claude app (D53); the browser stays one tap away.
-  if (sessionUrl && ON_MAC && /^https:\/\/claude\.ai\//.test(sessionUrl)) {
+  if (sessionUrl && !loc && ON_MAC && /^https:\/\/claude\.ai\//.test(sessionUrl)) {
     links.append(el('a', { class: 'pill quiet', href: sessionUrl, target: '_blank', rel: 'noopener noreferrer' },
       el('span', { class: 'pill-i', text: '◌' }), 'In the browser', el('span', { class: 'pill-out', text: '↗' })));
   }

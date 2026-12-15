@@ -139,7 +139,9 @@ body.booting .world { opacity: 0; }
 /* Symmetric (the owner, 2026-12-12): the Spores left of the Mother Tree, the Mac's hut right of it. */
 #obj-letters { left: 25%; }
 #obj-mac { left: 75%; }
-.tree { left: 50%; width: 40px; height: 1px; cursor: default; }
+.tree { left: 50%; width: 120px; height: 170px; cursor: pointer; }
+.tree:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
+.mode-switch .opt.current { font-weight: 700; }
 
 /* Chambers in the soil. */
 .soil { position: relative; z-index: 1; padding: 104px 8px 24px; }
