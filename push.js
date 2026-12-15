@@ -544,10 +544,12 @@ async function bellTick() {
     const fresh = before ? Push.notices.filter((n) => n.t > before && n.date.getTime() > marksNotices()) : [];
     updateBell();
     if ($('alerts').closest('#dlg')) renderNotices();
-    else if (fresh.length) {
-      const n = fresh[0];
+    else if (fresh.filter((x) => !sentHere(x)).length) {
+      // A notification this device already got from the system is not shown a second time at the top.
+      const shown = fresh.filter((x) => !sentHere(x));
+      const n = shown[0];
       const toast = $('toast');
-      $('toast-text').textContent = `🔔 ${n.ti || 'New notification'}${fresh.length > 1 ? ` (+${fresh.length - 1} more)` : ''}`;
+      $('toast-text').textContent = `🔔 ${n.ti || 'New notification'}${shown.length > 1 ? ` (+${shown.length - 1} more)` : ''}`;
       toast.dataset.open = '';
       toast.dataset.href = new URL(n.u || '#alerts', location.href).href;
       toast.dataset.notice = n.t; // goes once this one is read, here or on another device (marks.js)
@@ -562,6 +564,18 @@ async function bellTick() {
 }
 setInterval(bellTick, BELL_EVERY);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) bellTick(); });
+
+/** This browser gets the sender's notifications from the system (its device is on). */
+function pushedHere() {
+  const d = myDevice();
+  return Boolean(d && d.f.state === 'on' && typeof Notification !== 'undefined' && Notification.permission === 'granted');
+}
+
+/** The sender pushed this notification to this browser's device (its "to" list names it, not refused). */
+function sentHere(n) {
+  const d = myDevice();
+  return Boolean(d && pushedHere() && (n.to || []).some((x) => x === d.f.name));
+}
 
 function updateBell() {
   const b = $('hud-bell');

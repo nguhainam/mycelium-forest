@@ -89,12 +89,18 @@ function tellNew(u) {
     ...u.replies.map((r) => ({ key: 'R' + r.key, kind: 'reply', item: r }))].filter((x) => !Live.told.has(x.key));
   for (const x of fresh) Live.told.add(x.key);
   if (!fresh.length) return;
+  // This browser gets the sender's notifications: they tell about these already, so no second popup (the owner,
+  // 2026-12-15: "i still got the popup notification 2 times").
+  if (typeof pushedHere === 'function' && pushedHere()) return;
   const letters = fresh.filter((x) => x.kind === 'letter');
   const replies = fresh.filter((x) => x.kind === 'reply');
   let text;
   if (letters.length === 1) text = `✉ ${agentLabel(letters[0].item.from || 'honey-fungus')} asks you: ${letters[0].item.question}`;
   else if (letters.length) text = `✉ ${letters.length} new questions for you`;
-  else if (replies.length === 1) text = `💬 ${agentLabel(replyWho(replies[0].item.reply.text))} replied to your note`;
+  else if (replies.length === 1) {
+    const who = replyWho(replies[0].item.reply.text);
+    text = `💬 ${who === 'the-mac' ? 'The Mac' : agentLabel(who)} replied to your note`;
+  }
   else text = `💬 ${replies.length} new replies to your notes`;
   const toast = $('toast');
   $('toast-text').textContent = text;
@@ -111,6 +117,7 @@ function tellNew(u) {
 }
 
 function replyWho(text) {
+  if (/^\**The Mac:/.test(text)) return 'the-mac';
   const m = text.match(/^\**(Turkey tail(?: \d+)?|Oyster|Hat thrower|Lion's mane|Fly agaric):/);
   if (!m) return 'honey-fungus';
   return m[1].toLowerCase().replace(/'/g, '').replace(/ (\d+)$/, '-$1').replace(/ /g, '-');
