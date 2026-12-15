@@ -525,6 +525,11 @@ function parseItems(lines, source) {
   });
 }
 
+/** A question its own mushroom closed (D84): the "Answer:" line of its print says "settled: <why>". */
+function isSettled(item) {
+  return /^settled:\s*\S/i.test((item.parts && item.parts.Answer) || '');
+}
+
 function parseEvents(text) {
   const out = [];
   for (const line of text.split('\n')) {
@@ -1565,7 +1570,8 @@ function noteItem(n, notes) {
 // ------------------------------------------------------------------ rendering
 
 /** Every open question for the owner: the brief's "Needs you", then spore prints from the brief's day on. A question
- *  already answered by a note (even one the mushroom has not read yet) is left out. */
+ *  already answered by a note (even one the mushroom has not read yet) is left out, and so is one its mushroom closed
+ *  itself (D84). */
 function collectNeeds(data) {
   const items = [];
   // Honey fungus's daily brief is no longer written (D77); an old one counts for two days at most.
@@ -1575,7 +1581,7 @@ function collectNeeds(data) {
   const seen = new Set(items.map((i) => i.question));
   for (const p of data.prints) {
     if (!p.needs.length || p.path.slice(7, 17) < briefDay) continue;
-    for (const n of p.needs) if (!seen.has(n.question)) { seen.add(n.question); items.push({ ...n, from: p.agent }); }
+    for (const n of p.needs) if (!isSettled(n) && !seen.has(n.question)) { seen.add(n.question); items.push({ ...n, from: p.agent }); }
   }
   // Answered (sent, even if the mushroom has not read it yet) or marked "No longer needed": no longer needs the owner.
   // The answer stays visible in the Spores under "From you" until the mushroom handles it; archiving only tidies them.
@@ -2158,7 +2164,7 @@ function reviewList(data) {
     if (fixes.length) {
       body.append(el('p', { class: 'week-label', text: 'Fixes it proposes' }),
         el('ol', { class: 'week-top' }, ...fixes.map((f) => el('li', {}, rich(f.question || f.title || ''),
-          el('span', { class: 'src', text: open.has(f.question) ? ' · waits for your answer, at the top' : ' · answered' })))));
+          el('span', { class: 'src', text: open.has(f.question) ? ' · waits for your answer, at the top' : isSettled(f) ? ' · settled' : ' · answered' })))));
     }
     const review = `findings/workflow/${w.key}.md`;
     body.append(el('p', { class: 'week-links' },
