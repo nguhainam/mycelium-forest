@@ -26,6 +26,7 @@ const ALERT_KINDS = [
   ['asleep', 'A note not picked up in 5 minutes (asleep?)', true],
   ['start', 'A job waiting for your Start (reviews while Oyster is off, test runs on the Mac, speed checks)', true],
   ['reply', 'A reply to your note (Honey fungus or a mushroom answered your message)', true],
+  ['mode', 'Cloud or local: the Mac picked up your switch, finished it, or could not', true],
   ['done', 'A task card done', true],
   ['merged', 'A pull request merged', false],
   ['handoff', 'A hand-off between mushrooms', false],
@@ -88,7 +89,7 @@ function unseen(since) {
 const KIND_LOOK = {
   needs: ['?', 'you'], waiting: ['✋', 'you'], start: ['▶', 'you'], reply: ['✉', 'you'],
   blocked: ['⛔', 'trouble'], tests: ['✗', 'trouble'], stopped: ['⏸', 'trouble'], asleep: ['☾', 'trouble'],
-  done: ['✓', 'news'], merged: ['⇄', 'news'], handoff: ['→', 'news'],
+  mode: ['⇆', 'news'], done: ['✓', 'news'], merged: ['⇄', 'news'], handoff: ['→', 'news'],
 };
 const NOTICE_FILTERS = [['all', 'All'], ['you', 'For you'], ['trouble', 'Problems'], ['news', 'Done']];
 const NOTICE_PAGE = 15;
