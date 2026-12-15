@@ -8,8 +8,8 @@ const INFO_ROLES = {
   'turkey-tail': 'Writes pixel\'s code, milestone by milestone, and opens and merges its own pull requests. Lives in the cloud and borrows the Mac to build and test. There can be several (Turkey tail 1, 2).',
   oyster: 'Reviews every pull request and runs the bigger test runs. Never writes code. Cloud; borrows the Mac only for test runs.',
   'hat-thrower': 'Measures speed on the Mac (its Retina screen is the judge). Never changes code.',
-  'lions-mane': 'The scout: runs Game-Research\'s weekly and monthly analysis and studies of what game makers want (the analysis itself always runs on Haiku 5.5). Cloud only.',
-  'fly-agaric': 'The planner: turns the research into proposals for pixel\'s plan, for you to approve. Cloud only.',
+  'lions-mane': 'The scout: runs Game-Research\'s weekly and monthly analysis and studies of what game makers want (the analysis itself always runs on Haiku 5.5), and turns what stands out into proposals for pixel\'s plan, for you to approve (D70). Cloud only.',
+  'fly-agaric': 'The workflow reviewer: every Monday it counts how the mushrooms worked (waits, approvals, refusals, the Mac) and proposes fixes, for you to approve. Cloud only.',
 };
 
 // Why each mushroom has its role: a real fact about the fungus (docs/CONCEPT.md section 3).
@@ -19,7 +19,7 @@ const INFO_WHY = {
   oyster: 'It really traps and eats tiny worms (nematodes): a natural bug catcher. So it hunts the bugs in each change.',
   'hat-thrower': 'It shoots its spores metres away, one of the fastest launches in nature. So it is the speed expert.',
   'lions-mane': 'It looks like brain cells and stands for knowledge and exploring. So it scouts what game makers want.',
-  'fly-agaric': "It lives in partnership with trees and trades between them. So it carries the research over into pixel's plan.",
+  'fly-agaric': "It lives in partnership with trees and trades between them, so it watches how the whole network trades and where it gets stuck.",
 };
 
 // Who borrows the Mac (decision D3: cloud wherever possible; pixel's builds and tests need the Mac).

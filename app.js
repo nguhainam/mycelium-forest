@@ -42,7 +42,7 @@ const AGENTS = [
     repos: ['mycelium', 'pixel'], mac: 'borrowing the Mac' },
   { id: 'lions-mane', name: "Lion's mane", role: 'Scout (research)', sprite: 'lions-mane',
     repos: ['mycelium', 'Game-Research'] },
-  { id: 'fly-agaric', name: 'Fly agaric', role: 'Planner', sprite: 'fly-agaric',
+  { id: 'fly-agaric', name: 'Fly agaric', role: 'Workflow reviewer', sprite: 'fly-agaric',
     repos: ['mycelium', 'pixel', 'Game-Research'] },
 ];
 
@@ -677,9 +677,12 @@ function parseNote(n) {
 function handler(fields, labels) {
   const agent = fields.agent || 'honey-fungus';
   if (['help', 'model', 'start'].includes(fields.kind) || agentInfo(agent).id === 'honey-fungus') return 'honey-fungus';
-  // D62: the owner's answer to a Fly agaric proposal goes to Honey fungus, who writes it into pixel's plan, unless Fly
-  // agaric still runs (then its mailbox, label `waiting`). A sent note says which by its label; a new one by the roster.
-  if (agentInfo(agent).id === 'fly-agaric' && ['answer', 'reply'].includes(fields.kind)) {
+  // D62, D70: the owner's answer to a proposal for pixel (a proposals print, Lion's mane's now) and every answer to Fly
+  // agaric (its workflow fixes; before D70 its proposals) goes to Honey fungus, who carries it out, unless that mushroom
+  // still runs (then its mailbox, label `waiting`). A sent note says which by its label; a new one by the roster.
+  const toCarry = (fields.kind === 'answer' && /-proposals-/.test(fields.source || ''))
+    || (agentInfo(agent).id === 'fly-agaric' && ['answer', 'reply'].includes(fields.kind));
+  if (toCarry) {
     const toHoney = labels ? !labels.includes('waiting') : !(World.data && liveSessions(World.data)[agent]);
     if (toHoney) return 'honey-fungus';
   }
@@ -1834,7 +1837,8 @@ function wokeByNote(id, data, now) {
 }
 
 function agentStateKey(id, events, now) {
-  const mine = events.filter((e) => e.agent === id);
+  // A friction event (D70) is a note for Fly agaric's review, not a state: the state comes from the events around it.
+  const mine = events.filter((e) => e.agent === id && e.kind !== 'friction');
   const last = mine[mine.length - 1];
   if (!last) return { key: 'none', last: null };
   const openNeeds = last.kind === 'needs_me' || (last.needs_me && last.kind !== 'report');
