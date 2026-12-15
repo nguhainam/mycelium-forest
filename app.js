@@ -1646,7 +1646,12 @@ function sessionAsks(data) {
   const ev = data.events || [];
   ev.forEach((e, i) => {
     if (!(e.kind === 'needs_me' || (e.needs_me && e.kind !== 'report')) || now - e.date > 24 * 3600000) return;
-    const about = e.agent === 'honey-fungus' ? holder(e.task) || e.agent : e.agent;
+    // Its question is in its print (a Needs me item): the Questions list shows it from there and hides it once you
+    // answered, so it is not listed a second time here.
+    if (inPrint(e, data)) return;
+    // Honey fungus passing on another mushroom's state ("Turkey tail 1 waits since …") is about that card's holder;
+    // its own questions (kind needs_me) are its own.
+    const about = e.agent === 'honey-fungus' && e.kind !== 'needs_me' ? holder(e.task) || e.agent : e.agent;
     // It went on (or asked again): any later line of that mushroom but its Mac lock being freed.
     if (ev.slice(i + 1).some((x) => x.agent === about && x.kind !== 'mac_free')) return;
     // You already answered it with a note after it asked.
@@ -1657,6 +1662,13 @@ function sessionAsks(data) {
     out.set(about, { key, agent: about, from: e.agent, text: e.text, date: e.date });
   });
   return [...out.values()].sort((x, y) => y.date - x.date);
+}
+
+/** The event points at a print of the same mushroom that has Needs me items: the question is listed from the print. */
+function inPrint(e, data) {
+  const m = /\/(prints\/\d{4}-\d{2}-\d{2}\/[^/?#]+\.md)$/.exec(e.link || '');
+  if (!m) return false;
+  return (data.prints || []).some((p) => p.path === m[1] && p.agent === e.agent && (p.needs || []).length > 0);
 }
 
 function askCard(a) {
