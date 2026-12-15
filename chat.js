@@ -1,0 +1,240 @@
+// The live feed and the chat (D75). Every mushroom runs headless on the owner's Mac (D74), so there is no chat window
+// to watch. tools/feed.py on the Mac reads each session's log and keeps its last steps (what it says, each command,
+// file and background job, each error, each turn's start and end) in one GitHub issue, "live: the Mac". The page's
+// 10-second check (live.js) brings that issue along, and this file shows it:
+// - in the box under each mushroom: its last steps, with a pulse while its turn runs;
+// - in its window, as one chat: its steps, your messages and its replies in time order, and a box to write to it.
+// A message is a note in its mailbox (D40): a mushroom whose turn runs reads it when that turn ends; one that waits
+// wakes for it within about a minute.
+
+/* global World, CONFIG, el, $, agentLabel, agentInfo, lockTime, utc, ago, threads, threadState, cleanReply, replyAuthor,
+   localRun, noteBody, noteTitle, sendNote, run, handler, isArchived, rich */
+
+const LIVE_TITLE = 'live: the Mac';
+const LIVE_LABEL = 'live';
+const FEED_STALE_MINUTES = 10; // a feed not written for this long while a turn "runs": the Mac or the feed stopped
+
+/** The feed in the issue's body: {updated, agents: {id: {turn, working, steps: [{t, k, x}]}}}, or null. */
+function feedFromIssue(i) {
+  if (!i || i.title !== LIVE_TITLE) return null;
+  const m = String(i.body || '').match(/```json\n([\s\S]*?)\n```/);
+  if (!m) return null;
+  try {
+    const f = JSON.parse(m[1]);
+    return f && typeof f.agents === 'object' ? { updated: f.updated || i.updated_at || '', agents: f.agents || {} } : null;
+  } catch { return null; }
+}
+
+function feedOf(id) {
+  const f = World.feed;
+  return f && f.agents && f.agents[id] && Array.isArray(f.agents[id].steps) ? f.agents[id] : null;
+}
+
+/** Its turn runs now: the feed says so and is fresh, and its state on the Mac (when known) is not idle or ended. */
+function feedWorking(id, data) {
+  const a = feedOf(id);
+  if (!a || !a.working) return false;
+  if (!(Date.now() - feedTime(World.feed.updated) < FEED_STALE_MINUTES * 60000)) return false;
+  const loc = typeof localRun === 'function' ? localRun(id, data) : null;
+  return !(data && data.local && data.local.agents && data.local.agents[id] && !loc);
+}
+
+/** "2026-12-15T16:14:05Z" or "2026-12-15T16:14Z". */
+function feedTime(s) {
+  const t = /T\d\d:\d\d:\d\d/.test(String(s)) ? Date.parse(s) : utc(s);
+  return Number.isNaN(t) ? NaN : t;
+}
+
+const STEP = {
+  turn: { icon: '▶', word: 'Turn' },
+  say: { icon: '💬', word: 'Says' },
+  do: { icon: '›', word: 'Does' },
+  err: { icon: '✗', word: 'Error' },
+  bg: { icon: '⧗', word: 'Background' },
+  end: { icon: '■', word: 'Pause' },
+};
+
+function stepItem(s, compact) {
+  const k = STEP[s.k] ? s.k : 'do';
+  const t = feedTime(s.t);
+  return el('li', { class: `step s-${k}`, title: Number.isNaN(t) ? STEP[k].word : `${STEP[k].word} · ${lockTime(t)}` },
+    compact ? null : el('span', { class: 'st-t', text: Number.isNaN(t) ? '' : lockTime(t).slice(-5) }),
+    el('span', { class: 'st-i', 'aria-hidden': 'true', text: STEP[k].icon }),
+    el('span', { class: 'st-x', text: s.x }));
+}
+
+/** The box under a chamber: its last three steps, with a pulse while its turn runs. Null without a feed. */
+function nowLive(id, data) {
+  const a = feedOf(id);
+  if (!a || !a.steps.length) return null;
+  const last = a.steps[a.steps.length - 1];
+  const t = feedTime(last.t);
+  if (!(Date.now() - t < 12 * 3600000)) return null; // nothing new for half a day: the box keeps its usual line
+  const working = feedWorking(id, data);
+  const head = el('div', { class: 'live-head' },
+    el('span', { class: `live-dot${working ? ' on' : ''}`, 'aria-hidden': 'true' }),
+    el('span', { text: working ? `Live · turn ${a.turn}` : `Last turn ${a.turn}` }),
+    el('span', { class: 'when', text: Number.isNaN(t) ? '' : ago(new Date(t)) }));
+  return el('div', { class: `now-live${working ? ' on' : ''}` }, head,
+    el('ol', { class: 'steps compact' }, ...a.steps.slice(-3).map((s) => stepItem(s, true))));
+}
+
+// ------------------------------------------------------------------ the chat in a mushroom's window
+
+/** Your notes to it and the replies, as chat messages: {t, who, text, note}. */
+function chatMessages(id, data) {
+  const notes = data.notes || [];
+  const out = [];
+  const honey = agentInfo(id).id === 'honey-fungus';
+  const mine = (n) => (honey ? (n.fields.agent || 'honey-fungus') === 'honey-fungus' || n.fields.kind === 'help' : n.fields.agent === id);
+  const roots = threads(notes).roots.filter((n) => !isArchived(n) && mine(n));
+  for (const n of roots.slice(0, 12)) {
+    for (const x of [n, ...(threads(notes).followUps.get(n.number) || [])]) {
+      const f = x.fields || {};
+      const words = f.kind === 'start' ? `Start${f.task ? ` with ${f.task}` : ''}${f.text ? `: ${f.text}` : ''}`
+        : f.kind === 'model' ? `Model: ${f.model}` : f.text || x.title.replace(/^note( for [^:]+)?: /, '');
+      out.push({ t: x.created.getTime(), who: 'me', text: words, note: x, state: threadState(n, notes) });
+      for (const r of x.replies || []) {
+        const words = cleanReply(r.text);
+        // The runner's replies (a Start it started or refused) begin with "The Mac:" (tools/local.py).
+        const a = /^The Mac: /.test(words) ? { who: 'the-mac', text: words.slice(9) } : replyAuthor(words);
+        out.push({ t: r.date.getTime(), who: a.who, text: a.text, note: x, url: r.url });
+      }
+    }
+  }
+  return out;
+}
+
+function chatItems(id, data) {
+  const a = feedOf(id);
+  const items = (a ? a.steps : []).map((s) => ({ t: feedTime(s.t), step: s }));
+  for (const m of chatMessages(id, data)) items.push({ t: m.t, msg: m });
+  // Its own reports (events) of the last day, so the chat holds what it told you too.
+  const day = Date.now() - 24 * 3600000;
+  for (const e of (data.events || []).filter((x) => x.agent === id && x.date && +x.date > day).slice(-12)) {
+    items.push({ t: +e.date, event: e });
+  }
+  items.sort((x, y) => (x.t || 0) - (y.t || 0));
+  return items.slice(-80);
+}
+
+function chatItem(it, id) {
+  if (it.step) return stepItem(it.step, false);
+  if (it.event) {
+    const e = it.event;
+    return el('li', { class: `ev${e.kind === 'needs_me' || e.needs_me ? ' ask' : ''}` },
+      el('span', { class: 'st-t', text: lockTime(+e.date).slice(-5) }),
+      el('span', { class: 'st-i', 'aria-hidden': 'true', text: e.kind === 'needs_me' || e.needs_me ? '!' : '📌' }),
+      el('span', { class: 'st-x' }, rich(e.text)));
+  }
+  const m = it.msg;
+  const mine = m.who === 'me';
+  const name = mine ? 'You' : m.who === 'the-mac' ? 'The Mac' : agentLabel(m.who);
+  const meta = mine
+    ? `#${m.note.number} · ${m.state.icon} ${m.state.word}`
+    : `on #${m.note.number}`;
+  return el('li', { class: `msg ${mine ? 'me' : 'it'}${!mine && m.who !== id ? ' other' : ''}` },
+    el('div', { class: 'msg-head' }, el('strong', { text: name }), el('span', { class: 'when', text: ` ${lockTime(m.t)} · ${meta}` })),
+    el('div', { class: 'msg-text' }, rich(m.text)));
+}
+
+/** Where its message goes and when it is read, in one line. */
+function chatHint(id, data) {
+  if (agentInfo(id).id === 'honey-fungus') return 'Honey fungus reads it within about a minute.';
+  const loc = localRun(id, data);
+  if (feedWorking(id, data) || (loc && loc.state === 'working')) return `${agentLabel(id)}'s turn runs: it reads your message when the turn ends (it cannot be reached during a turn).`;
+  if (!loc) return `${agentLabel(id)} is not running: it reads your message when you Start it.`;
+  return `${agentLabel(id)} waits: it wakes for your message within about a minute.`;
+}
+
+function chatHead(id, data) {
+  const a = feedOf(id);
+  const working = feedWorking(id, data);
+  const updated = World.feed ? feedTime(World.feed.updated) : NaN;
+  return el('div', { class: 'chat-head' },
+    el('span', { class: `live-dot${working ? ' on' : ''}`, 'aria-hidden': 'true' }),
+    el('strong', { text: working ? `Working · turn ${a.turn}` : a ? `Not working · last turn ${a.turn}` : 'No live feed yet' }),
+    el('span', { class: 'when', text: Number.isNaN(updated) ? ' · the Mac has not sent its feed yet'
+      : ` · the Mac's feed ${ago(new Date(updated))}` }));
+}
+
+/** The whole chat: its head, the log and, when connected, the box to write. */
+function chatPanel(id, data) {
+  const box = el('section', { class: 'chat', 'data-agent': id, 'aria-label': `Chat with ${agentLabel(id)}` });
+  const log = el('ol', { class: 'chat-log', 'aria-live': 'polite' });
+  fillLog(log, id, data);
+  box.append(chatHead(id, data), log);
+  if (data.connected) box.append(chatSend(id, data));
+  // Open at the newest line.
+  requestAnimationFrame(() => { log.scrollTop = log.scrollHeight; });
+  return box;
+}
+
+function fillLog(log, id, data) {
+  const items = chatItems(id, data);
+  if (!items.length) {
+    log.replaceChildren(el('li', { class: 'empty', text: 'Nothing yet. What it does appears here as it happens.' }));
+    return;
+  }
+  log.replaceChildren(...items.map((it) => chatItem(it, id)));
+}
+
+function chatSend(id, data) {
+  const words = el('textarea', { rows: '2', placeholder: `Write to ${agentLabel(id)}…`, 'aria-label': `Your message to ${agentLabel(id)}` });
+  const btn = el('button', { type: 'button', class: 'send', text: 'Send' });
+  const status = el('p', { class: 'fine chat-hint', role: 'status', text: chatHint(id, data) });
+  const send = async () => {
+    const text = words.value.trim();
+    if (!text) { status.textContent = 'Write the message first.'; return; }
+    btn.disabled = true;
+    btn.textContent = 'Sending…';
+    try {
+      const fields = { kind: 'message', agent: id, text };
+      const honey = agentInfo(id).id === 'honey-fungus';
+      const r = await sendNote(noteTitle(fields, `message: ${text.slice(0, 40)}`), noteBody(fields), honey ? [] : ['waiting']);
+      words.value = '';
+      words.dataset.sent = '';
+      status.textContent = r.demo ? 'Demo: shown here, but nothing was sent.' : `Sent as note #${r.number}. ${chatHint(id, World.data)}`;
+      await run(true, true);
+      refreshLive();
+    } catch (err) {
+      status.textContent = err.message;
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Send';
+    }
+  };
+  btn.addEventListener('click', send);
+  // Cmd+Enter or Ctrl+Enter sends; Enter alone makes a new line (a message can have several).
+  words.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' && (ev.metaKey || ev.ctrlKey)) { ev.preventDefault(); send(); } });
+  return el('div', { class: 'chat-send' }, el('div', { class: 'chat-row' }, words, btn), status);
+}
+
+/** A new feed or new notes: the boxes and an open chat change in place; what is being written stays. */
+function refreshLive() {
+  const data = World.data;
+  if (!data) return;
+  for (const room of (World.rooms || []).filter((r) => r.character && r.cell)) {
+    const box = room.cell.querySelector('.now');
+    if (!box) continue;
+    const was = box.querySelector('.now-live');
+    const nl = nowLive(room.id, data);
+    if (was && nl) { if (was.textContent !== nl.textContent || was.className !== nl.className) was.replaceWith(nl); } else if (was) was.remove();
+    else if (nl) box.insertBefore(nl, box.querySelector('.now-foot'));
+  }
+  for (const chat of document.querySelectorAll('#dlg:not([hidden]) .chat[data-agent]')) {
+    const id = chat.dataset.agent;
+    const log = chat.querySelector('.chat-log');
+    const atEnd = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
+    const before = log.textContent;
+    const fresh = el('ol');
+    fillLog(fresh, id, data);
+    if (fresh.textContent !== before) {
+      log.replaceChildren(...fresh.childNodes);
+      if (atEnd) log.scrollTop = log.scrollHeight;
+    }
+    chat.querySelector('.chat-head').replaceWith(chatHead(id, data));
+    const hint = chat.querySelector('.chat-hint');
+    if (hint && !/^Sent as note|^Demo|^Write/.test(hint.textContent)) hint.textContent = chatHint(id, data);
+  }
+}

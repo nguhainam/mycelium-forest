@@ -6,7 +6,7 @@
 // and a message at the top with a button to read them.
 
 /* global CONFIG, World, collectNeeds, openPanel, run, refreshOpenWindow, $, el, agentLabel, Marks, marksAdd, marksHas,
-   marksFromIssue, marksIssue, marksSeeNotices, refreshToast, updateBell, MARKS_TITLE */
+   marksFromIssue, marksIssue, marksSeeNotices, refreshToast, updateBell, MARKS_TITLE, LIVE_TITLE, feedFromIssue, refreshLive */
 
 const LIVE_EVERY = 10000;
 const Live = {
@@ -149,6 +149,7 @@ async function check() {
   Live.checking = true;
   try {
     if (Live.demo) marksFromIssue(await Live.source.readMarks());
+    if (Live.demo) { World.feed = await Live.source.readFeed(); refreshLive(); }
     const changed = Live.demo ? await Live.source.changed() : await githubChanged(Live.source);
     if (changed) {
       Live.pending = true;
@@ -177,8 +178,9 @@ async function githubChanged(source) {
   const base = `https://api.github.com/repos/${CONFIG.owner}/${CONFIG.repo}`;
   const asks = [
     ['commit', `${base}/commits/${CONFIG.branch}`, 'application/vnd.github.sha'],
-    // A few, not one: the read marks' issue (marks.js) changes often and is not news, so the newest other one counts.
-    ['notes', `${base}/issues?state=all&creator=${CONFIG.owner}&sort=updated&direction=desc&per_page=5`, 'application/vnd.github+json'],
+    // A few, not one: the read marks' issue (marks.js) and the Mac's live feed (chat.js, D75) change often and are not
+    // news, so the newest other one counts. The feed comes along in this answer: no request of its own.
+    ['notes', `${base}/issues?state=all&creator=${CONFIG.owner}&sort=updated&direction=desc&per_page=8`, 'application/vnd.github+json'],
   ];
   let changed = false;
   for (const [key, url, accept] of asks) {
@@ -193,7 +195,9 @@ async function githubChanged(source) {
         const list = await res.json();
         const mk = list.find((i) => i.title === MARKS_TITLE);
         if (mk) marksFromIssue(marksIssue(mk)); // another device read something
-        const top = list.find((i) => i.title !== MARKS_TITLE);
+        const feed = list.map(feedFromIssue).find(Boolean);
+        if (feed && (!World.feed || feed.updated !== World.feed.updated)) { World.feed = feed; refreshLive(); }
+        const top = list.find((i) => i.title !== MARKS_TITLE && i.title !== LIVE_TITLE);
         const stamp = top ? top.updated_at : '';
         // The first look compares with what the load read, so a change made in between counts.
         if (Live.notesTop == null ? stamp && source.notesStamp && stamp > source.notesStamp : stamp !== Live.notesTop) changed = true;

@@ -130,7 +130,7 @@ function openInfo() {
       el('dt', { text: 'Spore print' }), el('dd', { text: 'A mushroom\'s report on a piece of work: done, checked, next.' }),
       el('dt', { text: 'Task card' }), el('dd', { text: 'One job for one mushroom, with what to read and when it is done.' }),
       el('dt', { text: 'Brief' }), el('dd', { text: 'Honey fungus\'s daily summary: what needs you, what got done, what comes next.' }))),
-    el('p', { class: 'fine', text: 'Tap a mushroom for its window: what it is doing, its last report, and Start, Message and Model.' }));
+    el('p', { class: 'fine', text: 'Tap a mushroom for its window: what it is doing, its chat (what its session does, live, and a box to write to it), its last report, Start and Model.' }));
 
   World.opener = $('info');
   openDialog('Cheat sheet', null, box);

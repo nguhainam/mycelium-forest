@@ -291,6 +291,13 @@ class GitHubSource {
     }
   }
 
+  /** The Mac's live feed (D75, chat.js): the open "live: the Mac" issue, or null before the Mac wrote one. */
+  async readFeed() {
+    const res = await this.request(`${this.base}/issues?labels=${LIVE_LABEL}&state=open&creator=${CONFIG.owner}&per_page=5`,
+      'application/vnd.github+json', {}, 'read the notes (issues) of');
+    return (await res.json()).map(feedFromIssue).find(Boolean) || null;
+  }
+
   /** The owner's read marks (marks.js): the one closed issue that holds them, or null before the first is written. */
   async readMarks() {
     const res = await this.request(`${this.base}/issues?labels=${MARKS_LABEL}&state=all&creator=${CONFIG.owner}&per_page=5`,
@@ -429,6 +436,27 @@ class DemoSource {
       '',
     ].join('\n');
     return true;
+  }
+
+  /** A made-up feed that grows while the demo is open, to show how a working mushroom looks (chat.js). */
+  async readFeed() {
+    const start = this.opened - 6 * 60000;
+    const at = (min) => new Date(start + min * 60000).toISOString().slice(0, 19) + 'Z';
+    const script = [
+      [0, 'turn', 'Turn 4 starts: reads your note #41'], [0.2, 'say', 'Demo: I read your note. I will rebuild the tile map tests first, then run them.'],
+      [0.4, 'do', 'Reads docs/features/TILE.md'], [1, 'do', 'Build the tile map tests'], [3, 'err', 'Background job failed: one test timed out'],
+      [3.2, 'say', 'Demo: one test timed out on the slow path. I will run it once more alone to see if it is unsteady.'],
+      [3.5, 'do', 'Run the tile map test alone'], [5.5, 'bg', 'Background job done: tile map test passed'],
+      [5.6, 'say', 'Demo: it passed alone, so it is on the unsteady list. Writing the report now.'], [6, 'do', 'Edits prints/today/oyster-review.md'],
+      [6.4, 'do', 'Push the report'], [7, 'end', 'Turn 4 ended after 7 min'],
+    ];
+    const shown = script.filter(([m]) => start + m * 60000 <= Date.now());
+    const honey = [[1, 'turn', 'Turn 12 starts: its hourly check-in'], [1.3, 'do', 'Reads state/roster.json'],
+      [1.6, 'say', 'Demo: all notes are handled; nothing is stuck.'], [2, 'end', 'Turn 12 ended']];
+    return { updated: new Date().toISOString().slice(0, 19) + 'Z', agents: {
+      oyster: { turn: 4, working: shown.length < script.length, steps: shown.map(([m, k, x]) => ({ t: at(m), k, x })) },
+      'honey-fungus': { turn: 12, working: false, steps: honey.map(([m, k, x]) => ({ t: at(m), k, x })) },
+    } };
   }
 
   /** The demo's read marks live in this visit only (one device). */
@@ -1306,15 +1334,7 @@ function agentActions(id, data) {
   const forms = {
     Start: () => { const card = World.startCard; World.startCard = ''; return startForm(id, data, card); },
     ...(goOnCard(id, data) ? { 'Go on': () => goOnForm(id, data) } : {}),
-    Message: () => {
-      const words = textBox(`Your message to ${agentLabel(id)}`);
-      return [words, sendButton('Send message', () => {
-        const text = words.value.trim();
-        if (!text) throw new Error('Write the message.');
-        const fields = { kind: 'message', agent: id, text };
-        return { title: noteTitle(fields, `message: ${text.slice(0, 40)}`), fields };
-      })];
-    },
+    // A message is written in the chat above (chat.js, D75).
     Model: () => {
       const model = modelSelect(current);
       const hint = base === 'lions-mane' ? el('p', { class: 'fine', text: 'Only the session. The analysis always runs on Haiku 5.5.' }) : null;
@@ -1939,6 +1959,9 @@ function agentPanel(id, data) {
     body.append(el('p', { class: 'speech' }, 'Not started yet. Press Start to give me a job.'));
   }
 
+  // The chat (D75): what its session does, step by step, your messages and its replies, and a box to write to it.
+  body.append(chatPanel(id, data));
+
   // 3. The links, as a row of small buttons.
   const session = (data.roster.sessions || {})[id];
   const sessionUrl = look ? `https://claude.ai/code/${look.session}` : session && session.url;
@@ -1976,18 +1999,13 @@ function agentPanel(id, data) {
   }
   if (data.connected) body.append(agentActions(id, data));
 
-  // 5. The owner's notes to it: those still waiting open, the handled ones folded.
+  // 5. The owner's notes to it are in the chat above; the older handled ones stay here, folded.
   const notes = data.notes || [];
   const sent = threads(notes).roots.filter((n) => n.fields.agent === id && n.fields.kind !== 'help' && !isArchived(n)).slice(0, 5);
-  const waitingNotes = sent.filter((n) => threadState(n, notes).cls !== 'st-done');
   const handled = sent.filter((n) => threadState(n, notes).cls === 'st-done');
-  if (waitingNotes.length) {
-    body.append(el('h3', { class: 'sent-h', text: `Your notes waiting for ${info.name}` }),
-      el('ul', { class: 'notes' }, ...waitingNotes.map((n) => noteItem(n, notes))));
-  }
   if (handled.length) {
     body.append(el('details', { class: 'earlier', 'data-key': `earlier-${id}` },
-      el('summary', { text: `Earlier notes (${handled.length})` }), el('ul', { class: 'notes' }, ...handled.map((n) => noteItem(n, notes)))));
+      el('summary', { text: `Your earlier notes (${handled.length})` }), el('ul', { class: 'notes' }, ...handled.map((n) => noteItem(n, notes)))));
   }
   body.append(el('p', { class: 'fine model' }, `Model: ${modelName(data.roster.models[base])}${base === 'lions-mane' ? ' (analysis: Haiku 5.5, fixed)' : ''}`));
   return body;
@@ -2317,6 +2335,11 @@ async function run(keepBanner = false, quiet = false) {
     await marksRead;
     data.connected = true;
     World.data = data; // the roster is needed while drawing the notes (stuck notes), before the forest is built
+    // The Mac's live feed (D75): read at each load; the 10-second check (live.js) keeps it current in between.
+    if (source.readFeed) {
+      const f = await source.readFeed().catch(() => null);
+      if (f && (!World.feed || !(feedTime(World.feed.updated) > feedTime(f.updated)))) World.feed = f;
+    }
     sendNote = (title, body, labels) => source.sendNote(title, body, labels);
     archiveNote = (number, on) => source.archiveNote(number, on);
     readFile = demo

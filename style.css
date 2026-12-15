@@ -961,3 +961,52 @@ ul.asks { list-style: none; margin: 0 0 14px; padding: 0; display: grid; gap: 8p
 .app-address > summary { padding: 6px 0; font-size: 0.85rem; color: var(--muted); cursor: pointer; }
 .app-address .row { gap: 8px; }
 .app-address input { flex: 1 1 auto; min-width: 0; font-size: 16px; }
+
+/* ---- The live feed and the chat (D75, chat.js) ---- */
+.live-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #8a7a62; flex: none; }
+.live-dot.on { background: #6fcf6a; box-shadow: 0 0 0 0 rgba(111, 207, 106, 0.6); animation: livepulse 1.6s ease-out infinite; }
+@keyframes livepulse { 0% { box-shadow: 0 0 0 0 rgba(111, 207, 106, 0.6); } 100% { box-shadow: 0 0 0 7px rgba(111, 207, 106, 0); } }
+@media (prefers-reduced-motion: reduce) { .live-dot.on { animation: none; } }
+.steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; }
+.step, .chat-log .ev { display: grid; grid-template-columns: auto 1.1em 1fr; gap: 6px; align-items: baseline; min-width: 0; }
+.steps.compact .step { grid-template-columns: 1.1em 1fr; }
+.step .st-t, .chat-log .ev .st-t { font: 0.68rem/1.4 var(--pixel); opacity: 0.7; }
+.step .st-i, .chat-log .ev .st-i { text-align: center; font-size: 0.8em; }
+.step .st-x, .chat-log .ev .st-x { overflow-wrap: anywhere; min-width: 0; }
+.steps.compact .st-x { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+/* In the box under a chamber. */
+.now-live { border-top: 1px dashed #5a3c26; padding-top: 6px; display: grid; gap: 4px; font-size: 0.7rem; line-height: 1.35; }
+.now-live .live-head { display: flex; align-items: center; gap: 6px; color: #b8a888; font-size: 0.66rem; }
+.now-live .live-head .when { margin-left: auto; }
+.now-live.on .live-head { color: #bfe8b8; }
+.now-live .s-say .st-x { color: #fff4dc; }
+.now-live .s-do .st-x, .now-live .s-bg .st-x { color: #cdbd9e; font-family: var(--pixel); font-size: 0.66rem; }
+.now-live .s-err .st-x, .now-live .s-err .st-i { color: #ff9a84; }
+.now-live .s-turn .st-x, .now-live .s-end .st-x { color: #b8a888; font-style: italic; }
+/* In a mushroom's window. */
+.chat { margin: 12px 0; border: 2px solid var(--wood-dark); background: var(--card); display: flex; flex-direction: column; }
+.chat-head { display: flex; align-items: center; gap: 8px; padding: 6px 10px; background: #ead9b0; border-bottom: 2px solid #c9a66b; font-size: 0.85rem; flex-wrap: wrap; }
+.chat-head .when { color: var(--muted); font-size: 0.75rem; }
+.chat-log { list-style: none; margin: 0; padding: 8px 10px; display: flex; flex-direction: column; gap: 5px; max-height: min(52vh, 460px); min-height: 120px; overflow-y: auto; overscroll-behavior: contain; font-size: 0.86rem; line-height: 1.4; }
+.chat-log .empty { color: var(--muted); font-style: italic; }
+.chat-log .s-say { margin: 4px 0; }
+.chat-log .s-say .st-x { background: #fffaf0; border: 1px solid var(--line); border-radius: 0 10px 10px 10px; padding: 5px 9px; }
+.chat-log .s-do .st-x, .chat-log .s-bg .st-x { font: 0.78rem/1.4 var(--pixel); color: #4d4033; }
+.chat-log .s-err .st-x, .chat-log .s-err .st-i { color: #a0301c; }
+.chat-log .s-turn { margin-top: 8px; padding-top: 6px; border-top: 1px dashed var(--line); }
+.chat-log .s-turn .st-x { font-weight: 700; color: var(--moss); }
+.chat-log .s-end .st-x { color: var(--muted); font-style: italic; }
+.chat-log .ev .st-x { color: #3d3226; font-size: 0.82rem; }
+.chat-log .ev.ask .st-x { font-weight: 600; color: var(--needs); }
+.chat-log .msg { max-width: 88%; padding: 6px 10px; border-radius: 10px; margin: 4px 0; }
+.chat-log .msg.me { align-self: flex-end; background: #dfe9cf; border: 1px solid #a9bf8a; border-bottom-right-radius: 2px; }
+.chat-log .msg.it { align-self: flex-start; background: #fff3d4; border: 1px solid #d8bd7a; border-bottom-left-radius: 2px; }
+.chat-log .msg.it.other { background: #f1ead8; }
+.chat-log .msg-head { font-size: 0.75rem; }
+.chat-log .msg-head .when { color: var(--muted); }
+.chat-log .msg-text { overflow-wrap: anywhere; white-space: pre-wrap; }
+.chat-send { border-top: 2px solid #c9a66b; padding: 8px 10px; background: #f3e6c4; display: grid; gap: 4px; }
+.chat-row { display: flex; gap: 8px; align-items: flex-end; }
+.chat-row textarea { flex: 1; min-height: 44px; }
+.chat-row button.send { flex: none; min-height: 44px; padding: 0 16px; }
+.chat-hint { margin: 0; }

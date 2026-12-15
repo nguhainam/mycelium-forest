@@ -596,6 +596,9 @@ function nowBox(id, data, now, say) {
   // session still linked to the old one).
   const rosterNewer = Boolean(rosterId && (!looked || utc(rosterSession.started) > checked));
   const link = rosterNewer ? rosterId : s ? s.session : anyLook || rosterId;
+  // Its last steps, live from the Mac (D75, chat.js).
+  const live = typeof nowLive === 'function' ? nowLive(id, data) : null;
+  if (live) box.append(live);
   if (loc) {
     box.append(el('div', { class: 'now-foot' }, el('span', { class: 'when', text: `💻 on the Mac · ${loc.state} · turn ${loc.turns}`,
       title: `${loc.doing} (since ${lockTime(utc(loc.since))}); local-status in Terminal shows more` })));
@@ -1200,7 +1203,7 @@ function openAgent(id, opener) {
   openDialog(`${agentLabel(id)} · ${agentInfo(id).role}`, portrait, agentPanel(id, World.data));
   World.redraw = () => {
     const body = $('dlg-body');
-    // A form the owner opened (Start, Message, Model) stays as it is.
+    // A form the owner opened (Start, Model, the chat's message) stays as it is.
     // Opened folds and the scroll place are kept by refreshOpenWindow (keepView).
     if (body.querySelector('.acts > .form:not([hidden])')) return;
     body.replaceChildren(agentPanel(id, World.data));
