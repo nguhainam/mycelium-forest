@@ -274,19 +274,23 @@ function mergedGroups(data, day) {
   const prTask = new Map();
   for (const e of data.events) {
     const m = e.kind === 'pr_merged' && /\/pull\/(\d+)$/.exec(e.link || '');
-    if (m && !prTask.has(m[1])) prTask.set(m[1], e.task || '');
+    if (m && !prTask.has(m[1])) prTask.set(m[1], { task: e.task || '', project: e.project || '' });
   }
-  const groupOf = (task, deep) => {
+  const groupOf = (task, deep, project) => {
     let m = /^build-([a-z0-9]+(?:-[a-z]+)*?)-m(\d+)(?:-(\d+))?$/.exec(task || '');
     if (m) return `${m[1]} milestone ${m[2]}${m[3] ? '.' + m[3] : ''}`;
+    // A step of it (m14-5-e, m14-5-f3): the builder names its steps so (2026-12-14).
+    m = /^m(\d+)(?:-(\d+))?(?:-[a-z][a-z0-9]*)?$/.exec(task || '');
+    if (m && project) return `${project} milestone ${m[1]}${m[2] ? '.' + m[2] : ''}`;
     m = /^fix-[a-z0-9-]+?-(\d+)-\d+$/.exec(task || '');
-    if (m && deep && prTask.get(m[1]) && prTask.get(m[1]) !== task) return groupOf(prTask.get(m[1]), false);
+    const pr = m && prTask.get(m[1]);
+    if (pr && deep && pr.task !== task) return groupOf(pr.task, false, pr.project);
     return 'other';
   };
   const groups = new Map();
   for (const e of data.events) {
     if (e.kind !== 'pr_merged' || berlinDay(e.date) !== day) continue;
-    const g = groupOf(e.task, true);
+    const g = groupOf(e.task, true, e.project);
     groups.set(g, (groups.get(g) || 0) + 1);
   }
   return [...groups].sort((a, b) => (a[0] === 'other') - (b[0] === 'other') || b[1] - a[1]);
@@ -298,7 +302,9 @@ function renderDayBrief(data, day) {
   const r = data.roadmap;
   const groups = mergedGroups(data, day);
   const total = groups.reduce((n, g) => n + g[1], 0);
-  const points = r && r.day === day && Array.isArray(r.summary) ? r.summary : [];
+  // The day shown may be yesterday (just after midnight, before anything happens today): its brief is in earlier.
+  const past = r && r.day !== day && r.earlier && Array.isArray(r.earlier[day]) ? r.earlier[day] : null;
+  const points = r && r.day === day && Array.isArray(r.summary) ? r.summary : past || [];
   box.replaceChildren();
   box.hidden = !total && !points.length;
   if (box.hidden) return;
@@ -310,6 +316,7 @@ function renderDayBrief(data, day) {
   }
   if (points.length) {
     box.append(el('ul', {}, ...points.map((t) => el('li', {}, rich(t)))),
-      el('p', { class: 'fine', text: `Written by the Stargazer from the day's events, ${ago(new Date(utc(r.checked)))}.` }));
+      el('p', { class: 'fine', text: past ? 'Written by the Stargazer from the day\'s events, at its last plan that day.'
+        : `Written by the Stargazer from the day's events, ${ago(new Date(utc(r.checked)))}.` }));
   }
 }
