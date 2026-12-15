@@ -2384,8 +2384,15 @@ function renderBoard(data) {
   box.replaceChildren();
   const planned = new Map((data.roadmap && Array.isArray(data.roadmap.next) ? data.roadmap.next : [])
     .filter((s) => s.card).map((s, i) => [s.card, i]));
-  const rank = byRank(data.cards);
-  const bySteps = (x, y) => (planned.has(x.id) ? planned.get(x.id) : Infinity) - (planned.has(y.id) ? planned.get(y.id) : Infinity) || rank(x, y);
+  // Waiting and Blocked: the order the mushrooms take them in (tools/card.py's rank, D47: ready before waiting, then
+  // must-fix, review, other fix cards, the rest), and within one kind the Stargazer's order, then the oldest first.
+  // The Stargazer's plan alone came first before (D56), but it is only as new as its last run: a card made or joined
+  // since (fix-pixel-392, 2026-12-15) sank below cards that wait for it.
+  const pos = (c) => (planned.has(c.id) ? planned.get(c.id) : Infinity);
+  const bySteps = (x, y) => {
+    const a = cardRank(x, data.cards), b = cardRank(y, data.cards);
+    return a[0] - b[0] || a[1] - b[1] || pos(x) - pos(y) || a[2] - b[2] || (a[3] < b[3] ? -1 : a[3] > b[3] ? 1 : 0);
+  };
   const ended = new Map();
   for (const e of data.events) if (e.task) ended.set(e.task, Math.max(ended.get(e.task) || 0, e.date.getTime()));
   const endOf = (c) => ended.get(c.id) || (c.made ? c.made.getTime() : 0);
