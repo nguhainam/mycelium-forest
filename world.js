@@ -1153,7 +1153,14 @@ function openTree() {
   const m = modeState(data);
   const box = el('div', { class: 'mac-panel' });
   const seen = Number.isNaN(m.checked) ? 'never' : lockTime(m.checked);
-  box.append(el('p', {}, el('span', { class: `badge ${m.alive ? 'st-work' : 'st-needs'}`, text: m.alive ? '💻 The Mac runs' : '! The Mac is quiet' }), ' ',
+  const asleep = macAsleep(data);
+  if (asleep) {
+    box.append(el('p', {}, el('span', { class: 'badge st-rest', text: '☾ The Mac sleeps' }), ' ', honeyAwake(data).text,
+      ' You get a notification when it is back; a turn the sleep cut off goes on by itself.'));
+  } else if (lastSleep(data)) {
+    box.append(el('p', { class: 'fine', text: `Last sleep: ${lastSleep(data)}. The mushrooms went on by themselves.` }));
+  }
+  if (!asleep) box.append(el('p', {}, el('span', { class: `badge ${m.alive ? 'st-work' : 'st-needs'}`, text: m.alive ? '💻 The Mac runs' : '! The Mac is quiet' }), ' ',
     m.alive ? `Its runner last checked in at ${seen}. Every mushroom runs on the Mac; Start on a mushroom starts it there.`
       : `Its runner last checked in: ${seen}. The Mac may be off, asleep or locked, or the runner is not installed: on the Mac, run python3 ~/Projects/mycelium/tools/local.py install (setup/local.md).`));
   if (m.list.length) {

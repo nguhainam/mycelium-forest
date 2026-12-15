@@ -23,6 +23,7 @@ const ALERT_KINDS = [
   ['tests', 'Tests failing', true],
   ['stopped', 'A mushroom stopped, has been quiet for 45 minutes, or holds the Mac past its time', true],
   ['asleep', 'A note not picked up in 5 minutes (is the Mac runner stopped?)', true],
+  ['mac', 'The Mac goes to sleep or is back (the mushrooms pause and go on by themselves)', true],
   ['start', 'A job waiting for your Start (reviews while Oyster is off, test runs on the Mac, speed checks)', true],
   ['reply', 'A reply to your note (Honey fungus or a mushroom answered your message)', true],
   ['done', 'A task card done', true],
@@ -86,7 +87,7 @@ function unseen(since) {
 /** Which group a kind belongs to, its icon, and the filter it shows under (D53). */
 const KIND_LOOK = {
   needs: ['?', 'you'], waiting: ['✋', 'you'], start: ['▶', 'you'], reply: ['✉', 'you'],
-  blocked: ['⛔', 'trouble'], tests: ['✗', 'trouble'], stopped: ['⏸', 'trouble'], asleep: ['☾', 'trouble'],
+  blocked: ['⛔', 'trouble'], tests: ['✗', 'trouble'], stopped: ['⏸', 'trouble'], asleep: ['☾', 'trouble'], mac: ['💻', 'news'],
   mode: ['⇆', 'news'], done: ['✓', 'news'], merged: ['⇄', 'news'], handoff: ['→', 'news'],
 };
 const NOTICE_FILTERS = [['all', 'All'], ['you', 'For you'], ['trouble', 'Problems'], ['news', 'Done']];
@@ -391,7 +392,7 @@ function renderSettings(box) {
     const f = d.f;
     const known = (f.known || '').split(',');
     // Kinds added after this device saved (not in its known list): on until it saves again, as tools/notify.py does.
-    const later = ['start', 'waiting', 'reply'];
+    const later = ['start', 'waiting', 'reply', 'mac'];
     const kinds = checks(ALERT_KINDS.map(([k, label]) => [k, `${(KIND_LOOK[k] || ['•'])[0]}  ${label}`]), [...(f.wants || '').split(','), ...later.filter((k) => !known.includes(k))]);
     const muted = (f.mute || '').split(',').filter(Boolean);
     const ids = (World.data ? World.rooms.filter((r) => r.character).map((r) => r.id) : []);
@@ -467,6 +468,8 @@ function openTarget(href) {
   if (what === 'agent') {
     const btn = document.querySelector(`.chamber[data-agent="${CSS.escape(value)}"]`);
     if (btn) openAgent(value, btn);
+  } else if (what === 'tree') {
+    if (typeof openTree === 'function') openTree();
   } else if (what === 'letters' || what === 'notes' || what === 'alerts') {
     if (what === 'alerts') openAlerts(); else openPanel(what);
   } else if (what === 'start') {

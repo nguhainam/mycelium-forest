@@ -676,12 +676,14 @@ async function loadAll(source) {
     try {
       const x = JSON.parse(content.get(f.path));
       if (f.path.endsWith('/mode.json')) Object.assign(local, { since: x.since, checked: x.checked || '' });
+      else if (f.path.endsWith('/power.json')) local.power = x; // the Mac asleep or awake (tools/sleepwatch.py, D86)
       else if (x && x.agent) local.agents[x.agent] = x;
     } catch { /* tools/check.py reports it */ }
   }
   // Every mushroom runs on the Mac (D74): its session is the one in state/local/<agent>.json that has not ended. The
   // roster keeps only the models (D77); the lookout (D52) and its state/sessions.json are retired.
   local.list = Object.keys(local.agents).filter((a) => local.agents[a].state !== 'ended');
+  pauseWhileAsleep(local);
   roster.sessions = {};
   for (const a of local.list) {
     const x = local.agents[a];
@@ -752,6 +754,13 @@ function noteTitle(fields, words) {
 /** Are notes picked up? The Mac runner listens for them and starts the mushroom a note is for, Honey fungus too (D77):
  *  it checks in every 30 minutes; 75 minutes without means the Mac is off, asleep or the runner stopped. */
 function honeyAwake(data) {
+  const asleep = macAsleep(data);
+  if (asleep) {
+    const p = ((data.local.power || {}).paused || []).map(agentLabel);
+    const who = p.length > 1 ? `${p.slice(0, -1).join(', ')} and ${p[p.length - 1]} pause and go on by themselves when it wakes`
+      : p.length ? `${p[0]} pauses and goes on by itself when it wakes` : 'nothing was running';
+    return { awake: false, text: `The Mac sleeps since ${lockTime(asleep)}: ${who}; notes wait until then.` };
+  }
   const m = modeState(data);
   if (m.alive) return { awake: true };
   return { awake: false, text: Number.isNaN(m.checked) ? 'The Mac runner has not checked in yet: notes wait until it runs (setup/local.md).'
@@ -772,6 +781,8 @@ function listening() {
 
 function noteState(n) {
   if (n.state !== 'open') return { icon: '✓', word: 'Handled', cls: 'st-done' };
+  const world = typeof World !== 'undefined' ? World.data : null;
+  if (macAsleep(world)) return { icon: '☾', word: 'Waiting: the Mac sleeps; it is picked up when the Mac wakes', cls: 'st-work' };
   if ((n.labels || []).includes('waiting')) {
     const who = handler(n.fields || {}, n.labels);
     if (stuck(n)) return { icon: '⚠', word: `${agentLabel(who)} has not picked it up`, cls: 'st-needs' };
@@ -796,6 +807,7 @@ function stuck(n) {
   if (n.state !== 'open' || !(n.labels || []).includes('waiting')) return null;
   const who = handler(n.fields || {}, n.labels);
   const data = typeof World !== 'undefined' ? World.data : null;
+  if (macAsleep(data)) return null; // asleep, not stuck (D86)
   const session = data && data.roster && data.roster.sessions ? data.roster.sessions[who] : null;
   if (!session) return null;
   // In a turn (2026-12-13: Turkey tail ran a 20-minute test batch and showed as asleep): it reads its mailbox when the
@@ -826,6 +838,36 @@ function modeState(data) {
   return { mode: 'local', checked, alive, list: l.list || [], agents: l.agents || {}, starts };
 }
 const RUNNER_STALE_MINUTES = 75;
+
+/** The Mac said it goes to sleep (tools/sleepwatch.py, D86): since when (ms), else 0. A power cut gives no notice:
+ *  then only the runner's missing check-in shows it. */
+function macAsleep(data) {
+  const p = data && data.local && data.local.power;
+  if (!p || p.state !== 'asleep') return 0;
+  const t = utc(p.since);
+  return Number.isNaN(t) ? 0 : t;
+}
+
+/** The Mac sleeps (D86): its sessions are frozen until it wakes, so a "working" one is shown as paused. */
+function pauseWhileAsleep(local) {
+  const asleep = macAsleep({ local });
+  if (!asleep) return;
+  for (const a of local.list || []) {
+    if (['working', 'starting'].includes(local.agents[a].state)) {
+      local.agents[a] = { ...local.agents[a], state: 'idle', doing: `paused: the Mac sleeps since ${lockTime(asleep)}; goes on when it wakes` };
+    }
+  }
+}
+
+/** The Mac's last sleep, in words ("20:14–21:40 (1 h 26 min)"), or an empty string. */
+function lastSleep(data) {
+  const s = (data && data.local && data.local.power && data.local.power.slept) || null;
+  if (!s) return '';
+  const a = utc(s.from), b = utc(s.to);
+  if (Number.isNaN(a) || Number.isNaN(b)) return '';
+  const m = Math.max(1, Math.round((b - a) / 60000));
+  return `${lockTime(a)}–${lockTime(b)} (${m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}`})`;
+}
 
 /** It is in a turn on the Mac (a long command, such as a test batch, may run): it reads its mailbox when the turn ends. */
 function mailboxBusy(who) {
