@@ -1868,6 +1868,10 @@ function needCard(it, data, inGroup) {
 function startedSilent(id, data, now) {
   const session = (data.roster.sessions || {})[id];
   if (!session || !session.started) return null;
+  // On the Mac (D74) a session is starting only during its first turn: its state's time changes at every turn, and
+  // Honey fungus writes events rarely (2026-12-15: "honey fungus is stuck at starting?" while it worked on turn 2).
+  const loc = localRun(id, data);
+  if (loc && (loc.turns || 0) > 0) return null;
   const started = new Date(session.started.replace(/Z$/, ':00Z'));
   if (Number.isNaN(started.getTime()) || (now - started) / 3600000 > QUIET_HOURS) return null;
   const mine = data.events.filter((e) => e.agent === id);
