@@ -162,15 +162,41 @@ function chatHead(id, data) {
       : ` · the Mac's feed ${ago(new Date(updated))}` }));
 }
 
+/** Where the owner left each chat (2026-12-16, the owner: "The chat keeps scrolling down to the newest message when
+ *  new message arrive … I sometimes want to read old messages"): the window is drawn again with each news, and the
+ *  chat went back to its newest line every time. Agent id -> { top, atEnd }; a window opened afresh starts at the
+ *  newest line (chatForget). */
+const chatPlace = new Map();
+const chatAtEnd = (log) => log.scrollHeight - log.scrollTop - log.clientHeight < 40;
+function chatForget(id) { chatPlace.delete(id); }
+
+/** "↓ Newest" shows while you read older lines; new lines then wait below instead of moving what you read. */
+function chatNewest(log, id) {
+  const b = el('button', { type: 'button', class: 'pill chat-newest', text: '↓ Newest', hidden: true });
+  b.addEventListener('click', () => { log.scrollTop = log.scrollHeight; });
+  const seen = () => {
+    const end = chatAtEnd(log);
+    chatPlace.set(id, { top: log.scrollTop, atEnd: end });
+    b.hidden = end;
+  };
+  log.addEventListener('scroll', seen, { passive: true });
+  return { button: b, seen };
+}
+
 /** The whole chat: its head, the log and, when connected, the box to write. */
 function chatPanel(id, data) {
   const box = el('section', { class: 'chat', 'data-agent': id, 'aria-label': `Chat with ${agentLabel(id)}` });
   const log = el('ol', { class: 'chat-log', 'aria-live': 'polite' });
   fillLog(log, id, data);
-  box.append(chatHead(id, data), log);
+  const newest = chatNewest(log, id);
+  box.append(chatHead(id, data), log, newest.button);
   if (data.connected) box.append(chatSend(id, data));
-  // Open at the newest line.
-  requestAnimationFrame(() => { log.scrollTop = log.scrollHeight; });
+  // At the newest line, unless you had scrolled up to read: then where you were.
+  const place = chatPlace.get(id);
+  requestAnimationFrame(() => {
+    log.scrollTop = place && !place.atEnd ? place.top : log.scrollHeight;
+    newest.seen();
+  });
   return box;
 }
 
@@ -260,13 +286,15 @@ function refreshLive() {
   for (const chat of document.querySelectorAll('#dlg:not([hidden]) .chat[data-agent]')) {
     const id = chat.dataset.agent;
     const log = chat.querySelector('.chat-log');
-    const atEnd = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
+    const atEnd = chatAtEnd(log);
     const before = log.textContent;
     const fresh = el('ol');
     fillLog(fresh, id, data);
     if (fresh.textContent !== before) {
       log.replaceChildren(...fresh.childNodes);
       if (atEnd) log.scrollTop = log.scrollHeight;
+      const b = chat.querySelector('.chat-newest');
+      if (b) b.hidden = chatAtEnd(log);
     }
     chat.querySelector('.chat-head').replaceWith(chatHead(id, data));
     const hint = chat.querySelector('.chat-hint');

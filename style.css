@@ -1022,6 +1022,8 @@ ul.asks { list-style: none; margin: 0 0 14px; padding: 0; display: grid; gap: 8p
 .chat-head .when { color: var(--muted); font-size: 0.75rem; }
 .chat-log { list-style: none; margin: 0; padding: 8px 10px; display: flex; flex-direction: column; gap: 5px; max-height: min(52vh, 460px); min-height: 120px; overflow-y: auto; overscroll-behavior: contain; font-size: 0.86rem; line-height: 1.4; }
 .chat-log .empty { color: var(--muted); font-style: italic; }
+.chat-newest { align-self: center; margin: -36px 0 8px; position: relative; z-index: 1; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25); }
+.chat-newest[hidden] { display: none; }
 .chat-log .s-say { margin: 4px 0; }
 .chat-log .s-say .st-x { background: #fffaf0; border: 1px solid var(--line); border-radius: 0 10px 10px 10px; padding: 5px 9px; }
 .chat-log .s-do .st-x, .chat-log .s-bg .st-x { font: 0.78rem/1.4 var(--pixel); color: #4d4033; }

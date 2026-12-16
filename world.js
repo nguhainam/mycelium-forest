@@ -1202,6 +1202,7 @@ function openTree() {
 
 function openAgent(id, opener) {
   World.opener = opener;
+  if (typeof chatForget === 'function') chatForget(id); // opened afresh: its chat starts at the newest line
   const portrait = el('canvas', { width: String(CHAR_W), height: String(CHAR_H), class: 'portrait', 'aria-hidden': 'true' });
   drawSprite(portrait, agentInfo(id).sprite);
   openDialog(`${agentLabel(id)} · ${agentInfo(id).role}`, portrait, agentPanel(id, World.data));
