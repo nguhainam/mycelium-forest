@@ -118,7 +118,7 @@ body.booting .world { opacity: 0; }
 }
 .banner[hidden] { display: none; }
 .banner.error { background: var(--needs-bg); border-color: var(--needs); }
-.banner.demo { background: var(--work-bg); }
+.banner.demo, .banner.wait { background: var(--work-bg); }
 .token-error { margin: 6px 0; padding: 6px 8px; background: var(--needs-bg); border: 1px solid var(--needs); }
 .token-error[hidden] { display: none; }
 

@@ -191,6 +191,39 @@ function overlayNotes(list) {
   });
 }
 
+/** GitHub asked the page to slow down (its rate limits answer 403 or 429): not a problem with the token. */
+class RateLimited extends Error {
+  constructor(at, words) {
+    super(`GitHub asks the page to slow down (${words || 'a rate limit'}). Your token is fine; the page tries again at ${clock(new Date(at))} by itself.`);
+    this.at = at;
+  }
+}
+
+/** A 403 or 429 that is GitHub's rate limit, as a RateLimited error with when to try again; otherwise null.
+ *  2026-12-16, the owner: "why does this happen again, everything is fine with the token": every 403 was read as a
+ *  token without access, and the page opened Settings. GitHub's own words now decide, and its limits wait. */
+async function rateLimit(res) {
+  if (res.status !== 403 && res.status !== 429) return null;
+  const message = await res.clone().json().then((b) => String((b && b.message) || '')).catch(() => '');
+  const remaining = res.headers.get('x-ratelimit-remaining');
+  const retry = Number(res.headers.get('retry-after'));
+  const reset = Number(res.headers.get('x-ratelimit-reset'));
+  const limited = res.status === 429 || remaining === '0' || retry > 0 || /rate limit/i.test(message);
+  if (!limited) return null;
+  const now = Date.now();
+  const at = retry > 0 ? now + retry * 1000
+    : remaining === '0' && reset > 0 ? reset * 1000 + 2000
+      : now + 60000; // GitHub's advice for its secondary limits: wait at least a minute
+  const words = remaining === '0' ? 'its hourly limit of requests is used up' : /secondary/i.test(message) ? 'too many requests in a short time' : 'a rate limit';
+  return new RateLimited(Math.max(at, now + 15000), words);
+}
+
+/** GitHub's own words for a refused request, for the error shown: "" when it gave none. */
+async function githubWords(res) {
+  const m = await res.clone().json().then((b) => String((b && b.message) || '')).catch(() => '');
+  return m ? ` GitHub says: "${m.slice(0, 160)}".` : '';
+}
+
 class GitHubSource {
   constructor(token) {
     this.token = token;
@@ -204,9 +237,11 @@ class GitHubSource {
       cache: 'no-store',
     });
     if (res.status === 401) throw new Error('GitHub refused the token (401). It may be wrong or expired.');
+    const limited = await rateLimit(res);
+    if (limited) throw limited;
     if (res.status === 403 || res.status === 404) {
       const need = what === 'read the files of' ? '"Contents: Read-only"' : '"Issues: Read and write"';
-      throw new Error(`GitHub answered ${res.status}: the token cannot ${what} ${CONFIG.owner}/${CONFIG.repo}. ` +
+      throw new Error(`GitHub answered ${res.status}: the token cannot ${what} ${CONFIG.owner}/${CONFIG.repo}.${await githubWords(res)} ` +
         `Check its repository access and ${need} (Settings ⚙ shows how).`);
     }
     if (!res.ok) throw new Error(`GitHub answered ${res.status} for ${url}`);
@@ -218,6 +253,8 @@ class GitHubSource {
     const url = `https://api.github.com/repos/${f.owner}/${f.repo}/contents/${f.path.split('/').map(encodeURIComponent).join('/')}?ref=${encodeURIComponent(f.ref)}`;
     const res = await fetch(url, { headers: { Authorization: `Bearer ${this.token}`, Accept: 'application/vnd.github.raw' }, cache: 'no-store' });
     if (res.status === 401) throw new Error('GitHub refused the token (401). It may be wrong or expired.');
+    const limited = await rateLimit(res);
+    if (limited) throw limited;
     if (res.status === 403 || res.status === 404) {
       throw new Error(f.repo.toLowerCase() === CONFIG.repo
         ? `GitHub answered ${res.status}: ${f.path} is not in ${f.owner}/${f.repo} (it may have moved).`
@@ -360,8 +397,17 @@ class GitHubSource {
     if (cached != null) return cached;
     const res = await this.request(`${this.base}/git/blobs/${file.sha}`, 'application/vnd.github.raw+json');
     const body = await res.text();
-    try { localStorage.setItem(key, body); } catch { /* storage full: just don't cache */ }
+    try { localStorage.setItem(key, body); } catch { /* storage full even after pruning: just don't cache */ }
     return body;
+  }
+
+  /** Drops the cached files that are not among these: an old version of a file is never read again.
+   *  2026-12-16: nothing was ever dropped, so the browser's storage (about 5 MB) filled with old versions of the
+   *  day's events and the plan; then every load and every refresh fetched all ~420 files again, and GitHub's limit
+   *  on bursts of requests answered 403. */
+  prune(files) {
+    const keep = new Set(files.map((f) => CACHE_PREFIX + f.sha));
+    for (const k of Object.keys(localStorage)) if (k.startsWith(CACHE_PREFIX) && !keep.has(k)) localStorage.removeItem(k);
   }
 }
 
@@ -648,6 +694,7 @@ async function loadAll(source) {
 
   const files = [...eventFiles, ...printFiles, ...cardFiles, ...(briefFile ? [briefFile] : []), ...(rosterFile ? [rosterFile] : []),
     ...(macFile ? [macFile] : []), ...(starFile ? [starFile] : []), ...progressFiles, ...weeklyFiles, ...(linksFile ? [linksFile] : []), ...(usageFile ? [usageFile] : []), ...(milestonesFile ? [milestonesFile] : []), ...localFiles];
+  if (source.prune) source.prune(files); // before reading, so the new versions have room
   const texts = await mapLimit(files, 6, (f) => source.text(f));
   const content = new Map(files.map((f, i) => [f.path, texts[i]]));
 
@@ -2460,7 +2507,7 @@ function showBanner(text, kind = 'info') {
   b.className = `banner ${kind}`;
   b.hidden = !text;
   clearTimeout(bannerTimer);
-  if (text && kind !== 'error') bannerTimer = setTimeout(() => { b.hidden = true; }, 9000);
+  if (text && kind !== 'error' && kind !== 'wait') bannerTimer = setTimeout(() => { b.hidden = true; }, 9000);
 }
 
 function setSetup(open) {
@@ -2588,6 +2635,14 @@ async function run(keepBanner = false, quiet = false) {
     afterLoad(data, source, demo);
   } catch (err) {
     if (quiet) return; // a background refresh that failed: keep what is shown, try again later
+    if (err instanceof RateLimited) {
+      // Not the token: keep what is shown (if anything), say why, and load again when GitHub allows it.
+      showBanner(err.message, 'wait');
+      $('foot').textContent = `Waiting for GitHub until ${clock(new Date(err.at))}.`;
+      clearTimeout(run.retry);
+      run.retry = setTimeout(() => run(), err.at - Date.now());
+      return;
+    }
     showBanner(err.message, 'error');
     tokenError(demo ? '' : err.message);
     setSetup(!demo);
