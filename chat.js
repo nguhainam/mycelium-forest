@@ -82,23 +82,34 @@ function checkBar(c, compact) {
   const head = ended
     ? (c.exit === 0 ? 'Check passed' : c.exit === 3 ? 'Round out of time: the next round goes on' : `Check ended with exit ${c.exit}`)
     : `Testing · round ${c.round || 1} · ${c.stage || '?'}${at >= 0 ? ` (stage ${at + 1} of ${stages.length})` : ''}`;
-  const nums = `${num(t.passed)} of ${num(t.total)} tests passed · ${failed.length} failed`
-    + (t.jobs ? ` · ${t.jobs} at a time` : '') + (c.eta_min && !ended ? ` · about ${c.eta_min} min left` : '');
+  // Before the tests' stage there are no test numbers yet (the total is known once the tests start).
+  const testsAt = stages.indexOf('tests');
+  const before = !ended && at >= 0 && testsAt > at;
+  const nums = before
+    ? (testsAt === at + 1 ? 'The tests come next, after this stage.' : `The tests come at stage ${testsAt + 1}.`)
+    : `${num(t.passed)} of ${num(t.total)} tests passed · ${failed.length} failed`
+      + (t.jobs ? ` · ${t.jobs} at a time` : '') + (c.eta_min && !ended ? ` · about ${c.eta_min} min left` : '');
+  const since = c.updated ? lockTime(feedTime(c.updated)) : '?';
+  const looked = c.seen ? lockTime(feedTime(c.seen)) : '?';
+  // The check writes its file when a stage starts and after each batch of tests: before the tests, "since" is the stage's start.
+  const when = (!ended && c.stage !== 'tests' ? `this stage since ${since}` : `as of ${since}`) + ` · the Mac looked at ${looked}`;
   const tip = `The ${c.check || 'test'} check on ${c.commit || '?'} in ~/Projects/${c.folder || '?'}, started ${c.started ? lockTime(feedTime(c.started)) : '?'}; `
     + `the check last wrote at ${c.updated ? lockTime(feedTime(c.updated)) : '?'} (D94).`;
-  const bar = el('div', { class: 'check-meter', role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': String(t.total || 0),
+  const meter = el('div', { class: 'check-meter', role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': String(t.total || 0),
     'aria-valuenow': String(t.passed || 0), 'aria-label': 'Tests passed' }, el('span'));
-  bar.firstChild.style.width = `${pct.toFixed(1)}%`; // the page allows no style attributes (its Content-Security-Policy)
+  meter.firstChild.style.width = `${pct.toFixed(1)}%`; // the page allows no style attributes (its Content-Security-Policy)
+  const bar = before ? null : meter;
   if (compact) {
     return el('div', { class: `check-bar compact${failed.length ? ' bad' : ''}`, title: `${head} · ${nums}. ${tip}` },
-      el('span', { class: 'st-i', 'aria-hidden': 'true', text: '🧪' }), el('span', { text: `${num(t.passed)} / ${num(t.total)} tests` }), bar);
+      el('span', { class: 'st-i', 'aria-hidden': 'true', text: '🧪' }),
+      el('span', { text: before ? `${c.stage} · stage ${at + 1} of ${stages.length}` : `${num(t.passed)} / ${num(t.total)} tests` }), bar);
   }
   return el('div', { class: `check-bar${failed.length ? ' bad' : ''}`, title: tip },
     el('div', { class: 'check-head' }, el('span', { 'aria-hidden': 'true', text: '🧪 ' }), el('strong', { text: head })),
     bar,
     el('div', { class: 'check-nums', text: nums }),
     failed.length ? el('ul', { class: 'check-failed' }, ...failed.slice(0, 5).map((f) => el('li', { text: f }))) : null,
-    el('div', { class: 'fine', text: `${c.what ? `${c.what} · ` : ''}as of ${c.updated ? lockTime(feedTime(c.updated)) : '?'}` }));
+    el('div', { class: 'fine', text: `${c.what ? `${c.what} · ` : ''}${when}` }));
 }
 
 /** A place for a mushroom's check that the 10-second refresh fills again (refreshLive). */
