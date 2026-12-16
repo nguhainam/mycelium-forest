@@ -1045,6 +1045,9 @@ ul.asks { list-style: none; margin: 0 0 14px; padding: 0; display: grid; gap: 8p
 .check-meter span { display: block; height: 100%; background: var(--work); }
 .check-bar.bad .check-meter { border-color: var(--needs); }
 .check-nums { font-variant-numeric: tabular-nums; }
+.check-scope { font-size: 0.8rem; }
+.check-groups { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 3px 10px; font-size: 0.74rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.check-groups .bad { color: #a0301c; }
 .check-failed { margin: 0; padding-left: 1.2em; color: #a0301c; font-size: 0.78rem; overflow-wrap: anywhere; }
 .check-bar .fine { margin: 0; font-size: 0.72rem; color: var(--muted); }
 .check-bar.compact { grid-template-columns: 1.1em auto 1fr; align-items: center; gap: 6px; padding: 0; background: none; border: 0; color: #b8a888; font-size: 0.66rem; }
