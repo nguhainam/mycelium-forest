@@ -1033,6 +1033,24 @@ ul.asks { list-style: none; margin: 0 0 14px; padding: 0; display: grid; gap: 8p
 .chat-log .s-turn { margin-top: 8px; padding-top: 6px; border-top: 1px dashed var(--line); }
 .chat-log .s-turn .st-x { font-weight: 700; color: var(--moss); }
 .chat-log .s-end .st-x { color: var(--muted); font-style: italic; }
+.chat-log .s-test .st-x { color: var(--work); font-weight: 600; }
+/* The test check now (D94): in a mushroom's window, the Mac's window and, small, under the mushroom. */
+.check-slot:empty { display: none; }
+.check-bar { display: grid; gap: 4px; margin: 0; padding: 8px 10px; background: var(--work-bg); border-bottom: 2px solid #c9a66b; font-size: 0.82rem; color: var(--ink); }
+.mac-panel .check-bar { border: 2px solid var(--work); margin: 8px 0; }
+.check-bar.bad { background: var(--needs-bg); }
+.check-head strong { color: var(--work); }
+.check-bar.bad .check-head strong { color: var(--needs); }
+.check-meter { height: 8px; background: #fff; border: 1px solid var(--work); overflow: hidden; }
+.check-meter span { display: block; height: 100%; background: var(--work); }
+.check-bar.bad .check-meter { border-color: var(--needs); }
+.check-nums { font-variant-numeric: tabular-nums; }
+.check-failed { margin: 0; padding-left: 1.2em; color: #a0301c; font-size: 0.78rem; overflow-wrap: anywhere; }
+.check-bar .fine { margin: 0; font-size: 0.72rem; color: var(--muted); }
+.check-bar.compact { grid-template-columns: 1.1em auto 1fr; align-items: center; gap: 6px; padding: 0; background: none; border: 0; color: #b8a888; font-size: 0.66rem; }
+.check-bar.compact .check-meter { height: 5px; background: transparent; border-color: #7aa3b3; }
+.check-bar.compact .check-meter span { background: #7aa3b3; }
+.check-bar.compact.bad .check-meter span { background: var(--gold); }
 .chat-log .ev .st-x { color: #3d3226; font-size: 0.82rem; }
 .chat-log .ev.ask .st-x { font-weight: 600; color: var(--needs); }
 .chat-log .msg { max-width: 88%; padding: 6px 10px; border-radius: 10px; margin: 4px 0; }

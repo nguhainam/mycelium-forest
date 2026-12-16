@@ -1143,6 +1143,7 @@ function openMac() {
     h ? `${agentLabel(h.agent)} holds it: ${h.what}.` : 'No mushroom holds it now.'));
     if (h) {
       box.append(el('p', { class: 'last', text: `Since ${lockTime(utc(h.since))}, until about ${lockTime(utc(h.until))}${h.task ? ` · card ${h.task}` : ''}` }));
+      if (typeof checkSlot === 'function') box.append(checkSlot(h.agent)); // its test check, live (D94)
       if (mac.stale) box.append(el('p', { class: 'fine', text: 'Over its time: another mushroom may take it over, and the runner on the Mac frees it 15 minutes past its time if the session has ended (D74).' }));
       else if (mac.late) box.append(el('p', { class: 'fine', text: 'Past its time: the job may just be slow. After one more hour others may take it over.' }));
     } else if (mac.freed) {

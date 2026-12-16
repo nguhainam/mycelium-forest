@@ -21,7 +21,9 @@ function feedFromIssue(i) {
   if (!m) return null;
   try {
     const f = JSON.parse(m[1]);
-    return f && typeof f.agents === 'object' ? { updated: f.updated || i.updated_at || '', agents: f.agents || {} } : null;
+    return f && typeof f.agents === 'object'
+      ? { updated: f.updated || i.updated_at || '', agents: f.agents || {}, check: f.check && typeof f.check === 'object' ? f.check : null }
+      : null;
   } catch { return null; }
 }
 
@@ -52,7 +54,58 @@ const STEP = {
   err: { icon: '✗', word: 'Error' },
   bg: { icon: '⧗', word: 'Background' },
   end: { icon: '■', word: 'Pause' },
+  test: { icon: '🧪', word: 'Testing' },
 };
+
+// ------------------------------------------------------------------ the test check (D94)
+
+const CHECK_STALE_MINUTES = 15; // the memory watcher writes at least every 5 minutes while a check runs
+
+/** The test check that a mushroom's Mac job runs now, from the feed: {agent, stage, stages, round, tests, eta_min, …}
+ *  (tools/memwatch.py writes it, tools/feed.py carries it), or null. */
+function checkOf(id) {
+  const c = World.feed && World.feed.check;
+  if (!c || c.agent !== id || !c.tests) return null;
+  return Date.now() - feedTime(c.seen) < CHECK_STALE_MINUTES * 60000 ? c : null;
+}
+
+const num = (n) => (typeof n === 'number' ? n.toLocaleString('en') : '?');
+
+/** One check, as a small panel: the stage of all, a bar of the tests passed, the numbers and the time left. */
+function checkBar(c, compact) {
+  const t = c.tests || {};
+  const stages = Array.isArray(c.stages) ? c.stages : [];
+  const at = stages.indexOf(c.stage);
+  const failed = Array.isArray(t.failed) ? t.failed : [];
+  const ended = c.exit !== null && c.exit !== undefined;
+  const pct = typeof t.total === 'number' && t.total > 0 && typeof t.passed === 'number' ? Math.min(100, (100 * t.passed) / t.total) : 0;
+  const head = ended
+    ? (c.exit === 0 ? 'Check passed' : c.exit === 3 ? 'Round out of time: the next round goes on' : `Check ended with exit ${c.exit}`)
+    : `Testing · round ${c.round || 1} · ${c.stage || '?'}${at >= 0 ? ` (stage ${at + 1} of ${stages.length})` : ''}`;
+  const nums = `${num(t.passed)} of ${num(t.total)} tests passed · ${failed.length} failed`
+    + (t.jobs ? ` · ${t.jobs} at a time` : '') + (c.eta_min && !ended ? ` · about ${c.eta_min} min left` : '');
+  const tip = `The ${c.check || 'test'} check on ${c.commit || '?'} in ~/Projects/${c.folder || '?'}, started ${c.started ? lockTime(feedTime(c.started)) : '?'}; `
+    + `the check last wrote at ${c.updated ? lockTime(feedTime(c.updated)) : '?'} (D94).`;
+  const bar = el('div', { class: 'check-meter', role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': String(t.total || 0),
+    'aria-valuenow': String(t.passed || 0), 'aria-label': 'Tests passed' }, el('span'));
+  bar.firstChild.style.width = `${pct.toFixed(1)}%`; // the page allows no style attributes (its Content-Security-Policy)
+  if (compact) {
+    return el('div', { class: `check-bar compact${failed.length ? ' bad' : ''}`, title: `${head} · ${nums}. ${tip}` },
+      el('span', { class: 'st-i', 'aria-hidden': 'true', text: '🧪' }), el('span', { text: `${num(t.passed)} / ${num(t.total)} tests` }), bar);
+  }
+  return el('div', { class: `check-bar${failed.length ? ' bad' : ''}`, title: tip },
+    el('div', { class: 'check-head' }, el('span', { 'aria-hidden': 'true', text: '🧪 ' }), el('strong', { text: head })),
+    bar,
+    el('div', { class: 'check-nums', text: nums }),
+    failed.length ? el('ul', { class: 'check-failed' }, ...failed.slice(0, 5).map((f) => el('li', { text: f }))) : null,
+    el('div', { class: 'fine', text: `${c.what ? `${c.what} · ` : ''}as of ${c.updated ? lockTime(feedTime(c.updated)) : '?'}` }));
+}
+
+/** A place for a mushroom's check that the 10-second refresh fills again (refreshLive). */
+function checkSlot(id) {
+  const c = checkOf(id);
+  return el('div', { class: 'check-slot', 'data-agent': id }, c ? checkBar(c) : null);
+}
 
 function stepItem(s, compact) {
   const k = STEP[s.k] ? s.k : 'do';
@@ -75,7 +128,8 @@ function nowLive(id, data) {
     el('span', { class: `live-dot${working ? ' on' : ''}`, 'aria-hidden': 'true' }),
     el('span', { text: working ? `Live · turn ${a.turn}` : `Last turn ${a.turn}` }),
     el('span', { class: 'when', text: Number.isNaN(t) ? '' : ago(new Date(t)) }));
-  return el('div', { class: `now-live${working ? ' on' : ''}` }, head,
+  const c = checkOf(id);
+  return el('div', { class: `now-live${working ? ' on' : ''}` }, head, c ? checkBar(c, true) : null,
     el('ol', { class: 'steps compact' }, ...a.steps.slice(-3).map((s) => stepItem(s, true))));
 }
 
@@ -189,7 +243,7 @@ function chatPanel(id, data) {
   const log = el('ol', { class: 'chat-log', 'aria-live': 'polite' });
   fillLog(log, id, data);
   const newest = chatNewest(log, id);
-  box.append(chatHead(id, data), log, newest.button);
+  box.append(chatHead(id, data), checkSlot(id), log, newest.button);
   if (data.connected) box.append(chatSend(id, data));
   // At the newest line, unless you had scrolled up to read: then where you were.
   const place = chatPlace.get(id);
@@ -282,6 +336,11 @@ function refreshLive() {
     const nl = nowLive(room.id, data);
     if (was && nl) { if (was.textContent !== nl.textContent || was.className !== nl.className) was.replaceWith(nl); } else if (was) was.remove();
     else if (nl) box.insertBefore(nl, box.querySelector('.now-foot'));
+  }
+  for (const slot of document.querySelectorAll('#dlg:not([hidden]) .check-slot[data-agent]')) {
+    const fresh = checkSlot(slot.dataset.agent);
+    const width = (x) => { const m = x.querySelector('.check-meter span'); return m ? m.style.width : ''; };
+    if (fresh.textContent !== slot.textContent || width(fresh) !== width(slot)) slot.replaceWith(fresh);
   }
   for (const chat of document.querySelectorAll('#dlg:not([hidden]) .chat[data-agent]')) {
     const id = chat.dataset.agent;
