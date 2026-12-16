@@ -2467,6 +2467,13 @@ function setSetup(open) {
   if (open) openPanel('settings'); else closeDialog();
 }
 
+/** Why the last load failed, shown in Settings next to the token: the red bar at the top sits under the dialog. */
+function tokenError(text) {
+  const e = $('token-error');
+  e.textContent = text ? `Could not load: ${text}` : '';
+  e.hidden = !text;
+}
+
 function dayLine() {
   const d = new Date();
   return `${d.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'short', timeZone: TZ })}, ${clock(d)}`;
@@ -2576,12 +2583,15 @@ async function run(keepBanner = false, quiet = false) {
     const where = demo ? 'the sample data' : `${CONFIG.owner}/${CONFIG.repo} (${CONFIG.branch})`;
     $('foot').textContent = `Read from ${where} at ${clock(new Date())}; it checks for news every 10 seconds. ` +
       `Events of the last ${CONFIG.days} days with events. Nothing is stored outside this browser.`;
+    tokenError('');
     liveAfterLoad(data, source, demo);
     afterLoad(data, source, demo);
   } catch (err) {
     if (quiet) return; // a background refresh that failed: keep what is shown, try again later
     showBanner(err.message, 'error');
+    tokenError(demo ? '' : err.message);
     setSetup(!demo);
+    if (!demo) $('token-error').scrollIntoView({ block: 'center' });
     $('foot').textContent = 'Could not load.';
   }
 }

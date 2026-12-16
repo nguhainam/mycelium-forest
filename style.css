@@ -119,6 +119,8 @@ body.booting .world { opacity: 0; }
 .banner[hidden] { display: none; }
 .banner.error { background: var(--needs-bg); border-color: var(--needs); }
 .banner.demo { background: var(--work-bg); }
+.token-error { margin: 6px 0; padding: 6px 8px; background: var(--needs-bg); border: 1px solid var(--needs); }
+.token-error[hidden] { display: none; }
 
 /* The forest floor: objects stand on the grass line. */
 .surface { position: relative; z-index: 1; height: 250px; }
