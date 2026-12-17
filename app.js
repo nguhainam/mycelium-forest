@@ -845,6 +845,7 @@ function noteState(n) {
   }
   // A Start is the Mac runner's (D74): it starts the mushroom within a minute, or says why not.
   if ((n.fields || {}).kind === 'start') return { icon: '⏳', word: 'Waiting for the Mac to start it', cls: 'st-work' };
+  if ((n.fields || {}).kind === 'stop') return { icon: '⏳', word: 'Waiting for the Mac to stop it', cls: 'st-work' };
   return { icon: '⏳', word: 'Waiting for Honey fungus', cls: 'st-work' };
 }
 
@@ -956,13 +957,15 @@ function sendButton(label, collect) {
     try {
       const mailbox = direct(note.fields);
       // A Start goes to the runner on the Mac (D74): the label `mode` keeps Honey fungus away from it.
-      const toMac = note.fields.kind === 'start';
+      const toMac = ['start', 'stop'].includes(note.fields.kind);
       const r = await sendNote(note.title, noteBody(note.fields), toMac ? ['mode'] : mailbox ? ['waiting'] : []);
       const who = handler(note.fields);
       const running = World.data && World.data.roster && (World.data.roster.sessions || {})[who];
       showBanner(r.demo ? 'Demo: the note is shown in the Spores under "From you", but nothing was sent.'
         : toMac
-          ? `Sent as note #${r.number} to the Mac: it starts ${agentLabel(note.fields.agent)} there within about a minute. The note shows how it went.`
+          ? note.fields.kind === 'stop'
+            ? `Sent as note #${r.number} to the Mac: it ${note.fields.what === 'end' ? 'ends' : 'interrupts'} ${agentLabel(note.fields.agent)} within about 30 seconds. The note shows how it went.`
+            : `Sent as note #${r.number} to the Mac: it starts ${agentLabel(note.fields.agent)} there within about a minute. The note shows how it went.`
         : mailbox && (r.labels || []).includes('waiting')
           ? running
             ? `Sent as note #${r.number} into ${agentLabel(who)}'s mailbox: it reads it within about a minute; the note shows "Handled" when it is done.`
@@ -1338,6 +1341,41 @@ function startForm(id, data, cardId) {
   return [...taken, el('label', { text: 'Job' }), job, archBox, waits, el('label', { text: 'Model' }), model, words, send];
 }
 
+/** The owner's Stop (D96): break into a running mushroom. "Interrupt" stops its turn part-way and has it read your
+ *  words at once, in the same conversation (it answers in its chat); "End it" ends its session. Either can also stop
+ *  its test run on the Mac. The runner there does it within about 30 seconds. */
+function stopForm(id, data) {
+  const name = agentLabel(id);
+  const what = el('select', { 'aria-label': 'What to do' },
+    el('option', { value: 'interrupt', text: 'Interrupt and tell it something' }),
+    el('option', { value: 'end', text: 'End it now' }));
+  const words = el('textarea', { rows: '3', placeholder: `What ${name} should do now (it reads this first)` });
+  const c = typeof checkOf === 'function' ? checkOf(id) : null;
+  const tests = el('input', { type: 'checkbox' });
+  tests.checked = Boolean(c && c.exit == null);
+  const testsRow = el('label', { class: 'check' }, tests, ` Also stop its test run on the Mac${c && c.exit == null ? ' (one runs now)' : ''}`);
+  const hint = el('p', { class: 'fine' });
+  const update = () => {
+    const end = what.value === 'end';
+    words.placeholder = end ? 'Why (optional, kept on the note)' : `What ${name} should do now (it reads this first)`;
+    hint.textContent = end
+      ? `${name}'s session ends at once; its card stays taken, so Start goes on with it later. If it holds the Mac, the Mac is freed.`
+      : `${name}'s turn stops where it is, then it reads your words in the same conversation and answers in its chat. Unless you say to go on, it reports where it stands and waits.`;
+    const b = send.querySelector('button');
+    if (b && !b.classList.contains('armed') && !b.disabled) b.textContent = end ? `End ${name}` : `Interrupt ${name}`;
+  };
+  const send = sendButton(`Interrupt ${name}`, () => {
+    const text = words.value.trim();
+    if (what.value === 'interrupt' && !text) throw new Error(`Write what ${name} should do now.`);
+    const fields = { kind: 'stop', agent: id, what: what.value, tests: tests.checked ? 'yes' : 'no', text };
+    const title = noteTitle(fields, `${what.value === 'end' ? 'end' : 'interrupt'} ${name}${tests.checked ? ' and its test run' : ''}`);
+    return { title, fields };
+  });
+  what.addEventListener('change', update);
+  update();
+  return [el('label', { text: 'What to do' }), what, testsRow, hint, words, send];
+}
+
 /** The card a running mushroom holds: it has a session and a taken card, so a stopped turn can be told to go on. */
 function goOnCard(id, data) {
   const session = (data.roster.sessions || {})[id];
@@ -1382,6 +1420,7 @@ function agentActions(id, data) {
   let open = '';
   const forms = {
     Start: () => { const card = World.startCard; World.startCard = ''; return startForm(id, data, card); },
+    ...(localRun(id, data) ? { Stop: () => stopForm(id, data) } : {}),
     ...(goOnCard(id, data) ? { 'Go on': () => goOnForm(id, data) } : {}),
     // A message is written in the chat above (chat.js, D75).
     Model: () => {
@@ -1579,6 +1618,7 @@ function noteHeadline(n) {
   const agent = agentLabel(f.agent || 'honey-fungus');
   const short = (q) => { const t = (q || '').replace(/^\s*\d+[.)]\s*/, ''); return t.length > 70 ? `${t.slice(0, 68)}…` : t; };
   if (f.kind === 'start') return `Start ${agent}${f.task ? ` on ${f.task}` : ''}`;
+  if (f.kind === 'stop') return `${f.what === 'end' ? 'End' : 'Interrupt'} ${agent}${f.tests === 'yes' ? ' and its test run' : ''}`;
   if (f.kind === 'answer' && f.question === 'all') {
     const k = bundleBlocks(f.text || '').length;
     return `${k} answer${k === 1 ? '' : 's'} for ${agent}`;

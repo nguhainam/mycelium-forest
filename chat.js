@@ -169,6 +169,7 @@ function chatMessages(id, data) {
     for (const x of [n, ...(threads(notes).followUps.get(n.number) || [])]) {
       const f = x.fields || {};
       const words = f.kind === 'start' ? `Start${f.task ? ` with ${f.task}` : ''}${f.text ? `: ${f.text}` : ''}`
+        : f.kind === 'stop' ? `✋ ${f.what === 'end' ? 'End' : 'Interrupt'}${f.tests === 'yes' ? ' (and its test run)' : ''}${f.text ? `: ${f.text}` : ''}`
         : f.kind === 'model' ? `Model: ${f.model}` : f.text || x.title.replace(/^note( for [^:]+)?: /, '');
       out.push({ t: x.created.getTime(), who: 'me', text: words, note: x, root: n, state: threadState(n, notes) });
       for (const r of x.replies || []) {
