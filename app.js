@@ -2399,8 +2399,8 @@ function milestoneCard(id, data) {
 
 /** pixel's milestones, past and future, each with its summary (state/milestones.json, copied from pixel's
  *  docs/MILESTONES.md by tools/milestones.py; the owner, 2026-12-15: "display all the milestones (past and future) with
- *  a summary so i have an overview"). The one Turkey tail builds (its card taken) is "Being built", else the first
- *  planned one is "Next". */
+ *  a summary so i have an overview"). Every one whose build card is taken is "Being built", with its progress bar
+ *  (milestone 18 is built beside the 3D milestones, record 0105); with none, the first planned one is "Next". */
 function renderMilestones(data) {
   const box = $('milestones');
   const m = data.milestones;
@@ -2410,18 +2410,19 @@ function renderMilestones(data) {
     return;
   }
   const list = m.milestones;
-  const building = list.find((x) => x.status !== 'done' && (milestoneCard(x.id, data) || {}).state === 'taken');
-  const next = building ? null : list.find((x) => x.status === 'planned');
+  const building = new Set(list.filter((x) => x.status !== 'done' && (milestoneCard(x.id, data) || {}).state === 'taken'));
+  const next = building.size ? null : list.find((x) => x.status === 'planned');
   const done = list.filter((x) => x.status === 'done').length;
-  const ahead = list.filter((x) => x.status === 'planned').length;
+  const ahead = list.filter((x) => x.status === 'planned' && !building.has(x)).length;
   const read = new Date(m.read);
   const head = el('p', { class: 'fine ms-head' },
-    `${done} done · ${ahead} planned · ${list.length - done - ahead} later or not built. From pixel's `,
+    `${done} done · ${building.size ? `${building.size} being built · ` : ''}${ahead} planned · `
+      + `${list.length - done - building.size - ahead} later or not built. From pixel's `,
     el('a', { ...linkTarget(list[0].link.split('#')[0]), rel: 'noopener noreferrer', text: 'docs/MILESTONES.md' }),
     ` at ${m.commit}${Number.isNaN(+read) ? '' : `, read ${ago(read)}`}.`);
   const ol = el('ol', { class: 'ms-list' });
   for (const x of list) {
-    const key = x === building ? 'now' : x === next ? 'next' : x.status;
+    const key = building.has(x) ? 'now' : x === next ? 'next' : x.status;
     const st = MS_STATUS[key] || MS_STATUS.planned;
     const card = milestoneCard(x.id, data);
     const when = x.done ? new Date(`${x.done}T12:00:00Z`).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) : '';
