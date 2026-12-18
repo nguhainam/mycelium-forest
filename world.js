@@ -1045,9 +1045,20 @@ const PANELS = {
 /** The phone's back gesture (or the browser's Back) closes the open window instead of leaving the page (the owner,
  *  2026-12-18): each window that opens adds one step to the history; Back takes it, and closing by ✕ removes it. */
 const Back = { depth: 0, skip: 0 };
+/** How many windows are open now: the window, and the file reader over it. */
+function backLayers() {
+  return ($('dlg').hidden ? 0 : 1) + (typeof Reader !== 'undefined' && !$('reader').hidden ? 1 : 0);
+}
+/** One history step for each open window. While a ✕'s step back is still on its way, wait for it (popstate). */
+function backSync() {
+  if (Back.skip) return;
+  while (Back.depth < backLayers()) {
+    Back.depth++;
+    history.pushState({ myc: Back.depth }, '');
+  }
+}
 function backOpen() {
-  Back.depth++;
-  history.pushState({ myc: Back.depth }, '');
+  backSync();
 }
 function backClose() {
   if (Back.depth <= 0) return;
@@ -1056,7 +1067,11 @@ function backClose() {
   history.back();
 }
 window.addEventListener('popstate', () => {
-  if (Back.skip) { Back.skip--; return; }
+  if (Back.skip) {
+    Back.skip--;
+    backSync(); // a window opened while the step back was on its way gets its step now
+    return;
+  }
   if (Back.depth <= 0) return;
   Back.depth--;
   if (typeof closeReader === 'function' && !$('reader').hidden) closeReader(true);
@@ -1065,7 +1080,6 @@ window.addEventListener('popstate', () => {
 
 function openDialog(title, portrait, content) {
   const dlg = $('dlg');
-  if (dlg.hidden) backOpen();
   $('dlg-title').textContent = title;
   const pic = $('dlg-pic');
   pic.replaceChildren();
@@ -1077,6 +1091,7 @@ function openDialog(title, portrait, content) {
   body.append(content);
   World.redraw = null;
   dlg.hidden = false;
+  backOpen();
   document.body.classList.add('dlg-open');
   $('dlg-close').focus();
   body.scrollTop = 0;

@@ -1123,3 +1123,40 @@ ul.asks { list-style: none; margin: 0 0 14px; padding: 0; display: grid; gap: 8p
   .agent-panel .need button.send { padding: 5px 12px; font-size: 0.85rem; }
   .agent-panel .need-group { gap: 6px; }
 }
+
+/* ---- A mushroom's last report (the owner, 2026-12-18): each part under its own small label, sentences joined
+   again, the report's "- " lines as lists (reportText in app.js). */
+.agent-panel details.print[open] { padding: 2px 0 6px; }
+.rp-part { margin: 6px 0 0; padding: 6px 9px; background: #fffaf0; border: 1px solid var(--line); border-left: 4px solid var(--line); }
+.rp-part.rp-done { border-left-color: var(--moss); }
+.rp-part.rp-checked { border-left-color: #6d8fa0; }
+.rp-part.rp-next { border-left-color: var(--gold); }
+.rp-part.rp-disk { border-left-color: #a08a62; }
+.rp-label { margin: 0 0 2px; font: 700 0.68rem/1.3 var(--pixel); letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.rp-text { font-size: 0.86rem; line-height: 1.45; overflow-wrap: anywhere; }
+.rp-text p { margin: 0 0 4px; }
+.rp-text p:last-child { margin-bottom: 0; }
+.rp-text ul { margin: 2px 0 4px; padding-left: 1.1em; }
+.rp-text ul ul { margin: 1px 0 2px; }
+.rp-text li { margin: 1px 0; }
+.rp-text li::marker { color: #a08a62; }
+.agent-panel details.print .source { margin: 6px 0 0; }
+@media (max-width: 640px) {
+  .rp-part { padding: 4px 7px; }
+  .rp-text { font-size: 0.8rem; line-height: 1.4; }
+  .rp-text ul { padding-left: 1em; }
+}
+
+/* ---- Every window on a phone looks zoomed out (the owner, 2026-12-18: "zoom out in general on the panels, kind of
+   what we did to the mushroom panels"): the small header of the mushroom windows, more of the screen's height, and
+   the contents drawn at 88 percent. A mushroom's window has its own sizes above, so it is left out of the zoom. */
+@media (max-width: 640px) {
+  .dlg { max-height: calc(100dvh - 10px); }
+  .dlg-head { gap: 8px; padding: 5px 8px; border-bottom-width: 2px; }
+  .dlg-head h2 { font-size: 0.78rem; line-height: 1.25; }
+  .dlg-pic .portrait { width: 34px; padding: 2px; border-width: 2px; }
+  .dlg-close { width: 32px; height: 32px; font-size: 0.85rem; border-width: 2px; }
+  .dlg:not(:has(.agent-panel)) .dlg-body { zoom: 0.88; padding: 8px 10px 12px; }
+  .dlg.reader .reader-where { font-size: 0.66rem; }
+  .dlg.reader .reader-github { font-size: 0.72rem; }
+}

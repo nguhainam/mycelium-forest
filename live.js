@@ -123,6 +123,12 @@ function replyWho(text) {
   return m[1].toLowerCase().replace(/'/g, '').replace(/ (\d+)$/, '-$1').replace(/ /g, '-');
 }
 
+/** The notes could not be read (loadAll): load again in 5 seconds, then 20, then 60, without waiting for news. */
+function liveRetrySoon() {
+  const now = Date.now();
+  Live.again = [now + 5000, now + 20000, now + 60000];
+}
+
 /** Called by run() after every load. */
 function liveAfterLoad(data, source, demo) {
   Live.source = source;

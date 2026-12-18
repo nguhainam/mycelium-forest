@@ -102,6 +102,51 @@ function shortUrl(url) {
 }
 
 /** Plain text with https links, `code` and **bold** turned into elements. */
+/** A part of a report (Done, Checked, Next, Disk) as it reads best: the report file wraps its lines at a width and
+ *  indents them, so the lines of one sentence are joined again; "- " lines become a list, nested by their indent;
+ *  an empty line, or a line back at a list's dash, starts a new paragraph (the owner, 2026-12-18: "improve the UI of
+ *  the last report section"). */
+function reportText(text) {
+  const box = el('div', { class: 'rp-text' });
+  const lines = text.split('\n');
+  const items = []; // { kind: 'p' | 'li', indent, words }
+  let prev = null;
+  for (const raw of lines) {
+    const line = raw.replace(/\t/g, '    ');
+    if (!line.trim()) { prev = null; continue; }
+    const indent = line.length - line.trimStart().length;
+    const m = line.trim().match(/^[-*•]\s+(.*)$/);
+    if (m) { prev = { kind: 'li', indent, words: m[1] }; items.push(prev); continue; }
+    // "Not done:   - The first…": a short label, then the first item of its list on the same line.
+    const lm = line.match(/^(\s*)([^-*•\s][^:]{0,30}:)(\s+)[-*•]\s+(.*)$/);
+    if (lm) {
+      items.push({ kind: 'p', indent, words: lm[2] });
+      prev = { kind: 'li', indent: lm[1].length + lm[2].length + lm[3].length, words: lm[4] };
+      items.push(prev);
+      continue;
+    }
+    // A list item goes on only on lines indented past its dash; a line back at the dash ends the list.
+    if (prev && (prev.kind === 'p' || indent > prev.indent)) prev.words += ` ${line.trim()}`;
+    else { prev = { kind: 'p', indent, words: line.trim() }; items.push(prev); }
+  }
+  // The list depth comes from the indents the items use, in order: the smallest is the top level.
+  const depths = [...new Set(items.filter((i) => i.kind === 'li').map((i) => i.indent))].sort((a, b) => a - b);
+  const stack = []; // open lists: [{ depth, ul }]
+  for (const it of items) {
+    if (it.kind === 'p') { stack.length = 0; box.append(el('p', {}, rich(it.words))); continue; }
+    const depth = depths.indexOf(it.indent);
+    while (stack.length && stack[stack.length - 1].depth > depth) stack.pop();
+    if (!stack.length || stack[stack.length - 1].depth < depth) {
+      const ul = el('ul', {});
+      const parent = stack.length ? stack[stack.length - 1].ul.lastElementChild : null;
+      (parent || box).append(ul);
+      stack.push({ depth, ul });
+    }
+    stack[stack.length - 1].ul.append(el('li', {}, rich(it.words)));
+  }
+  return box;
+}
+
 function rich(text) {
   const frag = document.createDocumentFragment();
   const re = /(https:\/\/[^\s)<>"]+)|`([^`]+)`|\*\*([^*]+)\*\*/g;
@@ -740,9 +785,21 @@ async function loadAll(source) {
   // Notes need "Issues" on the token; without it the rest of the page still works.
   let notes = [];
   let notesError = '';
-  try { notes = (await source.notes()).map(parseNote); } catch (err) { notesError = err.message; }
-  const olderNotes = (source.olderNotes || []).map(parseNote);
-  return { events, prints, cards, brief, roster, mac, roadmap, progress, olderWeeklies, links, usage, milestones, notes, olderNotes, notesError, local };
+  let notesFailed = false;
+  try { notes = (await source.notes()).map(parseNote); } catch (err) { notesError = err.message; notesFailed = true; }
+  let olderNotes = notesFailed ? [] : (source.olderNotes || []).map(parseNote);
+  // Notes that could not be read (the owner, 2026-12-18: "sometimes when I open the app it shows all the notification
+  // and the spores show all the need you we ever had; only after reload they disappear"): the notes hold the answers,
+  // so without them every question ever asked looked open. Keep the notes of the last load instead; with none yet,
+  // the questions are left out until the notes are read (collectNeeds), and run() tries again in a few seconds.
+  const before = World.data;
+  if (notesFailed && before && before.notes && !before.notesFailed) {
+    notes = before.notes;
+    olderNotes = before.olderNotes || [];
+    notesError = '';
+  }
+  return { events, prints, cards, brief, roster, mac, roadmap, progress, olderWeeklies, links, usage, milestones, notes, olderNotes,
+    notesError, notesFailed: notesFailed && !notes.length, notesRetry: notesFailed, local };
 }
 
 
@@ -1706,6 +1763,8 @@ function noteItem(n, notes) {
  *  itself (D84). */
 function collectNeeds(data) {
   const items = [];
+  // The notes could not be read yet: which questions are answered is not known, so none is shown (loadAll).
+  if (data.notesFailed) return items;
   // Honey fungus's daily brief is no longer written (D77); an old one counts for two days at most.
   const brief = data.brief && Date.now() - Date.parse(`${data.brief.date}T12:00:00Z`) < 2 * 86400000 ? data.brief : null;
   if (brief) items.push(...brief.needs);
@@ -1726,6 +1785,7 @@ function collectNeeds(data) {
  *  with no letter open (forYou(): a "needs me" that points at its letters is not shown twice), with "Answer in its
  *  chat". The owner can hide one here; it also leaves once the mushroom writes again. */
 function sessionAsks(data) {
+  if (data.notesFailed) return []; // without the notes, which asks were answered is not known (loadAll)
   const now = Date.now();
   const hidden = { has: (key) => marksHas('asks', key) }; // hidden on any of the owner's devices (marks.js)
   const holder = (task) => { const c = (data.cards || []).find((x) => x.id === task); return c && (c.takenBy || c.for); };
@@ -2112,7 +2172,7 @@ function agentPanel(id, data) {
     && !(base === 'fly-agaric' && /^workflow-\d{4}-w\d+$/.test(print.task))) {
     const d = el('details', { class: 'print' }, el('summary', {}, 'Last report ', el('span', { class: 'when', text: `${print.task} · ${ago(print.end)}` })));
     for (const label of ['Done', 'Checked', 'Next', 'Disk']) {
-      if (print.parts[label]) d.append(el('p', { class: 'pre' }, el('strong', { text: `${label}: ` }), rich(print.parts[label])));
+      if (print.parts[label]) d.append(el('section', { class: `rp-part rp-${label.toLowerCase()}` }, el('h4', { class: 'rp-label', text: label }), reportText(print.parts[label])));
     }
     d.append(el('p', { class: 'source' }, pill(repoFileUrl(print.path), '▤', 'The whole report')));
     body.append(d);
@@ -2282,7 +2342,7 @@ function reviewList(data) {
   }
   const open = new Set(questionsOf('fly-agaric', data).map((q) => q.question));
   const fmt = (d) => d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
-  [...byWeek.values()].sort((a, b) => (a.key < b.key ? 1 : -1)).forEach((w, i) => {
+  [...byWeek.values()].sort((a, b) => (a.key < b.key ? 1 : -1)).forEach((w) => {
     const [mon, sun] = isoWeekDays(w.year, w.week);
     const done = w.print.parts.Done || '';
     const parts = reviewParts(done);
@@ -2292,7 +2352,7 @@ function reviewList(data) {
         el('span', { class: 'week-name', text: `Week ${w.week}` }),
         el('span', { class: 'week-dates', text: `${fmt(mon)} – ${fmt(sun)} ${w.year}` }),
         fixes.length ? el('span', { class: 'week-count', text: `${fixes.length} fix${fixes.length > 1 ? 'es' : ''}` }) : null));
-    d.open = i === 0;
+    d.open = false; // every week starts folded, the newest too (the owner, 2026-12-18)
     const body = el('div', { class: 'week-body' });
     if (parts) {
       if (parts.verdict) body.append(el('p', { class: 'week-verdict' }, rich(parts.verdict)));
@@ -2673,6 +2733,7 @@ async function run(keepBanner = false, quiet = false) {
       `Events of the last ${CONFIG.days} days with events. Nothing is stored outside this browser.`;
     tokenError('');
     liveAfterLoad(data, source, demo);
+    if (data.notesRetry) liveRetrySoon();
     afterLoad(data, source, demo);
   } catch (err) {
     if (quiet) return; // a background refresh that failed: keep what is shown, try again later

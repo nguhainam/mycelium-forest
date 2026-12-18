@@ -253,7 +253,7 @@ function chatNewest(log, id) {
   b.addEventListener('click', () => { log.scrollTop = log.scrollHeight; });
   const seen = () => {
     const end = chatAtEnd(log);
-    chatPlace.set(id, { top: log.scrollTop, atEnd: end });
+    chatPlace.set(id, { top: log.scrollTop, atEnd: end, anchor: end ? null : chatAnchor(log) });
     b.hidden = end;
   };
   log.addEventListener('scroll', seen, { passive: true });
@@ -271,7 +271,8 @@ function chatPanel(id, data) {
   // At the newest line, unless you had scrolled up to read: then where you were.
   const place = chatPlace.get(id);
   requestAnimationFrame(() => {
-    log.scrollTop = place && !place.atEnd ? place.top : log.scrollHeight;
+    if (!place || place.atEnd) log.scrollTop = log.scrollHeight;
+    else if (!chatHold(log, place.anchor)) log.scrollTop = place.top;
     newest.seen();
   });
   return box;
@@ -283,7 +284,35 @@ function fillLog(log, id, data) {
     log.replaceChildren(el('li', { class: 'empty', text: 'Nothing yet. What it does appears here as it happens.' }));
     return;
   }
-  log.replaceChildren(...items.map((it) => chatItem(it, id)));
+  log.replaceChildren(...items.map((it) => { const li = chatItem(it, id); li.dataset.k = chatKey(it); return li; }));
+}
+
+/** A line's name that stays the same when the chat is drawn again, so the line you read can be found again. */
+function chatKey(it) {
+  if (it.step) return `s|${it.t}|${it.step.k}|${String(it.step.x || '').slice(0, 60)}`;
+  if (it.event) return `e|${it.t}|${it.event.kind}|${String(it.event.text || '').slice(0, 60)}`;
+  return `m|${it.msg.note.number}|${it.t}`;
+}
+
+/** The line at the top of what you see and how far down it sits (2026-12-18, the owner: "When new messages arrive
+ *  and I'm scrolled up … it's annoying when the chat moves"): the chat keeps its newest 80 lines, so each new line
+ *  pushed the oldest out at the top and the same scroll height showed later lines. */
+function chatAnchor(log) {
+  const top = log.getBoundingClientRect().top;
+  for (const li of log.children) {
+    const r = li.getBoundingClientRect();
+    if (r.bottom > top + 1 && li.dataset.k) return { k: li.dataset.k, off: r.top - top };
+  }
+  return null;
+}
+
+/** Scrolls so that line sits where it sat before; false when it has gone. */
+function chatHold(log, anchor) {
+  if (!anchor) return false;
+  const li = [...log.children].find((x) => x.dataset.k === anchor.k);
+  if (!li) return false;
+  log.scrollTop += li.getBoundingClientRect().top - log.getBoundingClientRect().top - anchor.off;
+  return true;
 }
 
 function chatSend(id, data) {
@@ -369,12 +398,14 @@ function refreshLive() {
     const id = chat.dataset.agent;
     const log = chat.querySelector('.chat-log');
     const atEnd = chatAtEnd(log);
+    const anchor = atEnd ? null : chatAnchor(log);
     const before = log.textContent;
     const fresh = el('ol');
     fillLog(fresh, id, data);
     if (fresh.textContent !== before) {
       log.replaceChildren(...fresh.childNodes);
       if (atEnd) log.scrollTop = log.scrollHeight;
+      else chatHold(log, anchor);
       const b = chat.querySelector('.chat-newest');
       if (b) b.hidden = chatAtEnd(log);
     }
