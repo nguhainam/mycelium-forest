@@ -1042,8 +1042,30 @@ const PANELS = {
   alerts: { title: 'Notifications and the app', node: 'alerts', art: null },
 };
 
+/** The phone's back gesture (or the browser's Back) closes the open window instead of leaving the page (the owner,
+ *  2026-12-18): each window that opens adds one step to the history; Back takes it, and closing by ✕ removes it. */
+const Back = { depth: 0, skip: 0 };
+function backOpen() {
+  Back.depth++;
+  history.pushState({ myc: Back.depth }, '');
+}
+function backClose() {
+  if (Back.depth <= 0) return;
+  Back.depth--;
+  Back.skip++;
+  history.back();
+}
+window.addEventListener('popstate', () => {
+  if (Back.skip) { Back.skip--; return; }
+  if (Back.depth <= 0) return;
+  Back.depth--;
+  if (typeof closeReader === 'function' && !$('reader').hidden) closeReader(true);
+  else if (!$('dlg').hidden) closeDialog(true);
+});
+
 function openDialog(title, portrait, content) {
   const dlg = $('dlg');
+  if (dlg.hidden) backOpen();
   $('dlg-title').textContent = title;
   const pic = $('dlg-pic');
   pic.replaceChildren();
@@ -1060,9 +1082,10 @@ function openDialog(title, portrait, content) {
   body.scrollTop = 0;
 }
 
-function closeDialog() {
+function closeDialog(byBack) {
   const dlg = $('dlg');
   if (dlg.hidden) return;
+  if (byBack !== true) backClose();
   dlg.hidden = true;
   World.redraw = null;
   document.body.classList.remove('dlg-open');

@@ -1070,3 +1070,56 @@ ul.asks { list-style: none; margin: 0 0 14px; padding: 0; display: grid; gap: 8p
 .chat-hint { margin: 0; }
 .arch-box { margin: 6px 0 2px; }
 .arch-box .estimate { margin: 6px 0 0; }
+
+/* ---- A mushroom's window on a phone (the owner, 2026-12-18): smaller, from near the top, all of it on one screen;
+   the chat takes the room that is left and scrolls inside. Other windows keep their look. */
+@media (max-width: 640px) {
+  .dlg:has(.agent-panel) { height: calc(100dvh - 10px); max-height: none; }
+  .dlg:has(.agent-panel) .dlg-head { gap: 8px; padding: 5px 8px; border-bottom-width: 2px; }
+  .dlg:has(.agent-panel) .dlg-head h2 { font-size: 0.78rem; line-height: 1.25; }
+  .dlg:has(.agent-panel) .dlg-pic .portrait { width: 34px; padding: 2px; border-width: 2px; }
+  .dlg:has(.agent-panel) .dlg-close { width: 32px; height: 32px; font-size: 0.85rem; border-width: 2px; }
+  .dlg:has(.agent-panel) .dlg-body { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 6px 8px 8px; font-size: 0.86rem; }
+  .agent-panel { flex: 1 0 auto; display: flex; flex-direction: column; min-height: 100%; }
+  .agent-panel > * { flex: none; }
+  .agent-panel .agent-state { margin: 0 0 2px; font-size: 0.74rem; line-height: 1.35; }
+  .agent-panel .agent-state .where { font-size: 0.74rem; }
+  .agent-panel .speech { margin: 7px 0 4px; padding: 5px 8px; font-size: 0.82rem; line-height: 1.35; }
+  .agent-panel .speech::before { top: -7px; left: 12px; border-width: 5px; }
+  .agent-panel .speech .when { font-size: 0.72rem; }
+  .agent-panel > .chat { flex: 1 1 0; min-height: 230px; margin: 4px 0; }
+  .agent-panel .chat-head { padding: 3px 8px; font-size: 0.76rem; gap: 6px; }
+  .agent-panel .chat-head .when { font-size: 0.68rem; }
+  .agent-panel .chat-log { flex: 1 1 0; min-height: 0; max-height: none; padding: 6px 8px; gap: 3px; font-size: 0.8rem; }
+  .agent-panel .chat-log .ev .st-x { font-size: 0.78rem; }
+  .agent-panel .chat-log .s-do .st-x, .agent-panel .chat-log .s-bg .st-x { font-size: 0.72rem; }
+  .agent-panel .chat-log .msg { padding: 4px 8px; margin: 2px 0; }
+  .agent-panel .chat-log .msg-head { font-size: 0.7rem; }
+  .agent-panel .chat-send { padding: 5px 8px; gap: 2px; }
+  .agent-panel .chat-row { gap: 6px; }
+  .agent-panel .chat-row textarea { min-height: 36px; height: 36px; padding: 6px 8px; font-size: 0.86rem; }
+  .agent-panel .chat-row button.send { min-height: 36px; padding: 0 12px; font-size: 0.85rem; }
+  .agent-panel .chat-send .fine, .agent-panel .chat-hint { font-size: 0.7rem; line-height: 1.3; }
+  .agent-panel .check-bar { padding: 5px 8px; font-size: 0.74rem; }
+  .agent-panel > .pills { gap: 5px; margin: 4px 0; }
+  .agent-panel .pill { padding: 2px 9px 2px 5px; font-size: 0.74rem; gap: 4px; }
+  .agent-panel .pill-i { width: 16px; height: 16px; font-size: 0.62rem; }
+  .agent-panel details.print > summary, .agent-panel details.earlier > summary { padding: 3px 0; font-size: 0.8rem; }
+  .agent-panel details.earlier { margin-top: 2px; }
+  .agent-panel .acts { margin-top: 4px; padding-top: 5px; }
+  .agent-panel .acts button { padding: 3px 10px; font-size: 0.8rem; }
+  .agent-panel > .fine { margin: 2px 0 0; font-size: 0.68rem; }
+  .agent-panel .my-questions { margin: 4px 0; padding: 6px 7px; border-width: 2px; font-size: 0.84rem; }
+  .agent-panel .my-questions .mq-head { margin: 0 0 5px; font-size: 0.84rem; }
+  .agent-panel .need .q-head { padding: 7px 9px; gap: 7px; font-size: 0.88rem; }
+  .agent-panel .need .q-body { padding: 0 9px 8px; }
+  .agent-panel .need[open] > summary.q-head { margin-bottom: 6px; }
+  .dlg .agent-panel button.opt { padding: 6px 8px; gap: 7px; }
+  .agent-panel .opts { gap: 5px; }
+  .agent-panel .opt-letter { width: 22px; height: 22px; font-size: 0.8rem; }
+  .agent-panel .need details.fold { margin-top: 6px; padding-top: 5px; }
+  .agent-panel .answer details.words summary, .agent-panel .need details.fold > summary { font-size: 0.8rem; }
+  .agent-panel .need .choice { min-width: 34px; font-size: 0.85rem; }
+  .agent-panel .need button.send { padding: 5px 12px; font-size: 0.85rem; }
+  .agent-panel .need-group { gap: 6px; }
+}

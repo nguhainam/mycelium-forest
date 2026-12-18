@@ -195,6 +195,7 @@ function openReader(url, how = 'new') {
   $('reader-back').hidden = !Reader.stack.length;
   body.replaceChildren(el('p', { class: 'empty', text: 'Opening…' }));
   if (box.hidden) {
+    if (typeof backOpen === 'function') backOpen();
     Reader.opener = document.activeElement;
     box.hidden = false;
     document.body.classList.add('dlg-open');
@@ -230,9 +231,10 @@ function openReader(url, how = 'new') {
   return true;
 }
 
-function closeReader() {
+function closeReader(byBack) {
   const box = $('reader');
   if (box.hidden) return false;
+  if (byBack !== true && typeof backClose === 'function') backClose();
   box.hidden = true;
   Reader.stack = [];
   Reader.current = null;
