@@ -72,7 +72,10 @@ function checkOf(id) {
 const num = (n) => (typeof n === 'number' ? n.toLocaleString('en') : '?');
 
 /** One check, as a small panel: the stage of all, a bar of the tests passed, the numbers and the time left. */
-function checkBar(c, compact) {
+/** Open "Details" folds of the check in a chat, by mushroom: the 10-second refresh draws the card again. */
+const checkOpen = new Set();
+
+function checkBar(c, compact, foldFor) {
   const t = c.tests || {};
   const stages = Array.isArray(c.stages) ? c.stages : [];
   const at = stages.indexOf(c.stage);
@@ -112,21 +115,33 @@ function checkBar(c, compact) {
       el('span', { class: 'st-i', 'aria-hidden': 'true', text: '🧪' }),
       el('span', { text: before ? `${c.stage} · stage ${at + 1} of ${stages.length}` : `${num(t.passed)} / ${num(t.total)} tests` }), bar);
   }
+  const more = [
+    groups.length && !before ? el('ul', { class: 'check-groups', 'aria-label': 'By kind of test' }, ...groups.map((g) =>
+      el('li', { class: g.failed ? 'bad' : '', text: `${g.name} ${num(g.passed)} / ${num(g.total)}${g.failed ? ` · ${g.failed} failed` : ''}` }))) : null,
+    failed.length ? el('ul', { class: 'check-failed' }, ...failed.slice(0, 5).map((f) => el('li', { text: f }))) : null,
+    el('div', { class: 'fine', text: `${c.what ? `${c.what} · ` : ''}${when}` })];
+  // In a chat (2026-12-19, the owner: "This is covering the whole chat permanently"): the groups, the failed tests
+  // and the times fold under "Details", so the card stays a few lines and the chat keeps its room.
+  let tail = more;
+  if (foldFor) {
+    const d = el('details', { class: 'check-more' },
+      el('summary', { text: `Details${failed.length ? ` · ${failed.length} failed` : ''}` }), ...more);
+    d.open = checkOpen.has(foldFor);
+    d.addEventListener('toggle', () => { if (d.open) checkOpen.add(foldFor); else checkOpen.delete(foldFor); });
+    tail = [d];
+  }
   return el('div', { class: `check-bar${failed.length ? ' bad' : ''}`, title: tip },
     el('div', { class: 'check-head' }, el('span', { 'aria-hidden': 'true', text: '🧪 ' }), el('strong', { text: head })),
     c.scope ? el('div', { class: 'check-scope', text: `What: ${c.scope}` }) : null,
     bar,
     el('div', { class: 'check-nums', text: nums }),
-    groups.length && !before ? el('ul', { class: 'check-groups', 'aria-label': 'By kind of test' }, ...groups.map((g) =>
-      el('li', { class: g.failed ? 'bad' : '', text: `${g.name} ${num(g.passed)} / ${num(g.total)}${g.failed ? ` · ${g.failed} failed` : ''}` }))) : null,
-    failed.length ? el('ul', { class: 'check-failed' }, ...failed.slice(0, 5).map((f) => el('li', { text: f }))) : null,
-    el('div', { class: 'fine', text: `${c.what ? `${c.what} · ` : ''}${when}` }));
+    ...tail);
 }
 
 /** A place for a mushroom's check that the 10-second refresh fills again (refreshLive). */
 function checkSlot(id) {
   const c = checkOf(id);
-  return el('div', { class: 'check-slot', 'data-agent': id }, c ? checkBar(c) : null);
+  return el('div', { class: 'check-slot', 'data-agent': id }, c ? checkBar(c, false, id) : null);
 }
 
 function stepItem(s, compact) {

@@ -1050,6 +1050,12 @@ ul.asks { list-style: none; margin: 0 0 14px; padding: 0; display: grid; gap: 8p
 .check-groups .bad { color: #a0301c; }
 .check-failed { margin: 0; padding-left: 1.2em; color: #a0301c; font-size: 0.78rem; overflow-wrap: anywhere; }
 .check-bar .fine { margin: 0; font-size: 0.72rem; color: var(--muted); }
+.check-more { display: grid; gap: 4px; }
+.check-more > summary { cursor: pointer; font-size: 0.74rem; color: var(--muted); }
+.check-bar.bad .check-more > summary { color: #a0301c; }
+.check-more[open] > summary { margin-bottom: 2px; }
+.chat .check-slot { max-height: 40vh; overflow-y: auto; overscroll-behavior: contain; }
+@media (max-width: 640px) { .agent-panel .chat .check-slot { max-height: 150px; } }
 .check-bar.compact { grid-template-columns: 1.1em auto 1fr; align-items: center; gap: 6px; padding: 0; background: none; border: 0; color: #b8a888; font-size: 0.66rem; }
 .check-bar.compact .check-meter { height: 5px; background: transparent; border-color: #7aa3b3; }
 .check-bar.compact .check-meter span { background: #7aa3b3; }
