@@ -666,13 +666,32 @@ function parseCard(text, path) {
     made: made && !Number.isNaN(made.getTime()) ? made : null, after: list(parts.After), touches: list(parts.Touches) };
 }
 
+/** The builder of a speed card's milestone (D106), as in tools/card.py: build-pixel-m16's `for:` for
+ *  speed-pixel-m16-voxels, the longest milestone name with a build card first; '' if none. */
+function cardBuilder(id, cards) {
+  const m = id.match(/^speed-(pixel|game-research)-(.+)$/);
+  if (!m) return '';
+  const parts = m[2].split('-');
+  for (let n = parts.length; n > 0; n--) {
+    const build = cards.find((x) => x.id === `build-${m[1]}-${parts.slice(0, n).join('-')}`);
+    if (build) return build.for;
+  }
+  return '';
+}
+
 /** The After cards of a card that are not done yet (a card that no longer exists counts as done; D47). Hat thrower's
- *  cards also come after every unfinished review and fix card of the same repo (D56), as in tools/card.py. */
+ *  cards also come after every unfinished review and fix card of the same repo (D56), only its own milestone
+ *  builder's (D106: fix cards for it, review cards from it), as in tools/card.py. */
 function cardUnmet(c, cards) {
   const after = [...(c.after || [])];
   const repo = (`-${c.id}-`.match(/-(pixel|game-research)-/) || [])[1];
   if (c.for.replace(/-\d+$/, '') === 'hat-thrower' && repo) {
-    for (const x of cards) if (new RegExp(`^(review|fix)-${repo}-`).test(x.id) && !after.includes(x.id)) after.push(x.id);
+    const who = cardBuilder(c.id, cards);
+    for (const x of cards) {
+      if (!new RegExp(`^(review|fix)-${repo}-`).test(x.id) || after.includes(x.id)) continue;
+      if (who && (x.id.startsWith('fix-') ? x.for : x.from) !== who) continue;
+      after.push(x.id);
+    }
   }
   return after.filter((a) => cards.some((x) => x.id === a && x.state !== 'done' && x.state !== 'dropped'));
 }
