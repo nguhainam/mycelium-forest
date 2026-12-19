@@ -789,6 +789,7 @@ async function loadAll(source) {
       const x = JSON.parse(content.get(f.path));
       if (f.path.endsWith('/mode.json')) Object.assign(local, { since: x.since, checked: x.checked || '' });
       else if (f.path.endsWith('/power.json')) local.power = x; // the Mac asleep or awake (tools/sleepwatch.py, D86)
+      else if (f.path.endsWith('/autostart.json')) local.autostart = x; // the overnight switch (tools/local.py, D108)
       else if (x && x.agent) local.agents[x.agent] = x;
     } catch { /* tools/check.py reports it */ }
   }
@@ -922,6 +923,7 @@ function noteState(n) {
   // A Start is the Mac runner's (D74): it starts the mushroom within a minute, or says why not.
   if ((n.fields || {}).kind === 'start') return { icon: '⏳', word: 'Waiting for the Mac to start it', cls: 'st-work' };
   if ((n.fields || {}).kind === 'stop') return { icon: '⏳', word: 'Waiting for the Mac to stop it', cls: 'st-work' };
+  if ((n.fields || {}).kind === 'autostart') return { icon: '⏳', word: 'Waiting for the Mac to switch it', cls: 'st-work' };
   return { icon: '⏳', word: 'Waiting for Honey fungus', cls: 'st-work' };
 }
 
@@ -1033,13 +1035,15 @@ function sendButton(label, collect) {
     try {
       const mailbox = direct(note.fields);
       // A Start goes to the runner on the Mac (D74): the label `mode` keeps Honey fungus away from it.
-      const toMac = ['start', 'stop'].includes(note.fields.kind);
+      const toMac = ['start', 'stop', 'autostart'].includes(note.fields.kind);
       const r = await sendNote(note.title, noteBody(note.fields), toMac ? ['mode'] : mailbox ? ['waiting'] : []);
       const who = handler(note.fields);
       const running = World.data && World.data.roster && (World.data.roster.sessions || {})[who];
       showBanner(r.demo ? 'Demo: the note is shown in the Spores under "From you", but nothing was sent.'
         : toMac
-          ? note.fields.kind === 'stop'
+          ? note.fields.kind === 'autostart'
+            ? `Sent as note #${r.number} to the Mac: it switches autostart ${note.fields.what} for ${agentLabel(note.fields.agent)} within about 30 seconds. The note shows how it went.`
+          : note.fields.kind === 'stop'
             ? `Sent as note #${r.number} to the Mac: it ${note.fields.what === 'end' ? 'ends' : 'interrupts'} ${agentLabel(note.fields.agent)} within about 30 seconds. The note shows how it went.`
             : `Sent as note #${r.number} to the Mac: it starts ${agentLabel(note.fields.agent)} there within about a minute. The note shows how it went.`
         : mailbox && (r.labels || []).includes('waiting')
@@ -1452,6 +1456,33 @@ function stopForm(id, data) {
   return [el('label', { text: 'What to do' }), what, testsRow, hint, words, send];
 }
 
+/** Autostart (D108): while the owner sleeps, the Mac starts this mushroom by itself when a card of its own is ready or
+ *  work is handed to it ("to <it>:"). On for some hours, then off by itself; the Mac publishes it in
+ *  state/local/autostart.json. */
+function autostartOf(id, data) {
+  const a = data && data.local && data.local.autostart;
+  if (!a || !(a.agents || []).includes(id) || !a.until) return null;
+  const until = new Date(a.until.replace(/Z$/, ':00Z'));
+  return Number.isNaN(until.getTime()) || until < new Date() ? null : until;
+}
+
+function autostartForm(id, data) {
+  const name = agentLabel(id);
+  const until = autostartOf(id, data);
+  const hours = el('select', { 'aria-label': 'For how long' },
+    ...[6, 12, 24].map((h) => el('option', { value: String(h), text: `${h} hours`, ...(h === 12 ? { selected: '' } : {}) })));
+  const what = until ? 'off' : 'on';
+  return [
+    el('p', { class: 'fine', text: until
+      ? `On until ${clock(until)}: the Mac starts ${name} by itself when a card of its own is ready or work is handed to it. It switches off by itself then.`
+      : `Off. Switch it on before you go to sleep: the Mac then starts ${name} by itself when a card of its own is ready or work is handed to it, so the mushrooms go on without your Start. It switches off by itself after the hours you pick.` }),
+    ...(until ? [] : [el('label', { text: 'For how long' }), hours]),
+    sendButton(until ? `Switch autostart off for ${name}` : `Autostart ${name}`, () => {
+      const fields = { kind: 'autostart', agent: id, what, hours: until ? '' : hours.value, text: '' };
+      return { title: noteTitle(fields, `autostart ${name} ${what}`), fields };
+    })];
+}
+
 /** The card a running mushroom holds: it has a session and a taken card, so a stopped turn can be told to go on. */
 function goOnCard(id, data) {
   const session = (data.roster.sessions || {})[id];
@@ -1498,6 +1529,7 @@ function agentActions(id, data) {
     Start: () => { const card = World.startCard; World.startCard = ''; return startForm(id, data, card); },
     ...(localRun(id, data) ? { Stop: () => stopForm(id, data) } : {}),
     ...(goOnCard(id, data) ? { 'Go on': () => goOnForm(id, data) } : {}),
+    ...(base !== 'honey-fungus' ? { [autostartOf(id, data) ? 'Autostart ✓' : 'Autostart']: () => autostartForm(id, data) } : {}),
     // A message is written in the chat above (chat.js, D75).
     Model: () => {
       const model = modelSelect(current);
@@ -1695,6 +1727,7 @@ function noteHeadline(n) {
   const short = (q) => { const t = (q || '').replace(/^\s*\d+[.)]\s*/, ''); return t.length > 70 ? `${t.slice(0, 68)}…` : t; };
   if (f.kind === 'start') return `Start ${agent}${f.task ? ` on ${f.task}` : ''}`;
   if (f.kind === 'stop') return `${f.what === 'end' ? 'End' : 'Interrupt'} ${agent}${f.tests === 'yes' ? ' and its test run' : ''}`;
+  if (f.kind === 'autostart') return `Autostart ${agent}: ${f.what === 'off' ? 'off' : `on for ${f.hours || 12} h`}`;
   if (f.kind === 'answer' && f.question === 'all') {
     const k = bundleBlocks(f.text || '').length;
     return `${k} answer${k === 1 ? '' : 's'} for ${agent}`;
