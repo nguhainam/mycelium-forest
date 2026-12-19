@@ -1056,6 +1056,11 @@ ul.asks { list-style: none; margin: 0 0 14px; padding: 0; display: grid; gap: 8p
 .check-more[open] > summary { margin-bottom: 2px; }
 .chat .check-slot { max-height: 40vh; overflow-y: auto; overscroll-behavior: contain; }
 @media (max-width: 640px) { .agent-panel .chat .check-slot { max-height: 150px; } }
+/* Details open: the card takes the chat's whole place (the owner, 2026-12-19); folding it brings the chat back. */
+.chat:has(.check-more[open]) > .chat-log, .chat:has(.check-more[open]) > .chat-newest { display: none; }
+.chat:has(.check-more[open]) > .check-slot { max-height: min(52vh, 460px); min-height: min(52vh, 460px); }
+.agent-panel > .chat:has(.check-more[open]) > .check-slot { flex: 1 1 0; min-height: 0; max-height: none; }
+.chat:has(.check-more[open]) > .check-slot > .check-bar { box-sizing: border-box; min-height: 100%; align-content: start; }
 .check-bar.compact { grid-template-columns: 1.1em auto 1fr; align-items: center; gap: 6px; padding: 0; background: none; border: 0; color: #b8a888; font-size: 0.66rem; }
 .check-bar.compact .check-meter { height: 5px; background: transparent; border-color: #7aa3b3; }
 .check-bar.compact .check-meter span { background: #7aa3b3; }
