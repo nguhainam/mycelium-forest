@@ -681,7 +681,8 @@ function cardBuilder(id, cards) {
 
 /** The After cards of a card that are not done yet (a card that no longer exists counts as done; D47). Hat thrower's
  *  cards also come after every unfinished review and fix card of the same repo (D56), only its own milestone
- *  builder's (D106: fix cards for it, review cards from it), as in tools/card.py. */
+ *  builder's (D106: fix cards for it, review cards from it), and of the fix cards only must-fix ones (D109), as in
+ *  tools/card.py. */
 function cardUnmet(c, cards) {
   const after = [...(c.after || [])];
   const repo = (`-${c.id}-`.match(/-(pixel|game-research)-/) || [])[1];
@@ -690,6 +691,7 @@ function cardUnmet(c, cards) {
     for (const x of cards) {
       if (!new RegExp(`^(review|fix)-${repo}-`).test(x.id) || after.includes(x.id)) continue;
       if (who && (x.id.startsWith('fix-') ? x.for : x.from) !== who) continue;
+      if (x.id.startsWith('fix-') && !/^must fix/i.test((x.parts.What || '').trim())) continue; // D109: should-fix does not hold it
       after.push(x.id);
     }
   }
