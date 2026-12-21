@@ -1286,6 +1286,9 @@ const ARCH_DEPTHS = [
   { id: 'deep', name: 'Deep', what: 'the whole map', turns: 150 },
 ];
 
+/** Oyster's deep dive review (D114): one run over the whole codebase, no depth to pick (tools/local.py's ARCH_DEPTHS["dive"]). */
+const DIVE = { id: 'dive', name: 'Deep dive', what: 'the whole codebase', turns: 400 };
+
 /** A token count in short words: 1234 → "1.2 k", 2345678 → "2.3 M". */
 function tokens(n) {
   return n >= 1e6 ? `${(n / 1e6).toFixed(1)} M` : n >= 1e3 ? `${Math.round(n / 1e3)} k` : String(n);
@@ -1306,7 +1309,7 @@ function archEstimate(depthId, data) {
     out.push(el('strong', { text: 'No run at this depth yet: ' }), 'the first one gives the estimate for next time.');
   }
   out.push(' The page cannot see how much of your plan is left: check /usage in the Claude app before you start. ' +
-    'If the depth\'s turns run out, Oyster gets one short turn to write up what it found.');
+    'If the turns run out, Oyster gets one short turn to write up what it found.');
   return out;
 }
 
@@ -1333,6 +1336,7 @@ function startForm(id, data, cardId) {
   }
   // Oyster's architecture review (D78): optional, at a depth the owner picks; the runner caps its turns.
   if (base === 'oyster') job.append(el('option', { value: 'arch', text: 'Architecture review (optional)' }));
+  if (base === 'oyster') job.append(el('option', { value: 'dive', text: 'Deep dive review (optional)' }));
   job.append(el('option', { value: 'new', text: 'Something else (write it below)' }));
   if (cardId && jobs.some((c) => c.id === cardId)) job.value = cardId;
   const model = modelSelect(data.roster.models[base]);
@@ -1340,7 +1344,8 @@ function startForm(id, data, cardId) {
   const depth = el('select', { 'aria-label': 'Depth' },
     ...ARCH_DEPTHS.map((d) => el('option', { value: d.id, text: `${d.name} · ${d.what} · ${d.turns} turns` })));
   const estimate = el('p', { class: 'fine estimate' });
-  const archBox = el('div', { class: 'arch-box', hidden: '' }, el('label', { text: 'Depth' }), depth, estimate);
+  const depthLabel = el('label', { text: 'Depth' });
+  const archBox = el('div', { class: 'arch-box', hidden: '' }, depthLabel, depth, estimate);
   let archModelSet = false;
   const card = () => data.cards.find((c) => c.id === job.value) || null;
   /** Who starts: the card's holder, or the one it is for. A card meant for one numbered mushroom (Oyster's fix cards
@@ -1359,13 +1364,16 @@ function startForm(id, data, cardId) {
   // Already running (and not Honey fungus): the button gives it the job in its mailbox instead (D44). Every mushroom
   // runs on the Mac (D74): the runner there starts it.
   const runs = () => !self && Boolean(localRun(who(), data));
-  const startLabel = () => job.value === 'arch' ? 'Start the review' : runs() ? `Give it to ${agentLabel(who())}` : `Start ${agentLabel(who())}`;
+  const startLabel = () => job.value === 'arch' || job.value === 'dive' ? 'Start the review' : runs() ? `Give it to ${agentLabel(who())}` : `Start ${agentLabel(who())}`;
   const update = () => {
-    const arch = job.value === 'arch';
+    const dive = job.value === 'dive';
+    const arch = job.value === 'arch' || dive;
     archBox.hidden = !arch;
+    depth.hidden = dive;
+    depthLabel.hidden = dive;
     if (arch && !archModelSet) { model.value = 'claude-fable-5-2'; archModelSet = true; }
-    if (arch) estimate.replaceChildren(...archEstimate(depth.value, data));
-    words.placeholder = arch ? 'An area to look at, or anything to add (optional)' : 'What to do, or anything to add (optional for a card)';
+    if (arch) estimate.replaceChildren(...(dive ? [el('strong', { text: 'One run over the whole codebase, up to 400 turns: ' }), 'far more than a Deep architecture review. The result is one card for Turkey tail with everything to act on. '] : []), ...archEstimate(dive ? 'dive' : depth.value, data));
+    words.placeholder = arch ? (dive ? 'Anything to look at first, or to add (optional)' : 'An area to look at, or anything to add (optional)') : 'What to do, or anything to add (optional for a card)';
     const c = card();
     waits.replaceChildren();
     if (c && c.parts['Wait for']) waits.append(el('strong', { text: 'Waits for: ' }), rich(c.parts['Wait for'].replace(/\s+/g, ' ')), ' Start it only once that is done.');
@@ -1385,10 +1393,10 @@ function startForm(id, data, cardId) {
   const send = sendButton(startLabel(), () => {
     const text = words.value.trim();
     if (job.value === 'new' && !text) throw new Error('Write what the job is.');
-    if (job.value === 'arch') {
-      const d = ARCH_DEPTHS.find((x) => x.id === depth.value) || ARCH_DEPTHS[0];
+    if (job.value === 'arch' || job.value === 'dive') {
+      const d = job.value === 'dive' ? DIVE : ARCH_DEPTHS.find((x) => x.id === depth.value) || ARCH_DEPTHS[0];
       const fields = { kind: 'start', agent: who(), task: 'arch', depth: d.id, model: model.value, text };
-      return { title: noteTitle(fields, `start Oyster (architecture review, ${d.name.toLowerCase()}, ${modelName(model.value)})`), fields };
+      return { title: noteTitle(fields, `start Oyster (${d.id === 'dive' ? 'deep dive review' : `architecture review, ${d.name.toLowerCase()}`}, ${modelName(model.value)})`), fields };
     }
     if (runs()) {
       const words2 = job.value === 'new'
