@@ -32,7 +32,7 @@ const INFO_MAC = {
   'hat-thrower': ['Takes the lock: measures speed', 'st-work'],
   'lions-mane': ['Never', 'st-rest'],
   'fly-agaric': ['Never', 'st-rest'],
-  'veiled-lady': ['Takes the lock: draws the UI kit', 'st-work'],
+  'veiled-lady': ['Only to test a kit in pixel', 'st-needs'],
 };
 
 const INFO_STATES = {
@@ -102,7 +102,7 @@ function openInfo() {
         el('p', { class: 'mac' }, 'Mac: ', el('span', { class: `badge ${cls}`, text: mac })))));
   }
   box.append(infoSection('The mushrooms', roles,
-    el('p', { class: 'fine', text: 'Every mushroom runs on the Mac (D74): the runner there starts each one when you press Start. Only heavy jobs take the Mac lock, one at a time: Turkey tail (to build and test pixel), Hat thrower (to measure speed), Veiled lady (to draw the UI kit) and Oyster (only for the bigger test runs). pixel\'s tests open real app windows on macOS, so the Mac must be on power, awake and unlocked.' })));
+    el('p', { class: 'fine', text: 'Every mushroom runs on the Mac (D74): the runner there starts each one when you press Start. Only heavy jobs take the Mac lock, one at a time: Turkey tail (to build and test pixel), Hat thrower (to measure speed), Oyster (only for the bigger test runs) and Veiled lady (only to test a kit in pixel; it draws kits without waiting, D117). pixel\'s tests open real app windows on macOS, so the Mac must be on power, awake and unlocked.' })));
 
   const states = el('dl', { class: 'states' });
   for (const [key, meaning] of Object.entries(INFO_STATES)) {
