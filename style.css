@@ -1084,8 +1084,9 @@ ul.asks { list-style: none; margin: 0 0 14px; padding: 0; display: grid; gap: 8p
 
 /* ---- A mushroom's window on a phone (the owner, 2026-12-18): smaller, from near the top, all of it on one screen;
    the chat takes the room that is left and scrolls inside. Other windows keep their look. */
-@media (max-width: 640px) {
-  .dlg:has(.agent-panel) { height: calc(100dvh - 10px); max-height: none; }
+/* The same on a desktop (the owner, 2026-12-21): the compact look for every width; the window is as high as the screen. */
+.dlg:has(.agent-panel) { height: min(calc(100dvh - 32px), 900px); max-height: none; }
+@media (max-width: 640px) { .dlg:has(.agent-panel) { height: calc(100dvh - 10px); } }
   .dlg:has(.agent-panel) .dlg-head { gap: 8px; padding: 5px 8px; border-bottom-width: 2px; }
   .dlg:has(.agent-panel) .dlg-head h2 { font-size: 0.78rem; line-height: 1.25; }
   .dlg:has(.agent-panel) .dlg-pic .portrait { width: 34px; padding: 2px; border-width: 2px; }
@@ -1133,7 +1134,6 @@ ul.asks { list-style: none; margin: 0 0 14px; padding: 0; display: grid; gap: 8p
   .agent-panel .need .choice { min-width: 34px; font-size: 0.85rem; }
   .agent-panel .need button.send { padding: 5px 12px; font-size: 0.85rem; }
   .agent-panel .need-group { gap: 6px; }
-}
 
 /* ---- A mushroom's last report (the owner, 2026-12-18): each part under its own small label, sentences joined
    again, the report's "- " lines as lists (reportText in app.js). */
