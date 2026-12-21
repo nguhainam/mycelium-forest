@@ -806,24 +806,31 @@ function layoutWorld() {
   requestAnimationFrame(drawBackgroundStatic);
 }
 
-function drawBackgroundStatic() {
-  const world = $('world');
-  const bg = $('bg');
-  const W = Math.ceil(world.clientWidth / WORLD_SCALE);
-  const H = Math.ceil(world.scrollHeight / WORLD_SCALE);
-  bg.width = W;
-  bg.height = H;
-  bg.style.width = `${W * WORLD_SCALE}px`;
-  bg.style.height = `${H * WORLD_SCALE}px`;
+/** Where everything that the background is drawn around stands: the page's size, the plates' row and the rooms. */
+function backgroundFit() {
+  const wr = $('world').getBoundingClientRect();
+  const at = (n) => { const q = n.getBoundingClientRect(); return [q.left - wr.left, q.top - wr.top, q.width].map(Math.round); };
+  return [Math.round(wr.width), Math.round(wr.height), at($('surface')), ...World.rooms.map((r) => at(r.el))].join(' ');
+}
+
+/** Draws the background again when something moved since it was drawn, so no thread runs through a box: a scrollbar that
+ *  appears after the loading screen moves every room, and a box that grows with live text pushes the next row down.
+ *  Not behind an open window, which hides the scrollbar for a while: closing it asks again. */
+function fitBackground() {
+  if (!World.bgStatic || document.body.classList.contains('dlg-open')) return;
+  if (backgroundFit() !== World.bgFit) drawBackgroundStatic();
+}
+
+/** The landscape without the threads: sky, moon, hills, tree, grass and soil. Kept (World.land) while only the page's
+ *  length changes, because drawing it takes long; drawn with some soil to spare below. */
+function drawLand(W, H, groundY, tod, tx, odd, sy) {
+  const key = [W, groundY, tod, tx, odd, sy].join(' ');
+  if (World.land && World.landKey === key && World.land.height >= H) return World.land;
   const c = document.createElement('canvas');
   c.width = W;
-  c.height = H;
+  c.height = H = H + 100;
   const g = c.getContext('2d');
-  const tod = timeOfDay();
   const sky = SKIES[tod];
-  const wr = world.getBoundingClientRect();
-  const surface = $('surface').getBoundingClientRect();
-  const groundY = Math.round((surface.bottom - wr.top) / WORLD_SCALE);
   const r = rng('forest');
 
   // Sky in bands, with dithered edges between them.
@@ -839,9 +846,7 @@ function drawBackgroundStatic() {
     for (let i = 0; i < W / 4; i++) px(g, Math.floor(r() * W), Math.floor(r() * groundY * 0.7), r() > 0.8 ? '#fff6d8' : '#9fb0d8');
   }
   // Sun or moon: at the top of the sky, above the star path (the owner, 2026-12-12: not overlapping it).
-  const skyBox = $('sky') ? $('sky').getBoundingClientRect() : null;
   const sx = Math.round(W * 0.82);
-  const sy = skyBox ? Math.round((skyBox.top - wr.top + 22) / WORLD_SCALE) : Math.round(groundY * 0.22);
   const sun = tod === 'night' ? '#efe8d0' : tod === 'day' ? '#fff3b0' : '#ffd08a';
   for (let y = -5; y <= 5; y++) for (let x = -5; x <= 5; x++) if (x * x + y * y <= 25) px(g, sx + x, sy + y, sun);
   if (tod === 'night') for (let y = -5; y <= 5; y++) for (let x = -5; x <= 5; x++) if ((x - 2) ** 2 + (y + 1) ** 2 <= 16) px(g, sx + x, sy + y, sky.top);
@@ -858,12 +863,6 @@ function drawBackgroundStatic() {
     for (let j = 0; j < 7; j++) px(g, x - Math.floor(j / 2), base - 7 + j, sky.hill2, 1 + Math.floor(j / 2) * 2, 1);
   }
   // The Mother Tree (the owner). No roots drawn below it (the owner, 2026-12-13): the mycelium threads start there.
-  const tree = $('tree').getBoundingClientRect();
-  // The trunk is drawn centred on the plate, which stays exactly between the Spores and the Mac (the owner,
-  // 2026-12-13: symmetrical): 7 world pixels wide when the centre falls near a pixel's middle, else 6.
-  const cx = (tree.left + tree.width / 2 - wr.left) / WORLD_SCALE;
-  const odd = cx - Math.floor(cx) >= 0.25 && cx - Math.floor(cx) < 0.75;
-  const tx = odd ? Math.floor(cx) : Math.round(cx);
   const leaf = tod === 'night' ? ['#1f3a2a', '#2c4d36', '#3b6244'] : ['#3d6b2f', '#4f8a3a', '#6fae4a'];
   px(g, tx - 3, groundY - 26, '#5a3c26', odd ? 7 : 6, 26);
   px(g, tx - 1, groundY - 26, '#7a5536', 2, 26);
@@ -887,26 +886,68 @@ function drawBackgroundStatic() {
   // Soil: darker the deeper, with stones.
   const deep = H - groundY;
   const soil = ['#6b4a2f', '#5e4029', '#513723', '#442e1e', '#382619', '#2c1e14'];
+  const shade = 450; // the darkest band's depth: fixed, so the bands stay put when the page gets longer
   for (let y = groundY + 2; y < H; y++) {
-    const tt = (y - groundY) / deep;
+    const tt = (y - groundY) / shade;
     const band = Math.min(soil.length - 1, Math.floor(tt * soil.length));
+    if (band === soil.length - 1) { px(g, 0, y, soil[band], W, 1); continue; }
     for (let x = 0; x < W; x++) {
       const next = Math.min(soil.length - 1, band + 1);
       px(g, x, y, soil[dither(x, y, tt * soil.length - band) ? next : band]);
     }
   }
-  for (let i = 0; i < (W * deep) / 300; i++) {
-    const x = Math.floor(r() * W);
-    const y = groundY + 4 + Math.floor(r() * deep);
-    const w = 1 + Math.floor(r() * 3);
-    px(g, x, y, r() > 0.5 ? '#7a5a3e' : '#2a1c13', w, Math.max(1, w - 1));
+  // Layer by layer, each with its own dice: a page that gets longer adds stones below and leaves the others in place.
+  for (let top = 0; top < deep; top += 20) {
+    const dice = rng(`stones ${top}`);
+    for (let i = 0; i < W / 15; i++) {
+      const x = Math.floor(dice() * W);
+      const y = groundY + 4 + top + Math.floor(dice() * 20);
+      const w = 1 + Math.floor(dice() * 3);
+      px(g, x, y, dice() > 0.5 ? '#7a5a3e' : '#2a1c13', w, Math.max(1, w - 1));
+    }
   }
+  World.land = c;
+  World.landKey = key;
+  return c;
+}
+
+function drawBackgroundStatic() {
+  World.bgFit = backgroundFit();
+  const world = $('world');
+  const bg = $('bg');
+  const W = Math.ceil(world.clientWidth / WORLD_SCALE);
+  const H = Math.ceil(world.clientHeight / WORLD_SCALE); // not scrollHeight: the old background would keep it tall
+  bg.width = W;
+  bg.height = H;
+  bg.style.width = `${W * WORLD_SCALE}px`;
+  bg.style.height = `${H * WORLD_SCALE}px`;
+  const tod = timeOfDay();
+  const wr = world.getBoundingClientRect();
+  const surface = $('surface').getBoundingClientRect();
+  const groundY = Math.round((surface.bottom - wr.top) / WORLD_SCALE);
+  const deep = H - groundY;
+  const r = rng('spores');
+  const skyBox = $('sky') ? $('sky').getBoundingClientRect() : null;
+  const sy = skyBox ? Math.round((skyBox.top - wr.top + 22) / WORLD_SCALE) : Math.round(groundY * 0.22);
+  const tree = $('tree').getBoundingClientRect();
+  // The trunk is drawn centred on the plate, which stays exactly between the Spores and the Mac (the owner,
+  // 2026-12-13: symmetrical): 7 world pixels wide when the centre falls near a pixel's middle, else 6.
+  const cx = (tree.left + tree.width / 2 - wr.left) / WORLD_SCALE;
+  const odd = cx - Math.floor(cx) >= 0.25 && cx - Math.floor(cx) < 0.75;
+  const tx = odd ? Math.floor(cx) : Math.round(cx);
+  const c = document.createElement('canvas');
+  c.width = W;
+  c.height = H;
+  const g = c.getContext('2d');
+  g.drawImage(drawLand(W, H, groundY, tod, tx, odd, sy), 0, 0);
   // Mycelium threads, routed only through the gaps between chambers so they never cross a name or a line of text:
   // a trunk from the Mother Tree into the hub, the surface objects joining the trunk in the strip of soil under the
   // surface, and from the hub sideways, down the gaps between columns, along the gap above each chamber's row, and
   // into the chamber's roof. Threads to the same side share their path, like the branches of one root.
   World.threads = [];
   const W_ = (v) => Math.round((v - wr.left) / WORLD_SCALE);
+  // The middle of the gap from a to b, for a thread two world pixels wide (as it is while it carries nutrients).
+  const mid = (a, b) => Math.round(((a + b) / 2 - wr.left) / WORLD_SCALE - 1);
   const H_ = (v) => Math.round((v - wr.top) / WORLD_SCALE);
   const hubRoom = World.rooms.find((rm) => rm.props === 'honey-fungus');
   if (hubRoom) {
@@ -930,8 +971,8 @@ function drawBackgroundStatic() {
         .map((rm) => rm.el.getBoundingClientRect())
         .filter((q) => Math.abs(q.top - hubCell.top) < 4 && (side < 0 ? q.right <= hubCell.left : q.left >= hubCell.right))
         .sort((p1, p2) => (side < 0 ? p2.right - p1.right : p1.left - p2.left))[0];
-      if (next) return W_(side < 0 ? (next.right + hubCell.left) / 2 : (hubCell.right + next.left) / 2);
-      return side < 0 ? Math.max(1, W_(hubCell.left) - 2) : Math.min(W_(wr.right) - 2, W_(hubCell.right) + 1);
+      if (next) return side < 0 ? mid(next.right, hubCell.left) : mid(hubCell.right, next.left);
+      return side < 0 ? Math.max(0, W_(hubCell.left) - 3) : Math.min(W_(wr.right) - 2, W_(hubCell.right) + 1);
     };
     const rows = []; // the rows of rooms, from the top, each with its rooms' boxes from the left
     for (const q of World.rooms.map((rm) => rm.el.getBoundingClientRect()).sort((p1, p2) => p1.top - p2.top || p1.left - p2.left)) {
@@ -946,8 +987,8 @@ function drawBackgroundStatic() {
       const q = row.boxes[over];
       const before = row.boxes[over - 1];
       const after = row.boxes[over + 1];
-      const left = before ? W_((before.right + q.left) / 2) : W_(q.left) - 4;
-      const right = after ? W_((q.right + after.left) / 2) : W_(q.right) + 3;
+      const left = before ? mid(before.right, q.left) : W_(q.left) - 4;
+      const right = after ? mid(q.right, after.left) : W_(q.right) + 3;
       return x - left <= right - x ? left : right;
     };
     for (const rm of World.rooms) {
@@ -981,9 +1022,11 @@ function drawBackgroundStatic() {
       if (busy) px(g, p.x + 1, p.y, '#d8ccb0');
     }
   }
+  const same = World.bgStatic && World.bgStatic.width === W && World.groundY === groundY && World.tod === tod;
   World.bgStatic = c;
   World.groundY = groundY;
   World.tod = tod;
+  if (same) { drawBackground(); return; } // the fireflies and spores go on where they are
   World.fireflies = Array.from({ length: tod === 'night' ? 14 : 0 }, () => ({ x: r() * W, y: groundY - 4 - r() * 30, p: r() * 6.28 }));
   World.spores = Array.from({ length: Math.floor(W / 20) }, () => ({ x: r() * W, y: groundY + 6 + r() * (deep - 10), p: r() * 6.28 }));
   drawBackground();
@@ -1058,6 +1101,10 @@ function start() {
   frame();
   if (!REDUCED_MOTION) World.timer = setInterval(() => { if (!document.hidden) frame(); }, 160);
 }
+
+const roomsMoved = new ResizeObserver(fitBackground);
+roomsMoved.observe($('world'));
+roomsMoved.observe($('chambers'));
 
 let resizeTimer = null;
 window.addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(layoutWorld, 150); });
@@ -1137,6 +1184,7 @@ function closeDialog(byBack) {
   dlg.hidden = true;
   World.redraw = null;
   document.body.classList.remove('dlg-open');
+  fitBackground();
   const body = $('dlg-body');
   for (const n of [...body.children]) if (n.dataset.home) $(n.dataset.home).append(n); else n.remove();
   if (World.opener && document.contains(World.opener)) World.opener.focus();

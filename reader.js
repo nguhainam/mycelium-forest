@@ -238,7 +238,7 @@ function closeReader(byBack) {
   box.hidden = true;
   Reader.stack = [];
   Reader.current = null;
-  if ($('dlg').hidden) document.body.classList.remove('dlg-open');
+  if ($('dlg').hidden) { document.body.classList.remove('dlg-open'); fitBackground(); }
   if (Reader.opener && document.contains(Reader.opener)) Reader.opener.focus();
   return true;
 }
