@@ -933,6 +933,23 @@ function drawBackgroundStatic() {
       if (next) return W_(side < 0 ? (next.right + hubCell.left) / 2 : (hubCell.right + next.left) / 2);
       return side < 0 ? Math.max(1, W_(hubCell.left) - 2) : Math.min(W_(wr.right) - 2, W_(hubCell.right) + 1);
     };
+    const rows = []; // the rows of rooms, from the top, each with its rooms' boxes from the left
+    for (const q of World.rooms.map((rm) => rm.el.getBoundingClientRect()).sort((p1, p2) => p1.top - p2.top || p1.left - p2.left)) {
+      const row = rows[rows.length - 1];
+      if (row && Math.abs(row.top - q.top) < 4) row.boxes.push(q);
+      else rows.push({ top: q.top, boxes: [q] });
+    }
+    /** Where a thread at x can pass a row: x itself between two rooms or beside them, else the nearest gap. */
+    const gapIn = (row, x) => {
+      const over = row.boxes.findIndex((q) => x >= W_(q.left) && x <= W_(q.right));
+      if (over < 0) return x;
+      const q = row.boxes[over];
+      const before = row.boxes[over - 1];
+      const after = row.boxes[over + 1];
+      const left = before ? W_((before.right + q.left) / 2) : W_(q.left) - 4;
+      const right = after ? W_((q.right + after.left) / 2) : W_(q.right) + 3;
+      return x - left <= right - x ? left : right;
+    };
     for (const rm of World.rooms) {
       if (rm === hubRoom) continue;
       const cell = rm.el.getBoundingClientRect();
@@ -943,9 +960,16 @@ function drawBackgroundStatic() {
         pts = [hub, c]; // the same row: straight across the gap between them
       } else {
         const side = c.x > hub.x + 4 ? 1 : -1;
-        const x = lane(side);
+        let x = lane(side);
         const y = H_(cell.top) - 3;
-        pts = [hub, { x, y: hub.y }, { x, y }, { x: c.x, y }, c];
+        pts = [hub, { x, y: hub.y }];
+        // Down past the rows in between: a row that stands in the middle has its gaps elsewhere, so step across above it.
+        for (const row of rows.filter((q) => q.top > hubCell.top + 4 && q.top < cell.top - 4)) {
+          const to = gapIn(row, x);
+          if (to !== x) pts.push({ x, y: H_(row.top) - 3 }, { x: to, y: H_(row.top) - 3 });
+          x = to;
+        }
+        pts.push({ x, y }, { x: c.x, y }, c);
       }
       World.threads.push({ id: rm.id, pts: path(pts) });
     }
