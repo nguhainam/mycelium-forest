@@ -1,4 +1,4 @@
-// The six mushroom characters, drawn in code as pixel art (no image files). Each character is built from simple
+// The seven mushroom characters, drawn in code as pixel art (no image files). Each character is built from simple
 // shapes into a 24 × 26 pixel buffer, outlined automatically, and given a face. Poses: standing, blinking, bobbing,
 // arms up (working) and asleep. Shared by the forest (world.js) and the small icons in lists (app.js).
 'use strict';
@@ -15,6 +15,7 @@ const PALETTES = {
   oyster: { cap: '#a5805c', capShade: '#74553b', gill: '#ecdfca', body: '#efe7da', bodyShade: '#c9b9a2', glasses: '#7fbde3' },
   'hat-thrower': { body: '#cdeee6', bodyShade: '#93cfc2', shine: '#ffffff', hat: '#1d1a1f', hatShine: '#5c5866' },
   'lions-mane': { mane: '#f5ecd6', maneShade: '#dccaa4', maneDeep: '#bba47c', body: '#f3e9d4', bodyShade: '#d3c09c' },
+  'veiled-lady': { cap: '#7d6a3c', capShade: '#574826', capPit: '#a89257', lace: '#fffaf0', laceShade: '#e3cdb8', hole: '#c99f8f', body: '#f7e9dc', bodyShade: '#dcc2ae' },
 };
 
 /** A pixel buffer: colour strings or null, with a few shape helpers. */
@@ -184,8 +185,31 @@ const BUILD = {
     px.outline(INK);
     face(px, pal, { ...o, eyes: [9, 14], eyeY: 17 });
   },
-
-
+  'veiled-lady'(px, pal, o) {
+    // A slim stalk under a small pitted cap; round it hangs a wide bell of lace, a net with holes.
+    px.rect(8, 7, 8, 16, pal.body);
+    px.rect(14, 7, 2, 16, pal.bodyShade);
+    const half = [5, 7, 8, 9, 9, 10, 10, 10]; // the skirt's half width, line by line from the top
+    half.forEach((h, i) => {
+      const y = 15 + i;
+      for (let x = 12 - h; x < 12 + h; x++) {
+        const side = x < 12 ? 11 - x : x - 12; // distance from the middle, the same on both sides
+        const hole = i > 0 && i < 7 && side < h - 1 && (i % 2 ? side % 3 === 1 : side % 3 === 2 && i % 4 === 2);
+        px.set(x, y, hole ? pal.hole : x > 11 + h - 2 ? pal.laceShade : pal.lace);
+      }
+    });
+    for (let d = 1; d < 10; d += 3) for (const x of [11 - d, 12 + d]) { px.set(x, 23, pal.lace); px.set(x < 12 ? x - 1 : x + 1, 23, pal.lace); }
+    // Arms out of the lace: at its sides, or up when working.
+    for (const [x, up] of [[2, 1], [20, 22]]) {
+      if (o.armsUp) { px.rect(x, 14, 2, 3, pal.body); px.rect(up, 12, 2, 2, pal.body); } else px.rect(x, 17, 2, 3, pal.body);
+    }
+    // The cap: a small bell with pits.
+    px.ellipse(12, 7, 5.5, 5.5, (x, y, dx) => (dx > 0.5 ? pal.capShade : pal.cap), (x, y) => y < 7);
+    px.rect(7, 7, 10, 1, pal.capShade);
+    for (const [x, y] of [[9, 4], [12, 3], [14, 5], [11, 6], [8, 6]]) px.set(x, y, pal.capPit);
+    px.outline(INK);
+    face(px, pal, { ...o, eyes: [9, 14], eyeY: 10 });
+  },
 };
 
 const charCache = new Map();

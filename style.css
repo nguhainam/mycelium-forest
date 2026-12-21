@@ -36,19 +36,21 @@ button, input, textarea, select { font: inherit; font-size: 16px; }
 
 .world { position: relative; min-height: 100vh; overflow: hidden; transition: opacity 0.4s ease-out; }
 
-/* The loading screen (app.js, hideLoading): the six mushrooms hop in turn; then it fades out as the page fades in. */
+/* The loading screen (app.js, hideLoading): the seven mushrooms hop in turn; then it fades out as the page fades in. */
 body.booting { overflow: hidden; }
 body.booting .world { opacity: 0; }
 .loading { position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; align-items: center;
   justify-content: center; gap: 22px; background: #2c1e14; transition: opacity 0.4s ease-out; }
 .loading.gone { opacity: 0; pointer-events: none; }
 .loading-row { display: flex; align-items: flex-end; gap: 8px; }
+@media (max-width: 420px) { .loading-row { gap: 2px; } .loading-row canvas { width: 40px; height: auto; } }
 .loading-row canvas { width: 48px; height: 52px; animation: hop 1.1s ease-in-out infinite; }
 .loading-row canvas:nth-child(2) { animation-delay: 0.12s; }
 .loading-row canvas:nth-child(3) { animation-delay: 0.24s; }
 .loading-row canvas:nth-child(4) { animation-delay: 0.36s; }
 .loading-row canvas:nth-child(5) { animation-delay: 0.48s; }
 .loading-row canvas:nth-child(6) { animation-delay: 0.6s; }
+.loading-row canvas:nth-child(7) { animation-delay: 0.72s; }
 .loading-text { margin: 0; font: 0.85rem/1.3 var(--pixel); color: #e0d2b4; letter-spacing: 0.06em; }
 @keyframes hop { 0%, 50%, 100% { transform: translateY(0); } 25% { transform: translateY(-10px); } }
 @media (min-width: 600px) {
@@ -154,6 +156,7 @@ body.booting .world { opacity: 0; }
   max-width: 1100px;
   margin: 0 auto;
 }
+.chambers > .cell[data-agent="veiled-lady"] { grid-column: 2; } /* the seventh, alone in its row: in the middle */
 .chambers.deep { grid-template-columns: repeat(3, minmax(0, 1fr)); max-width: 1100px; margin-top: 64px; }
 
 /* How it works (D57, flow.js): boxes joined by arrows, the owner's steps in orange. */
@@ -483,6 +486,7 @@ p.a-q, p.a-a { margin: 0; }
 @media (max-width: 640px) {
   .chambers { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px 8px; }
   .cell.hub { grid-column: 1 / -1; order: -1; }
+  .chambers > .cell[data-agent="veiled-lady"] { grid-column: auto; }
   .surface { height: 220px; }
   .plate.small { flex-direction: column; gap: 3px; padding: 4px 6px; }
   /* Further out on a phone, so the three plates of one width keep equal gaps and the same distance to the edges. */
@@ -1170,4 +1174,67 @@ ul.asks { list-style: none; margin: 0 0 14px; padding: 0; display: grid; gap: 8p
   .dlg:not(:has(.agent-panel)) .dlg-body { zoom: 0.88; padding: 8px 10px 12px; }
   .dlg.reader .reader-where { font-size: 0.66rem; }
   .dlg.reader .reader-github { font-size: 0.72rem; }
+}
+
+/* ---- Veiled lady's window (D115, kits.js): the whole screen; the kits, the chosen one, and its chat. */
+.dlg-backdrop:has(.studio) { padding: 0; }
+.dlg.dlg:has(.studio) { width: 100%; height: 100dvh; max-height: none; border: 0; box-shadow: none; }
+.dlg.dlg:has(.studio) .dlg-body { padding: 0; overflow: hidden; zoom: 1; }
+.studio { flex: 1; min-height: 0; display: grid; grid-template-columns: 270px minmax(0, 1fr) minmax(320px, 400px); }
+.studio-tabs { display: none; }
+.studio > section { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.kits-list { padding: 12px; background: #ead9b0; border-right: 3px solid #c9a66b; }
+.kits-list ul { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 8px; }
+.kits-list button.send { width: 100%; }
+.kit-row { background: var(--card); border: 2px solid var(--line); }
+.kit-row.on { border-color: var(--moss); box-shadow: inset 4px 0 0 var(--moss); }
+.dlg button.kit-open { display: grid; gap: 6px; width: 100%; padding: 8px 10px; border: 0; background: none; text-align: left; font: inherit; }
+.kit-words { display: grid; gap: 2px; justify-items: start; min-width: 0; }
+.kit-words strong { overflow-wrap: anywhere; line-height: 1.25; }
+.kit-words .when { color: var(--muted); font-size: 0.75rem; }
+.kit-open .kit-pic { height: 84px; overflow: hidden; border: 1px solid var(--line); }
+.kit-img.thumb { width: 170%; max-width: none; }
+.kit-acts { display: flex; gap: 6px; padding: 0 10px 8px; }
+.kit-form { padding: 8px 10px 10px; border-top: 2px dashed var(--line); display: grid; gap: 8px; }
+.kit-form p, .kit-waits { margin: 0; }
+.kit-waits { padding: 0 10px 8px; }
+.kit-form input { width: 100%; box-sizing: border-box; padding: 6px 8px; font: inherit; font-size: 1rem; border: 2px solid var(--wood-dark); background: #fffaf0; color: var(--ink); }
+.kit-view { padding: 0 18px 28px; }
+.kit-head { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin: 0 -18px; padding: 10px 18px; background: #f6ecd2; border-bottom: 2px solid var(--line); }
+.kit-head h3 { margin: 0; font-size: 1.15rem; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; overflow-wrap: anywhere; }
+.kit-tools { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; }
+.kit-tools select { width: 220px; padding: 5px 8px; font: inherit; border: 2px solid var(--wood-dark); background: var(--card); color: var(--ink); }
+.kit-looks { display: flex; }
+.kit-looks button + button { border-left: 0; }
+.dlg .kit-looks button[aria-pressed="true"] { background: var(--moss); color: #fff; }
+.kit-about { display: grid; gap: 6px; margin: 12px 0 4px; }
+.kit-about p, .kit-changes { margin: 0; }
+.kit-changes { padding-left: 1.2em; }
+.kit-warn { padding: 5px 9px; background: var(--needs-bg); border-left: 4px solid var(--needs); }
+.kit-view h4 { margin: 20px 0 6px; font-size: 1rem; }
+.kit-part.two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
+.kit-part.two:has(.full) { grid-template-columns: minmax(0, 1fr); }
+.kit-view figure { margin: 0; min-width: 0; }
+.kit-view figcaption { margin: 0 0 4px; font-size: 0.8rem; color: var(--muted); }
+.dlg button.kit-zoom { display: block; width: 100%; padding: 0; border: 1px solid var(--line); background: none; cursor: zoom-in; }
+.kit-view figure.full { overflow-x: auto; }
+.dlg figure.full button.kit-zoom { width: max-content; cursor: zoom-out; }
+.kit-view figure.full .kit-img { width: auto; max-width: none; }
+.kit-pic { display: block; min-height: 60px; }
+.kit-pic.loading { background: var(--rest-bg); }
+.kit-pic.loading .kit-img { visibility: hidden; }
+.kit-img { display: block; width: 100%; height: auto; }
+.kit-fail { display: block; padding: 10px; font-size: 0.85rem; }
+.kit-empty { margin: 60px 0; text-align: center; color: var(--muted); }
+.studio-side { display: flex; flex-direction: column; padding: 6px 8px 8px; border-left: 3px solid #c9a66b; }
+.studio .chat-about { margin: 0; font-weight: 600; }
+@media (max-width: 1000px) {
+  .studio { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  .studio-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; padding: 6px 8px; background: #ead9b0; border-bottom: 2px solid #c9a66b; }
+  .studio-tabs button { font: 700 0.82rem var(--pixel); }
+  .dlg .studio-tabs button[aria-pressed="true"] { background: var(--moss); color: #fff; }
+  .studio > section { display: none; border: 0; }
+  .studio[data-tab="list"] > .kits-list, .studio[data-tab="kit"] > .kit-view { display: block; }
+  .studio[data-tab="chat"] > .studio-side { display: flex; }
+  .kit-part.two { grid-template-columns: minmax(0, 1fr); }
 }

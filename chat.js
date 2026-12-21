@@ -186,6 +186,7 @@ function chatMessages(id, data) {
       const words = f.kind === 'start' ? `Start${f.task ? ` with ${f.task}` : ''}${f.text ? `: ${f.text}` : ''}`
         : f.kind === 'stop' ? `✋ ${f.what === 'end' ? 'End' : 'Interrupt'}${f.tests === 'yes' ? ' (and its test run)' : ''}${f.text ? `: ${f.text}` : ''}`
         : f.kind === 'autostart' ? `⟳ Autostart ${f.what === 'off' ? 'off' : `on for ${f.hours || 12} h`}`
+        : f.kind === 'kit' ? (f.what === 'delete' ? '🗑 Delete the kit' : `✎ Rename the kit to "${f.name}"`)
         : f.kind === 'model' ? `Model: ${f.model}` : f.text || x.title.replace(/^note( for [^:]+)?: /, '');
       out.push({ t: x.created.getTime(), who: 'me', text: words, note: x, root: n, state: threadState(n, notes) });
       for (const r of x.replies || []) {
@@ -341,7 +342,8 @@ function chatSend(id, data) {
     btn.disabled = true;
     btn.textContent = 'Sending…';
     try {
-      const fields = { kind: 'message', agent: id, text };
+      const about = typeof chatKit === 'function' ? chatKit(id) : null; // Veiled lady: the kit you look at (kits.js)
+      const fields = { kind: 'message', agent: id, ...(about ? { kit: about.id } : {}), text };
       const honey = agentInfo(id).id === 'honey-fungus';
       const r = await sendNote(noteTitle(fields, `message: ${text.slice(0, 40)}`), noteBody(fields), honey ? [] : ['waiting']);
       words.value = '';
@@ -359,7 +361,8 @@ function chatSend(id, data) {
   btn.addEventListener('click', send);
   // Cmd+Enter or Ctrl+Enter sends; Enter alone makes a new line (a message can have several).
   words.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' && (ev.metaKey || ev.ctrlKey)) { ev.preventDefault(); send(); } });
-  return el('div', { class: 'chat-send' }, el('div', { class: 'chat-row' }, words, btn), status);
+  return el('div', { class: 'chat-send' }, el('div', { class: 'chat-row' }, words, btn),
+    id === 'veiled-lady' ? el('p', { class: 'fine chat-about' }) : null, status);
 }
 
 /** Which mushroom's chat holds a note: the one it is for (chatMessages() picks the same ones). */

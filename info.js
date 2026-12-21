@@ -10,6 +10,7 @@ const INFO_ROLES = {
   'hat-thrower': 'Measures speed on the Mac (its Retina screen is the judge). Never changes code.',
   'lions-mane': 'The scout: runs Game-Research\'s weekly and monthly analysis and studies of what game makers want (the analysis itself always runs on Haiku 5.5), and turns what stands out into proposals for pixel\'s plan, for you to approve (D70). Runs on the Mac (D74).',
   'fly-agaric': 'The workflow reviewer: every Monday it counts how the mushrooms worked (waits, approvals, refusals, the Mac) and proposes fixes, for you to approve. Runs on the Mac (D74).',
+  'veiled-lady': 'The UI designer: draws pixel\'s whole UI kit as pictures, changes it as you ask, and keeps every kit in its window, which fills the screen: open, compare, rename and delete them there (D115). Once you choose a kit, it brings it into pixel as a pull request. Runs on the Mac.',
 };
 
 // Why each mushroom has its role: a real fact about the fungus (docs/CONCEPT.md section 3).
@@ -20,6 +21,7 @@ const INFO_WHY = {
   'hat-thrower': 'It shoots its spores metres away, one of the fastest launches in nature. So it is the speed expert.',
   'lions-mane': 'It looks like brain cells and stands for knowledge and exploring. So it scouts what game makers want.',
   'fly-agaric': "It lives in partnership with trees and trades between them, so it watches how the whole network trades and where it gets stuck.",
+  'veiled-lady': 'It is a plain stalk that lets down a wide skirt of lace within hours: the part everybody sees, a net as regular as a grid. So it dresses pixel.',
 };
 
 // Who takes the Mac lock for heavy jobs (D45). Since D74 every mushroom runs on the Mac; only builds, tests and speed runs take the lock.
@@ -30,6 +32,7 @@ const INFO_MAC = {
   'hat-thrower': ['Takes the lock: measures speed', 'st-work'],
   'lions-mane': ['Never', 'st-rest'],
   'fly-agaric': ['Never', 'st-rest'],
+  'veiled-lady': ['Takes the lock: draws the UI kit', 'st-work'],
 };
 
 const INFO_STATES = {
@@ -99,7 +102,7 @@ function openInfo() {
         el('p', { class: 'mac' }, 'Mac: ', el('span', { class: `badge ${cls}`, text: mac })))));
   }
   box.append(infoSection('The mushrooms', roles,
-    el('p', { class: 'fine', text: 'Every mushroom runs on the Mac (D74): the runner there starts each one when you press Start. Only heavy jobs take the Mac lock, one at a time: Turkey tail (to build and test pixel), Hat thrower (to measure speed) and Oyster (only for the bigger test runs). pixel\'s tests open real app windows on macOS, so the Mac must be on power, awake and unlocked.' })));
+    el('p', { class: 'fine', text: 'Every mushroom runs on the Mac (D74): the runner there starts each one when you press Start. Only heavy jobs take the Mac lock, one at a time: Turkey tail (to build and test pixel), Hat thrower (to measure speed), Veiled lady (to draw the UI kit) and Oyster (only for the bigger test runs). pixel\'s tests open real app windows on macOS, so the Mac must be on power, awake and unlocked.' })));
 
   const states = el('dl', { class: 'states' });
   for (const [key, meaning] of Object.entries(INFO_STATES)) {

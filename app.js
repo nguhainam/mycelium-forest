@@ -43,6 +43,8 @@ const AGENTS = [
     repos: ['mycelium', 'Game-Research'] },
   { id: 'fly-agaric', name: 'Fly agaric', role: 'Workflow reviewer', sprite: 'fly-agaric',
     repos: ['mycelium', 'pixel', 'Game-Research'] },
+  { id: 'veiled-lady', name: 'Veiled lady', role: 'UI designer', sprite: 'veiled-lady',
+    repos: ['mycelium', 'pixel'], mac: 'borrowing the Mac' },
 ];
 
 // State words always carry an icon and a word (never colour alone).
@@ -272,6 +274,7 @@ async function githubWords(res) {
 class GitHubSource {
   constructor(token) {
     this.token = token;
+    this.keepsPictures = true; // kits.js: its pictures may stay in this browser's store
     this.base = `https://api.github.com/repos/${CONFIG.owner}/${CONFIG.repo}`;
   }
 
@@ -446,6 +449,12 @@ class GitHubSource {
     return body;
   }
 
+  /** One picture of a UI kit (kits.js), by its content's fingerprint. */
+  async picture(file) {
+    const res = await this.request(`${this.base}/git/blobs/${file.sha}`, 'application/vnd.github.raw+json');
+    return res.blob();
+  }
+
   /** Drops the cached files that are not among these: an old version of a file is never read again.
    *  2026-12-16: nothing was ever dropped, so the browser's storage (about 5 MB) filled with old versions of the
    *  day's events and the plan; then every load and every refresh fetched all ~420 files again, and GitHub's limit
@@ -478,6 +487,9 @@ class DemoSource {
     await this.load();
     return this.files[file.path];
   }
+
+  async picture(file) { return demoKitPicture(file.path); }
+
   async notes() {
     await this.load();
     if (!this.noteList) {
@@ -495,7 +507,13 @@ class DemoSource {
       if (n.state !== 'open' || Date.now() - n.created < 6000) continue;
       n.state = 'closed';
       n.closed = new Date();
-      const who = handler(parseNote(n).fields, n.labels);
+      const f = parseNote(n).fields;
+      if (f.kind === 'kit') { // what the Mac runner does in real use (tools/local.py, handle_kit)
+        n.replies.push({ text: `The Mac: ${this.changeKit(f)}`, date: new Date(), url: n.url });
+        answered = true;
+        continue;
+      }
+      const who = handler(f, n.labels);
       n.replies.push({ text: who === 'honey-fungus'
         ? 'Demo: this is where the answer appears, in about a minute in real use. Honey fungus reads the whole conversation first, so it remembers what was said.'
         : `${agentLabel(who)}: Demo: in real use I read this while I run (every 10 minutes while I wait for you), or at my next start, and answer here.`, date: new Date(), url: n.url });
@@ -523,6 +541,17 @@ class DemoSource {
       '',
     ].join('\n');
     return true;
+  }
+
+  changeKit(f) {
+    const path = `kits/${f.kit}/kit.json`;
+    if (!this.files[path]) return 'Nothing changed: there is no such kit.';
+    if (f.what === 'delete') {
+      for (const p of Object.keys(this.files)) if (p.startsWith(`kits/${f.kit}/`)) delete this.files[p];
+      return 'Demo: deleted the kit.';
+    }
+    this.files[path] = JSON.stringify({ ...JSON.parse(this.files[path]), name: f.name });
+    return `Demo: renamed the kit to "${f.name}".`;
   }
 
   /** A made-up feed that grows while the demo is open, to show how a working mushroom looks (chat.js). */
@@ -756,10 +785,11 @@ async function loadAll(source) {
   const linksFile = pick(/^state\/links\.json$/)[0]; // the owner's links, e.g. the Game research app's address
   const usageFile = pick(/^state\/usage\.json$/)[0]; // what capped jobs used (D78), written by tools/local.py
   const milestonesFile = pick(/^state\/milestones\.json$/)[0]; // pixel's milestones (D81), tools/milestones.py
+  const kitFiles = pick(/^kits\/[^/]+\/kit\.json$/); // the generated UI kits (D115), tools/kit.py; the pictures load when shown
   const localFiles = pick(/^state\/local\/[^/]+\.json$/); // local mode (D71), written by tools/local.py on the Mac
 
   const files = [...eventFiles, ...printFiles, ...cardFiles, ...(briefFile ? [briefFile] : []), ...(rosterFile ? [rosterFile] : []),
-    ...(macFile ? [macFile] : []), ...(starFile ? [starFile] : []), ...progressFiles, ...weeklyFiles, ...(linksFile ? [linksFile] : []), ...(usageFile ? [usageFile] : []), ...(milestonesFile ? [milestonesFile] : []), ...localFiles];
+    ...(macFile ? [macFile] : []), ...(starFile ? [starFile] : []), ...progressFiles, ...weeklyFiles, ...(linksFile ? [linksFile] : []), ...(usageFile ? [usageFile] : []), ...(milestonesFile ? [milestonesFile] : []), ...kitFiles, ...localFiles];
   if (source.prune) source.prune(files); // before reading, so the new versions have room
   const texts = await mapLimit(files, 6, (f) => source.text(f));
   const content = new Map(files.map((f, i) => [f.path, texts[i]]));
@@ -820,7 +850,7 @@ async function loadAll(source) {
     olderNotes = before.olderNotes || [];
     notesError = '';
   }
-  return { events, prints, cards, brief, roster, mac, roadmap, progress, olderWeeklies, links, usage, milestones, notes, olderNotes,
+  return { kits: kitsFrom(tree, content), events, prints, cards, brief, roster, mac, roadmap, progress, olderWeeklies, links, usage, milestones, notes, olderNotes,
     notesError, notesFailed: notesFailed && !notes.length, notesRetry: notesFailed, local };
 }
 
@@ -925,6 +955,7 @@ function noteState(n) {
   // A Start is the Mac runner's (D74): it starts the mushroom within a minute, or says why not.
   if ((n.fields || {}).kind === 'start') return { icon: '⏳', word: 'Waiting for the Mac to start it', cls: 'st-work' };
   if ((n.fields || {}).kind === 'stop') return { icon: '⏳', word: 'Waiting for the Mac to stop it', cls: 'st-work' };
+  if ((n.fields || {}).kind === 'kit') return { icon: '⏳', word: 'Waiting for the Mac to do it', cls: 'st-work' };
   if ((n.fields || {}).kind === 'autostart') return { icon: '⏳', word: 'Waiting for the Mac to switch it', cls: 'st-work' };
   return { icon: '⏳', word: 'Waiting for Honey fungus', cls: 'st-work' };
 }
@@ -1037,13 +1068,15 @@ function sendButton(label, collect) {
     try {
       const mailbox = direct(note.fields);
       // A Start goes to the runner on the Mac (D74): the label `mode` keeps Honey fungus away from it.
-      const toMac = ['start', 'stop', 'autostart'].includes(note.fields.kind);
+      const toMac = ['start', 'stop', 'autostart', 'kit'].includes(note.fields.kind);
       const r = await sendNote(note.title, noteBody(note.fields), toMac ? ['mode'] : mailbox ? ['waiting'] : []);
       const who = handler(note.fields);
       const running = World.data && World.data.roster && (World.data.roster.sessions || {})[who];
       showBanner(r.demo ? 'Demo: the note is shown in the Spores under "From you", but nothing was sent.'
         : toMac
-          ? note.fields.kind === 'autostart'
+          ? note.fields.kind === 'kit'
+            ? `Sent as note #${r.number} to the Mac: it ${note.fields.what}s the kit within about 30 seconds.`
+          : note.fields.kind === 'autostart'
             ? `Sent as note #${r.number} to the Mac: it switches autostart ${note.fields.what} for ${agentLabel(note.fields.agent)} within about 30 seconds. The note shows how it went.`
           : note.fields.kind === 'stop'
             ? `Sent as note #${r.number} to the Mac: it ${note.fields.what === 'end' ? 'ends' : 'interrupts'} ${agentLabel(note.fields.agent)} within about 30 seconds. The note shows how it went.`
@@ -1737,6 +1770,7 @@ function noteHeadline(n) {
   const short = (q) => { const t = (q || '').replace(/^\s*\d+[.)]\s*/, ''); return t.length > 70 ? `${t.slice(0, 68)}…` : t; };
   if (f.kind === 'start') return `Start ${agent}${f.task ? ` on ${f.task}` : ''}`;
   if (f.kind === 'stop') return `${f.what === 'end' ? 'End' : 'Interrupt'} ${agent}${f.tests === 'yes' ? ' and its test run' : ''}`;
+  if (f.kind === 'kit') return n.title.replace(NOTE_TITLE, '').replace(/^./, (c) => c.toUpperCase());
   if (f.kind === 'autostart') return `Autostart ${agent}: ${f.what === 'off' ? 'off' : `on for ${f.hours || 12} h`}`;
   if (f.kind === 'answer' && f.question === 'all') {
     const k = bundleBlocks(f.text || '').length;
@@ -2764,6 +2798,8 @@ async function run(keepBanner = false, quiet = false) {
     const data = await loadAll(source);
     await marksRead;
     data.connected = true;
+    KitPics.source = source;
+    if (source.keepsPictures) KitPics.prune(data.kits).catch(() => {});
     World.data = data; // the roster is needed while drawing the notes (stuck notes), before the forest is built
     // The Mac's live feed (D75): read at each load; the 10-second check (live.js) keeps it current in between.
     if (source.readFeed) {
@@ -2790,6 +2826,7 @@ async function run(keepBanner = false, quiet = false) {
       renderStars(data);
       showAsleep(data, demo);
     });
+    drawStudio(false); // Veiled lady's list, when its window is open (kits.js)
     const where = demo ? 'the sample data' : `${CONFIG.owner}/${CONFIG.repo} (${CONFIG.branch})`;
     $('foot').textContent = `Read from ${where} at ${clock(new Date())}; it checks for news every 10 seconds. ` +
       `Events of the last ${CONFIG.days} days with events. Nothing is stored outside this browser.`;
@@ -2829,6 +2866,7 @@ $('token-form').addEventListener('submit', (ev) => {
 $('forget').addEventListener('click', () => {
   localStorage.removeItem(TOKEN_KEY);
   for (const k of Object.keys(localStorage)) if (k.startsWith(CACHE_PREFIX)) localStorage.removeItem(k);
+  KitPics.forget();
   showBanner('Token and cached files removed from this browser.');
   setSetup(true);
 });

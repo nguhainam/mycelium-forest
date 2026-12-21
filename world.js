@@ -123,6 +123,15 @@ const PROPS = {
     px(g, 53, f - 14, '#c8352b', 1, 4); px(g, 52, f - 14, '#c8352b', 1, 1);
     px(g, 9, f - 3, '#a8724a', 7, 3); px(g, 10, f - 5, '#efe1bf', 5, 2);
   },
+  'veiled-lady'(g, f, t, s) {
+    // An easel with colour swatches, and a mirror to look at the result.
+    px(g, 8, f - 18, '#8a6a4a', 14, 13); px(g, 9, f - 17, '#fbf3df', 12, 11);
+    px(g, 9, f - 5, '#6b4a2f', 2, 5); px(g, 19, f - 5, '#6b4a2f', 2, 5);
+    ['#4a86d8', '#4a6b2f', '#d99a35', '#c8352b', '#6a3fa0', '#2a1a12'].forEach((c, i) => px(g, 10 + (i % 3) * 4, f - 16 + Math.floor(i / 3) * 5, c, 3, 3));
+    if (s.working && t % 4 < 2) px(g, 20, f - 20, '#ffd27a', 2, 3);
+    px(g, 48, f - 17, '#c9a66b', 8, 13); px(g, 49, f - 16, '#bfe3f0', 6, 11); px(g, 50, f - 15, '#e6f6fb', 1, 6);
+    px(g, 51, f - 4, '#8a6a4a', 2, 3); px(g, 48, f - 1, '#8a6a4a', 8, 1);
+  },
   store(g, f) {
     // The task board: cards pinned to a board.
     px(g, 14, f - 30, '#8a6a4a', 36, 22); px(g, 15, f - 29, '#b38b5a', 34, 20);
@@ -485,7 +494,7 @@ function buildWorld(data) {
   }
   // The map's order, row by row (the owner, 2026-12-15: Lion's mane and Turkey tail, Fly agaric and Oyster, then Hat
   // thrower and Lion's mane switched places; Honey fungus stays).
-  const order = ['turkey-tail', 'honey-fungus', 'oyster', 'hat-thrower', 'fly-agaric', 'lions-mane'];
+  const order = ['turkey-tail', 'honey-fungus', 'oyster', 'hat-thrower', 'fly-agaric', 'lions-mane', 'veiled-lady'];
   shown.sort((a, b) => order.indexOf(agentInfo(a).id) - order.indexOf(agentInfo(b).id) || (a < b ? -1 : 1));
   const wasBusy = Object.keys(World.activity || {}).filter((a) => World.activity[a]).sort().join(' ');
   World.activity = {};
@@ -1244,7 +1253,16 @@ function openAgent(id, opener) {
   if (typeof chatForget === 'function') chatForget(id); // opened afresh: its chat starts at the newest line
   const portrait = el('canvas', { width: String(CHAR_W), height: String(CHAR_H), class: 'portrait', 'aria-hidden': 'true' });
   drawSprite(portrait, agentInfo(id).sprite);
-  openDialog(`${agentLabel(id)} · ${agentInfo(id).role}`, portrait, agentPanel(id, World.data));
+  const title = `${agentLabel(id)} · ${agentInfo(id).role}`;
+  if (id === KIT_AGENT) { // the whole screen, with its UI kits (kits.js, D115)
+    Studio.form = '';
+    openDialog(title, portrait, studioPanel(id, World.data));
+    studioAbout();
+    World.redraw = () => { redrawStudio(id); studioAbout(); };
+    markSeen('agent', id);
+    return;
+  }
+  openDialog(title, portrait, agentPanel(id, World.data));
   World.redraw = () => {
     const body = $('dlg-body');
     // A form the owner opened (Start, Model, the chat's message) stays as it is.
