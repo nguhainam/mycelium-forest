@@ -18,7 +18,7 @@ const KIT_STATES = {
 };
 
 /** What is chosen in the window; it stays while the page is open. */
-const Studio = { kit: '', look: 'dark', against: '', tab: 'kit', form: '', said: '', about: '' }; // about: the kit whose text is unfolded
+const Studio = { kit: '', look: 'dark', against: '', tab: 'kit', form: '', said: '', about: '', icon: '', words: new Map() }; // about: the kit whose text is unfolded; icon: the one you clicked; words: what you wrote for each icon, not sent yet
 
 /** What you changed in this visit and the repo does not show yet: kit -> { what, name, number, closed }. */
 const KitChanges = new Map();
@@ -37,10 +37,20 @@ function kitsFrom(tree, content) {
         const p = f.path.startsWith(`kits/${k.id}/`) && f.path.slice(k.id.length + 6).match(KIT_PICTURE);
         return p ? { look: p[1], order: Number(p[2]), part: p[3], sha: f.sha, path: f.path } : null;
       }).filter(Boolean).sort((a, b) => a.order - b.order);
+      k.icons = iconsFrom(content.get(`kits/${k.id}/icons.json`));
       kits.push(k);
     } catch { /* tools/check.py reports it */ }
   }
   return kits.sort((a, b) => (a.id < b.id ? 1 : -1));
+}
+
+/** A kit's icons as shapes (icons.json, D122), or null: a kit from before has only their picture. */
+function iconsFrom(text) {
+  if (!text) return null;
+  try {
+    const d = JSON.parse(text);
+    return Array.isArray(d.icons) && d.icons.length && d.looks ? d : null;
+  } catch { return null; } // tools/check.py reports it
 }
 
 /** The kits as they will be once the Mac has done what you asked: without the deleted ones, with the new names. */
@@ -316,9 +326,13 @@ function kitView(data) {
   for (const p of mine) {
     const twin = other && other.pictures.find((x) => x.look === p.look && x.part === p.part);
     const row = el('div', { class: `kit-part${other ? ' two' : ''}` });
-    if (other) row.append(kitFigure(twin, p.part, other.name), kitFigure(p, p.part, k.name, twin && twin.sha === p.sha));
+    if (p.part === 'icons' && k.icons) {
+      const theirs = other && (other.icons ? iconPanel(other, data, k) : kitFigure(twin, p.part, other.name));
+      row.append(...(theirs ? [theirs] : []), iconPanel(k, data, other, true));
+    } else if (other) row.append(kitFigure(twin, p.part, other.name), kitFigure(p, p.part, k.name, twin && twin.sha === p.sha));
     else row.append(kitFigure(p, p.part));
     box.append(el('h4', { text: partName(p.part) }), row);
+    if (p.part === 'icons' && !k.icons) box.append(el('p', { class: 'fine', text: 'In this older kit the icons are only a picture. In newer ones you can click each icon and have it redrawn.' }));
   }
   return box;
 }
@@ -337,6 +351,111 @@ function kitFigure(pic, part, whose = '', same = false) {
   return fig;
 }
 
+// ------------------------------------------------------------------ the icons, each one to click (D122)
+
+const iconWord = (name) => name.replace(/_/g, ' ');
+const sameDrawing = (a, b) => Boolean(a && b) && JSON.stringify([a.lines, a.circles]) === JSON.stringify([b.lines, b.circles]);
+
+/** An icon as pixel draws it: strokes 1.5 points thick at every size, with round ends; a ring's 1.4 points lie inside its
+ *  radius (Painter::icon in pixel). `as`: the size in points whose thickness it has, for a large view of a small icon. */
+function iconDrawing(icon, size, as = size) {
+  const svg = (tag, attrs) => {
+    const n = document.createElementNS('http://www.w3.org/2000/svg', tag);
+    for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, String(v));
+    return n;
+  };
+  const point = 16 / as;
+  const out = svg('svg', { viewBox: '0 0 16 16', width: size, height: size, 'aria-hidden': 'true', class: 'icon-svg' });
+  for (const [x1, y1, x2, y2] of icon.lines) {
+    out.append(svg('line', { x1, y1, x2, y2, stroke: 'currentColor', 'stroke-width': 1.5 * point, 'stroke-linecap': 'round' }));
+  }
+  for (const [cx, cy, r, filled] of icon.circles) {
+    out.append(svg('circle', filled ? { cx, cy, r, fill: 'currentColor' }
+      : { cx, cy, r: Math.max(0.1, r - 0.7 * point), fill: 'none', stroke: 'currentColor', 'stroke-width': 1.4 * point }));
+  }
+  return out;
+}
+
+/** The open note that asks for this icon, while Veiled lady has not answered it. */
+function iconNote(data, kit, name) {
+  return (data.notes || []).find((n) => n.state === 'open' && n.fields.kit === kit && n.fields.icon === name) || null;
+}
+
+/** All icons of a kit in its own colours. `mine`: the kit you look at, whose icons open; the other one is to compare. */
+function iconPanel(k, data, other, mine = false) {
+  const c = k.icons.looks[Studio.look] || Object.values(k.icons.looks)[0];
+  const theirs = new Map(((other && other.icons && other.icons.icons) || []).map((i) => [i.name, i]));
+  const differs = (i) => Boolean(other && other.icons) && !sameDrawing(i, theirs.get(i.name));
+  const fig = el('figure', {});
+  const n = k.icons.icons.filter(differs).length;
+  if (other) fig.append(el('figcaption', { text: `${k.name}${!other.icons ? '' : n ? ` · ${n} different` : ' · no difference'}` }));
+  const grid = el('div', { class: 'icons', role: 'group', 'aria-label': `Icons of ${k.name}` });
+  for (const [name, v] of Object.entries({ '--i-ground': c.background, '--i-panel': c.panel, '--i-ink': c.ink, '--i-muted': c.muted })) grid.style.setProperty(name, v);
+  for (const i of k.icons.icons) {
+    const waits = mine && iconNote(data, k.id, i.name);
+    const on = mine && Studio.icon === i.name;
+    const cls = `icon-tile${on ? ' on' : ''}${differs(i) ? ' differs' : ''}`;
+    const inside = [el('span', { class: 'icon-pics' }, iconDrawing(i, 32), iconDrawing(i, 14)),
+      el('span', { class: 'icon-name', text: `${waits ? '⏳ ' : ''}${iconWord(i.name)}` })];
+    if (!mine) { grid.append(el('div', { class: cls }, ...inside)); continue; }
+    const b = el('button', { type: 'button', class: cls, 'data-icon': i.name, 'aria-expanded': String(on),
+      'aria-label': `${iconWord(i.name)}${waits ? ', being redrawn' : ''}` }, ...inside);
+    b.addEventListener('click', () => {
+      Studio.icon = on ? '' : i.name;
+      drawStudio(true);
+      const words = !on && document.querySelector('.icon-open textarea');
+      if (words && window.matchMedia('(hover: hover)').matches) words.focus({ preventScroll: true });
+      const open = document.querySelector('.icon-open');
+      if (open) open.scrollIntoView({ block: 'nearest' });
+    });
+    grid.append(b);
+    if (on) grid.append(iconOpen(k, i, data, waits)); // fills the row below; the tiles after it close the gap (style.css)
+  }
+  fig.append(grid);
+  if (mine) fig.append(el('p', { class: 'fine', text: 'Click an icon to have it redrawn. Shown large, and at the 14 points a button draws it.' }));
+  return fig;
+}
+
+/** The clicked icon: large, in the sizes the app uses, your words for a new drawing, and the drawings before. */
+function iconOpen(k, i, data, waits) {
+  const word = iconWord(i.name);
+  const box = el('div', { class: 'icon-open', role: 'group', 'aria-label': `The icon ${word}` });
+  const sizes = el('div', { class: 'icon-sizes' }, el('span', { class: 'icon-big' }, iconDrawing(i, 128, 14)),
+    ...[14, 20, 32].map((s) => el('span', { class: 'icon-size' }, iconDrawing(i, s), el('span', { text: String(s) }))));
+  const side = el('div', { class: 'icon-side' }, el('strong', { text: word }));
+  if (i.asked) side.append(el('p', { class: 'fine', text: `Redrawn ${ago(kitDate(i))}. You asked: ${i.asked}` }));
+  const ask = (text) => ({ title: noteTitle({}, `message: redraw the icon ${word}`),
+    fields: { kind: 'message', agent: KIT_AGENT, kit: k.id, icon: i.name, text } });
+  if (waits) {
+    side.append(el('p', { class: 'kit-warn', text: `⏳ Veiled lady is redrawing this icon (note #${waits.number}). It changes here by itself.` }));
+  } else if (data.connected) {
+    const key = `${k.id} ${i.name}`;
+    const words = el('textarea', { rows: '3', 'aria-label': `What to change about the icon ${word}`, placeholder: 'What should it look like? For example: rounder, and with a visible tip' });
+    words.value = Studio.words.get(key) || '';
+    words.addEventListener('input', () => Studio.words.set(key, words.value));
+    side.append(words, sendButton('Redraw this icon', () => {
+      const text = words.value.trim();
+      if (!text) throw new Error('Write what it should look like first.');
+      return ask(`Redraw the icon "${i.name}" of the kit "${k.name}": ${text}`);
+    }, { sent() { Studio.words.delete(key); } }),
+    el('p', { class: 'fine', text: 'Only this icon changes, in this kit. The pictures of whole screens show it once the kit is drawn again.' }));
+  }
+  box.append(sizes, side);
+  if (i.was && i.was.length) {
+    const row = el('div', { class: 'icon-was' }, el('span', { class: 'fine', text: 'Before:' }));
+    for (const w of i.was) {
+      const when = w.made ? `${berlinDay(kitDate(w))} ${clock(kitDate(w))}` : 'as first drawn';
+      const one = el('div', { class: 'icon-old', title: w.asked || '' }, iconDrawing(w, 32), el('span', { text: when }));
+      if (data.connected && !waits) {
+        one.append(sendButton('Put it back', () => ask(`Put the icon "${i.name}" of the kit "${k.name}" back to its drawing ${w.made ? `made ${w.made}` : 'as first drawn'}.`)));
+      }
+      row.append(one);
+    }
+    box.append(row);
+  }
+  return box;
+}
+
 // ------------------------------------------------------------------ the window
 
 /** The chosen kit is still there, else the newest one. */
@@ -348,7 +467,8 @@ function studioSettle(data) {
 
 /** What the list and the pictures are drawn from: while this stays the same, news leaves them alone. */
 function studioKey(data) {
-  return JSON.stringify([Studio.kit, Studio.look, Studio.against, data.connected, kitsOf(data).map((k) => [k.id, k.name, k.state, k.pictures.length, !!kitChangeOf(data, k.id)]), Studio.said, kitsLate(data).map((k) => k.id)]);
+  return JSON.stringify([Studio.kit, Studio.look, Studio.against, data.connected, kitsOf(data).map((k) => [k.id, k.name, k.state, k.pictures.map((p) => p.sha).join(), !!kitChangeOf(data, k.id), k.icons ? k.icons.icons.map((i) => i.made || '').join() : null]),
+    (data.notes || []).filter((n) => n.state === 'open' && n.fields.icon).map((n) => n.number), Studio.said, kitsLate(data).map((k) => k.id)]);
 }
 
 function studioPanel(id, data) {
@@ -381,6 +501,8 @@ function drawStudio(mine) {
   if (!box || !data) return;
   studioSettle(data);
   if (!mine && (box.dataset.key === studioKey(data) || (Studio.form && box.querySelector('.kit-form button.send:not(:disabled)')))) return;
+  const words = box.querySelector('.icon-open textarea');
+  if (!mine && words && words.value.trim() && words.dataset.sent !== words.value) return; // you are writing: news waits
   if (!mine) Studio.form = '';
   const was = box.querySelector('.kit-view');
   const place = was.dataset.kit === Studio.kit ? was.scrollTop : 0;

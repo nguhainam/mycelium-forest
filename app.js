@@ -785,7 +785,7 @@ async function loadAll(source) {
   const linksFile = pick(/^state\/links\.json$/)[0]; // the owner's links, e.g. the Game research app's address
   const usageFile = pick(/^state\/usage\.json$/)[0]; // what capped jobs used (D78), written by tools/local.py
   const milestonesFile = pick(/^state\/milestones\.json$/)[0]; // pixel's milestones (D81), tools/milestones.py
-  const kitFiles = pick(/^kits\/[^/]+\/kit\.json$/); // the generated UI kits (D115), tools/kit.py; the pictures load when shown
+  const kitFiles = pick(/^kits\/[^/]+\/(kit|icons)\.json$/); // the generated UI kits (D115), tools/kit.py; the pictures load when shown
   const localFiles = pick(/^state\/local\/[^/]+\.json$/); // local mode (D71), written by tools/local.py on the Mac
 
   const files = [...eventFiles, ...printFiles, ...cardFiles, ...(briefFile ? [briefFile] : []), ...(rosterFile ? [rosterFile] : []),
@@ -1096,7 +1096,8 @@ function sendButton(label, collect, on = {}) {
       for (const t of document.querySelectorAll('#dlg textarea')) t.dataset.sent = t.value;
       for (const o of document.querySelectorAll('#dlg .opt[aria-pressed="true"]')) o.dataset.sent = '1';
       status.textContent = r.demo ? '' : `Note #${r.number}`;
-      run(true);
+      // Veiled lady's window: the chat beside the button shows what was sent at once, unless you write there.
+      run(true).then(() => { if (document.querySelector('.studio') && !busyTyping()) refreshOpenWindow(); });
     } catch (err) {
       if (on.failed) on.failed(err);
       status.textContent = err.message;
