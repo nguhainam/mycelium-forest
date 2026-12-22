@@ -2,9 +2,10 @@
 // repo, written by tools/kit.py): open, rename, delete. Middle, the chosen kit's pictures, in the dark or the light
 // look, alone or next to another kit. Right, what every mushroom's window has: its state, questions, chat and buttons
 // (agentPanel, app.js). On a phone the three parts are tabs.
-// The page cannot write files: Rename and Delete are notes (`kind: kit`) that the Mac runner carries out.
+// The page cannot write files: Rename and Delete are notes (`kind: kit`) that the Mac runner carries out within about a
+// minute. The list shows the change at once (KitChanges) and takes it back when the Mac could not do it.
 
-/* global World, $, el, agentPanel, questionsKey, sendButton, noteTitle, ago, clock, mapLimit, berlinDay */
+/* global World, $, el, agentPanel, questionsKey, sendButton, noteTitle, ago, clock, mapLimit, berlinDay, run */
 'use strict';
 
 const KIT_AGENT = 'veiled-lady';
@@ -17,7 +18,11 @@ const KIT_STATES = {
 };
 
 /** What is chosen in the window; it stays while the page is open. */
-const Studio = { kit: '', look: 'dark', against: '', tab: 'kit', form: '' };
+const Studio = { kit: '', look: 'dark', against: '', tab: 'kit', form: '', said: '' };
+
+/** What you changed in this visit and the repo does not show yet: kit -> { what, name, number, closed }. */
+const KitChanges = new Map();
+const KIT_LATE = 120000; // after this long the list says that the Mac still has to do it
 
 /** The kits among the repo's files, newest first: kit.json plus its pictures as [{look, order, part, sha, path}]. */
 function kitsFrom(tree, content) {
@@ -38,7 +43,38 @@ function kitsFrom(tree, content) {
   return kits.sort((a, b) => (a.id < b.id ? 1 : -1));
 }
 
-const kitsOf = (data) => (data && data.kits) || [];
+/** The kits as they will be once the Mac has done what you asked: without the deleted ones, with the new names. */
+function kitsOf(data) {
+  return ((data && data.kits) || []).map((k) => {
+    const c = kitChangeOf(data, k.id);
+    return !c ? k : c.what === 'delete' ? null : { ...k, name: c.name || k.name };
+  }).filter(Boolean);
+}
+
+/** The change this kit waits for: from this visit, else from the open note (another device, or after a reload). */
+function kitChangeOf(data, id) {
+  const n = kitNote(data, id);
+  return KitChanges.get(id) || (n && ['rename', 'delete'].includes(n.fields.what) ? { what: n.fields.what, name: n.fields.name, number: n.number } : null);
+}
+
+/** News: a change that the repo shows now is done. One whose note is closed while the kit is as it was did not work:
+ *  it is taken back and the Mac's words are shown. The files can be a moment older than the note, so look twice. */
+function kitsNews(data) {
+  for (const [id, c] of KitChanges) {
+    const k = data.kits.find((x) => x.id === id);
+    if (!k || (c.what === 'rename' && k.name === c.name)) { KitChanges.delete(id); continue; }
+    const n = c.number && data.notes.find((x) => x.number === c.number);
+    if (!n || n.state === 'open') continue;
+    if (!c.closed) {
+      c.closed = Date.now();
+      setTimeout(() => run(true), 15000);
+    } else if (Date.now() - c.closed >= 14000) {
+      KitChanges.delete(id);
+      const last = n.replies[n.replies.length - 1];
+      Studio.said = `"${k.name}" was not ${c.what}d. ${last ? last.text : ''}`.trim();
+    }
+  }
+}
 const kitById = (data, id) => kitsOf(data).find((k) => k.id === id) || null;
 const kitDate = (k) => new Date(k.made.replace(/Z$/, ':00Z'));
 const partName = (part) => { const t = part.replace(/-/g, ', '); return t[0].toUpperCase() + t.slice(1); };
@@ -133,6 +169,8 @@ function kitList(data) {
       fields: { kind: 'message', agent: KIT_AGENT, text: 'Draw a new UI kit of pixel\'s main as it is now, nothing changed, and save it as "Current design".' },
     })));
   }
+  if (Studio.said) box.append(el('p', { class: 'kit-warn', role: 'status', text: `⚠ ${Studio.said}` }));
+  for (const k of kitsLate(data)) box.append(el('p', { class: 'fine kit-waits', text: `⏳ The Mac still has to delete "${k.name}". Is it awake?` }));
   if (!all.length) {
     box.append(el('p', { class: 'fine', text: 'No kit yet. Draw pixel\'s kit as it is now, or write in the chat what you want to change: each answer adds a kit here.' }));
     return box;
@@ -143,9 +181,17 @@ function kitList(data) {
   return box;
 }
 
+/** Deleted kits whose note the Mac has not read for a while: it sleeps or is offline. */
+function kitsLate(data) {
+  return data.kits.filter((k) => {
+    const n = kitNote(data, k.id);
+    return n && n.fields.what === 'delete' && Date.now() - n.created > KIT_LATE;
+  });
+}
+
 function kitRow(k, data) {
   const li = el('li', { class: `kit-row${k.id === Studio.kit ? ' on' : ''}` });
-  const waits = kitNote(data, k.id);
+  const waits = kitChangeOf(data, k.id);
   const st = KIT_STATES[k.state];
   // The small picture shows the part with everything together (the last one), always in the look it is shown in.
   const pics = k.pictures.filter((p) => p.look === Studio.look);
@@ -162,7 +208,7 @@ function kitRow(k, data) {
   });
   li.append(open);
   if (waits) {
-    li.append(el('p', { class: 'fine kit-waits', text: waits.fields.what === 'delete' ? '⏳ The Mac deletes it…' : `⏳ The Mac renames it to "${waits.fields.name}"…` }));
+    li.append(el('p', { class: 'fine kit-waits', text: '⏳ The Mac saves the new name…' }));
     return li;
   }
   if (!data.connected) return li;
@@ -179,19 +225,29 @@ function kitRow(k, data) {
   return li;
 }
 
-/** A note for the Mac runner about one kit. The form closes with the next news of the page. */
+/** Shows the change at once, and takes it back if the note could not be sent. */
+function kitAtOnce(k, what, name = () => '') {
+  return {
+    start() { Studio.said = ''; Studio.form = ''; KitChanges.set(k.id, { what, name: name(), number: 0 }); drawStudio(true); },
+    sent(r) { const c = KitChanges.get(k.id); if (c) c.number = r.number || 0; },
+    failed(err) { KitChanges.delete(k.id); Studio.said = `"${k.name}" was not ${what}d. ${err.message}`; drawStudio(true); },
+  };
+}
+
+/** A note for the Mac runner about one kit. */
 function kitChange(k, what, name = '') {
   return { title: noteTitle({}, `${what} the UI kit "${k.name}"`), fields: { kind: 'kit', agent: KIT_AGENT, kit: k.id, what, name, text: '' } };
 }
 
 function renameForm(k) {
   const name = el('input', { type: 'text', maxlength: '60', value: k.name, 'aria-label': 'New name' });
+  const words = () => name.value.replace(/\s+/g, ' ').trim();
   const form = el('div', { class: 'kit-form' }, name, sendButton('Rename', () => {
-    const to = name.value.replace(/\s+/g, ' ').trim();
+    const to = words();
     if (!to) throw new Error('Write the new name first.');
     if (to === k.name) throw new Error('That is already its name.');
     return kitChange(k, 'rename', to);
-  }));
+  }, kitAtOnce(k, 'rename', words)));
   name.addEventListener('keydown', (ev) => {
     if (ev.key === 'Enter') { ev.preventDefault(); form.querySelector('button.send').click(); }
     if (ev.key === 'Escape') { ev.stopPropagation(); Studio.form = ''; drawStudio(true); }
@@ -203,7 +259,7 @@ function renameForm(k) {
 function deleteForm(k) {
   return el('div', { class: 'kit-form' },
     el('p', { class: 'fine', text: `"${k.name}" leaves this list. pixel itself does not change. Its pictures stay in the repo's history.` }),
-    sendButton('Delete this kit', () => kitChange(k, 'delete')));
+    sendButton('Delete this kit', () => kitChange(k, 'delete'), kitAtOnce(k, 'delete')));
 }
 
 // ------------------------------------------------------------------ middle: the chosen kit
@@ -287,7 +343,7 @@ function studioSettle(data) {
 
 /** What the list and the pictures are drawn from: while this stays the same, news leaves them alone. */
 function studioKey(data) {
-  return JSON.stringify([Studio.kit, Studio.look, Studio.against, data.connected, kitsOf(data).map((k) => [k.id, k.name, k.state, k.pictures.length, (kitNote(data, k.id) || {}).number])]);
+  return JSON.stringify([Studio.kit, Studio.look, Studio.against, data.connected, kitsOf(data).map((k) => [k.id, k.name, k.state, k.pictures.length, !!kitChangeOf(data, k.id)]), Studio.said, kitsLate(data).map((k) => k.id)]);
 }
 
 function studioPanel(id, data) {

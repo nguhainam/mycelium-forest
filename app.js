@@ -1047,8 +1047,9 @@ function wakeHint(session, who) {
 let sendNote = async () => { throw new Error('Not connected.'); };
 let archiveNote = async () => { throw new Error('Not connected.'); };
 
-/** A Send button that asks for a second tap, so a stray tap never starts a session. */
-function sendButton(label, collect) {
+/** A Send button that asks for a second tap, so a stray tap never starts a session.
+ *  on: start() as soon as it is sent off, then sent(reply) or failed(error). */
+function sendButton(label, collect, on = {}) {
   const btn = el('button', { type: 'button', class: 'send', text: label });
   const status = el('span', { class: 'sent', role: 'status' });
   let armed = null;
@@ -1065,17 +1066,19 @@ function sendButton(label, collect) {
     armed = null;
     btn.disabled = true;
     btn.textContent = 'Sending…';
+    if (on.start) on.start();
     try {
       const mailbox = direct(note.fields);
       // A Start goes to the runner on the Mac (D74): the label `mode` keeps Honey fungus away from it.
       const toMac = ['start', 'stop', 'autostart', 'kit'].includes(note.fields.kind);
       const r = await sendNote(note.title, noteBody(note.fields), toMac ? ['mode'] : mailbox ? ['waiting'] : []);
+      if (on.sent) on.sent(r);
       const who = handler(note.fields);
       const running = World.data && World.data.roster && (World.data.roster.sessions || {})[who];
       showBanner(r.demo ? 'Demo: the note is shown in the Spores under "From you", but nothing was sent.'
         : toMac
           ? note.fields.kind === 'kit'
-            ? `Sent as note #${r.number} to the Mac: it ${note.fields.what}s the kit within about 30 seconds.`
+            ? `Note #${r.number}: the Mac ${note.fields.what}s the kit for good within about a minute.`
           : note.fields.kind === 'autostart'
             ? `Sent as note #${r.number} to the Mac: it switches autostart ${note.fields.what} for ${agentLabel(note.fields.agent)} within about 30 seconds. The note shows how it went.`
           : note.fields.kind === 'stop'
@@ -1095,6 +1098,7 @@ function sendButton(label, collect) {
       status.textContent = r.demo ? '' : `Note #${r.number}`;
       run(true);
     } catch (err) {
+      if (on.failed) on.failed(err);
       status.textContent = err.message;
       btn.disabled = false;
       btn.textContent = label;
@@ -2826,6 +2830,7 @@ async function run(keepBanner = false, quiet = false) {
       renderStars(data);
       showAsleep(data, demo);
     });
+    kitsNews(data);
     drawStudio(false); // Veiled lady's list, when its window is open (kits.js)
     const where = demo ? 'the sample data' : `${CONFIG.owner}/${CONFIG.repo} (${CONFIG.branch})`;
     $('foot').textContent = `Read from ${where} at ${clock(new Date())}; it checks for news every 10 seconds. ` +
