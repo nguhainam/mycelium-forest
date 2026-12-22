@@ -101,6 +101,8 @@ function kitNote(data, id) {
 const KitPics = {
   source: null,
   urls: new Map(), // sha -> Promise of the picture's address
+  shown: new Map(), // sha -> { src, width, height } of a picture that was on the screen: drawn again, it stands there at once
+  shapes: new Map(), // a part, whatever its look -> width / height: the other look's picture has the same
   queue: [],
   busy: 0,
 
@@ -151,14 +153,27 @@ const kitSeen = new IntersectionObserver((entries) => {
 
 function kitPicture(pic, alt, cls = '') {
   const img = el('img', { class: `kit-img ${cls}`, alt, draggable: 'false' });
-  const box = el('span', { class: 'kit-pic loading' }, img);
+  const box = el('span', { class: 'kit-pic waits-pic' }, img);
+  const was = KitPics.shown.get(pic.sha);
+  if (was) { // with its size, so nothing below it moves and you keep your place
+    Object.assign(img, was);
+    box.classList.remove('waits-pic');
+    return box;
+  }
+  const part = pic.path.replace(/\/(dark|light)-/, '/');
+  if (!cls && KitPics.shapes.has(part)) box.style.aspectRatio = KitPics.shapes.get(part); // its place while it loads
+  img.addEventListener('load', () => {
+    KitPics.shown.set(pic.sha, { src: img.src, width: img.naturalWidth, height: img.naturalHeight });
+    KitPics.shapes.set(part, img.naturalWidth / img.naturalHeight);
+    box.style.aspectRatio = '';
+  });
   const load = async () => {
-    box.classList.add('loading');
-    try { img.src = await KitPics.url(pic); box.classList.remove('loading'); } catch (err) {
+    box.classList.add('waits-pic');
+    try { img.src = await KitPics.url(pic); box.classList.remove('waits-pic'); } catch (err) {
       const again = el('button', { type: 'button', class: 'small', text: 'Try again' });
       const said = el('span', { class: 'kit-fail' }, `This picture did not load. ${err.message} `, again);
       again.addEventListener('click', (ev) => { ev.stopPropagation(); said.remove(); load(); });
-      box.classList.remove('loading');
+      box.classList.remove('waits-pic');
       box.append(said);
     }
   };
@@ -275,7 +290,7 @@ function deleteForm(k) {
 // ------------------------------------------------------------------ middle: the chosen kit
 
 function kitView(data) {
-  const box = el('section', { class: 'kit-view', 'aria-label': 'The chosen kit' });
+  const box = el('section', { class: 'kit-view', 'aria-label': 'The chosen kit', 'data-kit': Studio.kit });
   const k = kitById(data, Studio.kit);
   if (!k) {
     box.append(el('p', { class: 'kit-empty', text: kitsOf(data).length ? 'Pick a kit in the list.' : 'The first kit shows here once it is drawn.' }));
@@ -386,7 +401,7 @@ function iconPanel(k, data, other, mine = false) {
   const c = k.icons.looks[Studio.look] || Object.values(k.icons.looks)[0];
   const theirs = new Map(((other && other.icons && other.icons.icons) || []).map((i) => [i.name, i]));
   const differs = (i) => Boolean(other && other.icons) && !sameDrawing(i, theirs.get(i.name));
-  const fig = el('figure', {});
+  const fig = el('figure', mine ? { class: 'icons-mine' } : {});
   const n = k.icons.icons.filter(differs).length;
   if (other) fig.append(el('figcaption', { text: `${k.name}${!other.icons ? '' : n ? ` · ${n} different` : ' · no difference'}` }));
   const grid = el('div', { class: 'icons', role: 'group', 'aria-label': `Icons of ${k.name}` });
@@ -402,11 +417,7 @@ function iconPanel(k, data, other, mine = false) {
       'aria-label': `${iconWord(i.name)}${waits ? ', being redrawn' : ''}` }, ...inside);
     b.addEventListener('click', () => {
       Studio.icon = on ? '' : i.name;
-      drawStudio(true);
-      const words = !on && document.querySelector('.icon-open textarea');
-      if (words && window.matchMedia('(hover: hover)').matches) words.focus({ preventScroll: true });
-      const open = document.querySelector('.icon-open');
-      if (open) open.scrollIntoView({ block: 'nearest' });
+      openIcon(i.name);
     });
     grid.append(b);
     if (on) grid.append(iconOpen(k, i, data, waits)); // fills the row below; the tiles after it close the gap (style.css)
@@ -414,6 +425,25 @@ function iconPanel(k, data, other, mine = false) {
   fig.append(grid);
   if (mine) fig.append(el('p', { class: 'fine', text: 'Click an icon to have it redrawn. Shown large, and at the 14 points a button draws it.' }));
   return fig;
+}
+
+/** Draws only your icons again after a click. The clicked one stays where it is on the screen; when what opened under it
+ *  would be below the edge, the view moves up just enough, never so far that the clicked icon leaves it. */
+function openIcon(name) {
+  const view = document.querySelector('.kit-view');
+  const was = view.querySelector('.icons-mine');
+  const tile = () => view.querySelector(`.icons-mine [data-icon="${name}"]`);
+  const before = tile().getBoundingClientRect().top;
+  was.replaceWith(iconPanel(kitById(World.data, Studio.kit), World.data, kitById(World.data, Studio.against), true));
+  view.scrollTop += tile().getBoundingClientRect().top - before;
+  tile().focus({ preventScroll: true });
+  const open = view.querySelector('.icon-open');
+  if (!open) return;
+  const below = open.getBoundingClientRect().bottom + 8 - view.getBoundingClientRect().bottom;
+  const room = tile().getBoundingClientRect().top - view.querySelector('.kit-head').getBoundingClientRect().bottom - 8;
+  if (below > 0 && room > 0) view.scrollTop += Math.min(below, room);
+  const words = open.querySelector('textarea');
+  if (words && window.matchMedia('(hover: hover)').matches) words.focus({ preventScroll: true });
 }
 
 /** The clicked icon: large, in the sizes the app uses, your words for a new drawing, and the drawings before. */
@@ -510,7 +540,6 @@ function drawStudio(mine) {
   box.querySelector('.kits-list').replaceWith(kitList(data));
   const view = kitView(data);
   was.replaceWith(view);
-  view.dataset.kit = Studio.kit;
   view.scrollTop = place;
   box.querySelector('.kits-list').scrollTop = listTop;
   box.dataset.key = studioKey(data);

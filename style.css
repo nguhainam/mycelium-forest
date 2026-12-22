@@ -1233,8 +1233,8 @@ ul.asks { list-style: none; margin: 0 0 14px; padding: 0; display: grid; gap: 8p
 .dlg figure.full button.kit-zoom { width: max-content; cursor: zoom-out; }
 .kit-view figure.full .kit-img { width: auto; max-width: none; }
 .kit-pic { display: block; min-height: 60px; }
-.kit-pic.loading { background: var(--rest-bg); }
-.kit-pic.loading .kit-img { visibility: hidden; }
+.kit-pic.waits-pic { background: var(--rest-bg); }
+.kit-pic.waits-pic .kit-img { visibility: hidden; }
 .kit-img { display: block; width: 100%; height: auto; }
 .kit-fail { display: block; padding: 10px; font-size: 0.85rem; }
 .kit-empty { margin: 60px 0; text-align: center; color: var(--muted); }
