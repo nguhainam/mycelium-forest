@@ -2184,8 +2184,9 @@ function agentStateKey(id, events, now) {
   const last = mine[mine.length - 1];
   if (!last) return { key: 'none', last: null };
   const openNeeds = last.kind === 'needs_me' || (last.needs_me && last.kind !== 'report');
-  // "stopped" is Honey fungus's word about another mushroom (stoppedBy), not about itself.
-  let key = STATES[last.kind] && last.kind !== 'stopped' ? last.kind : 'working';
+  // "stopped" about itself comes from the Mac: its session is gone. stateKeyFor says what that means (2026-12-22:
+  // Veiled lady and Oyster showed Working after they had ended). Honey fungus's own events never mean that.
+  let key = STATES[last.kind] && !(last.kind === 'stopped' && id === 'honey-fungus' && last.task) ? last.kind : 'working';
   if (openNeeds) key = 'needs_me';
   const hours = (now - last.date) / 3600000;
   if (hours > QUIET_HOURS && !['needs_me', 'blocked', 'tests_failed'].includes(key)) key = 'quiet';

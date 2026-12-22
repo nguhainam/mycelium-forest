@@ -390,7 +390,7 @@ function stateKeyFor(id, data, now) {
   if (loc && loc.state === 'waiting') return 'needs_me';
   if ((data.notes || []).some((n) => handler(n.fields || {}, n.labels) === id && stuck(n))) return 'asleep';
   // It handled one of your notes after its last event, so it is awake and acting on it (wokeByNote).
-  const resting = ['report', 'pr_merged', 'handoff', 'idle', 'mac_free', 'quiet', 'needs_me', 'none'];
+  const resting = ['report', 'pr_merged', 'handoff', 'idle', 'mac_free', 'quiet', 'needs_me', 'none', 'stopped'];
   const woke = wokeByNote(id, data, now);
   const stop = stoppedBy(id, data);
   if (stop && !(woke && woke.closed > stop.date)) return 'stopped';
@@ -408,6 +408,9 @@ function stateKeyFor(id, data, now) {
     return busy ? 'working' : 'listening';
   }
   if (resting.includes(key) && woke) return 'working';
+  // The Mac said its session is gone. A session that runs now is a new one; without one it has ended (with a card in
+  // hand stoppedBy said Stopped above). Never Working from this event alone (2026-12-22).
+  if (key === 'stopped') return !loc ? 'ended' : loc.state === 'idle' ? 'idle' : 'working';
   // Holding no card, a hand-off (or a report written in the same second, which sorts either way) is its last word:
   // it has finished, not working (2026-12-12: Hat thrower showed Working after its card was done).
   const { last } = agentStateKey(id, data.events, now);
@@ -449,6 +452,8 @@ function stoppedBy(id, data) {
   const mine = data.events.filter((e) => e.agent === id);
   const last = mine[mine.length - 1];
   if (card && last && last.kind === 'idle') return { text: `Stopped: ${last.text}`, date: last.date };
+  // The Mac's own word that its session is gone, unless it runs again.
+  if (card && last && last.kind === 'stopped' && id !== 'honey-fungus' && !localRun(id, data)) return { text: last.text, date: last.date };
   const started = session && session.started ? new Date(session.started.replace(/Z$/, ':00Z')) : null;
   const after = last ? last.date : started;
   const seen = data.events.filter((e) => e.kind === 'stopped' && e.task === task && e.agent === 'honey-fungus' &&
