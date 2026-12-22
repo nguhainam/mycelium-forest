@@ -18,7 +18,7 @@ const KIT_STATES = {
 };
 
 /** What is chosen in the window; it stays while the page is open. */
-const Studio = { kit: '', look: 'dark', against: '', tab: 'kit', form: '', said: '' };
+const Studio = { kit: '', look: 'dark', against: '', tab: 'kit', form: '', said: '', about: '' }; // about: the kit whose text is unfolded
 
 /** What you changed in this visit and the repo does not show yet: kit -> { what, name, number, closed }. */
 const KitChanges = new Map();
@@ -293,18 +293,23 @@ function kitView(data) {
     el('h3', {}, k.name, st ? el('span', { class: `badge ${st.cls}`, text: `${st.icon} ${st.word}` }) : null),
     el('div', { class: 'kit-tools' }, looks, against)));
 
-  const about = el('div', { class: 'kit-about' });
+  // Folded until you open it (the owner, 2026-12-22): on a phone the text filled the screen above the pictures.
+  const n = k.changes.length;
+  const about = el('details', { class: 'kit-about' },
+    el('summary', { text: `About this kit${n ? ` · ${n} change${n > 1 ? 's' : ''}` : ''}${k.note ? ' · ⚠ note' : ''}` }));
+  about.open = Studio.about === k.id;
+  about.addEventListener('toggle', () => { if (about.open) Studio.about = k.id; else if (Studio.about === k.id) Studio.about = ''; });
   if (k.asked) about.append(el('p', {}, el('span', { class: 'fine', text: 'You asked: ' }), k.asked));
   if (k.changes.length) about.append(el('ul', { class: 'kit-changes' }, ...k.changes.map((c) => el('li', { text: c }))));
   if (k.note) about.append(el('p', { class: 'kit-warn', text: `⚠ ${k.note}` }));
   about.append(el('p', { class: 'fine', text: `Drawn ${ago(kitDate(k))}${k.code ? ` from pixel ${k.code.slice(0, 8)}` : ''}${k.branch ? `, branch ${k.branch}` : ''}. Tap a picture to see it in full size.` }));
+  box.append(about);
   if (data.connected && k.state === 'draft' && k.changes.length) {
-    about.append(sendButton('Use this kit in pixel', () => ({
+    box.append(sendButton('Use this kit in pixel', () => ({
       title: noteTitle({}, `message: use the UI kit "${k.name}"`),
       fields: { kind: 'message', agent: KIT_AGENT, kit: k.id, text: `I choose the kit "${k.name}": bring it into pixel and open its pull request.` },
     })));
   }
-  box.append(about);
 
   const mine = k.pictures.filter((p) => p.look === Studio.look);
   if (!mine.length) box.append(el('p', { class: 'kit-empty', text: `This kit has no ${Studio.look} pictures.` }));

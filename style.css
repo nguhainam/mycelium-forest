@@ -1216,8 +1216,9 @@ ul.asks { list-style: none; margin: 0 0 14px; padding: 0; display: grid; gap: 8p
 .kit-looks { display: flex; }
 .kit-looks button + button { border-left: 0; }
 .dlg .kit-looks button[aria-pressed="true"] { background: var(--moss); color: #fff; }
-.kit-about { display: grid; gap: 6px; margin: 12px 0 4px; }
-.kit-about p, .kit-changes { margin: 0; }
+.kit-about { margin: 6px 0; }
+.kit-about > summary { padding: 8px 0; }
+.kit-about p, .kit-changes { margin: 0 0 6px; }
 .kit-changes { padding-left: 1.2em; }
 .kit-warn { padding: 5px 9px; background: var(--needs-bg); border-left: 4px solid var(--needs); }
 .kit-view h4 { margin: 20px 0 6px; font-size: 1rem; }
