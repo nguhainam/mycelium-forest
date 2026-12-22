@@ -801,6 +801,18 @@ function sizeFloorPlates() {
   }
 }
 
+/** Every box under a chamber as high as the highest one (the owner, 2026-12-22); style.css uses it from a tablet's width
+ *  up, a phone keeps each box at its own height. It only grows while the page is open, so the rooms do not jump each
+ *  time a live step comes or goes; afresh: measured from nothing again, for a new width. */
+function sizeBoxes(afresh) {
+  const root = $('chambers');
+  if (afresh === true) { World.boxH = 0; root.style.removeProperty('--box-h'); }
+  const h = Math.ceil(Math.max(0, ...[...root.querySelectorAll('.now')].map((n) => n.getBoundingClientRect().height)));
+  if (h <= (World.boxH || 0)) return;
+  World.boxH = h;
+  root.style.setProperty('--box-h', `${h}px`);
+}
+
 function layoutWorld() {
   for (const r of World.rooms) {
     const scale = Math.max(2, Math.min(5, Math.floor((r.el.clientWidth - 8) / CHAMBER.w)));
@@ -808,6 +820,7 @@ function layoutWorld() {
     r.canvas.style.height = `${CHAMBER.h * scale}px`;
   }
   sizeFloorPlates();
+  sizeBoxes(true);
   requestAnimationFrame(drawBackgroundStatic);
 }
 
@@ -1107,7 +1120,7 @@ function start() {
   if (!REDUCED_MOTION) World.timer = setInterval(() => { if (!document.hidden) frame(); }, 160);
 }
 
-const roomsMoved = new ResizeObserver(fitBackground);
+const roomsMoved = new ResizeObserver(() => { sizeBoxes(); fitBackground(); });
 roomsMoved.observe($('world'));
 roomsMoved.observe($('chambers'));
 

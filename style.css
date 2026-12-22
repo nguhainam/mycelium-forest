@@ -162,6 +162,8 @@ body.booting .world { opacity: 0; }
 .chambers > * { flex: 0 0 calc((100% - (var(--across) - 1) * var(--gap)) / var(--across)); min-width: 0; }
 .chambers.deep { margin-top: 64px; }
 /* A desktop: four in a row and rooms one size smaller, for less scrolling (the owner, 2026-12-22). */
+/* The boxes under the rooms are one height, the highest one's (sizeBoxes in world.js); not on a phone. */
+@media (min-width: 641px) { .chambers > .cell > .now { min-height: var(--box-h, 0); } }
 @media (min-width: 720px) { .chambers { --gap: 20px; } }
 @media (min-width: 1160px) {
   .chambers { --across: 4; max-width: 1220px; row-gap: 28px; }
