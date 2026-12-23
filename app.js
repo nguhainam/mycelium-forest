@@ -2330,7 +2330,7 @@ function weeklyParts(done) {
 
 /** One card per week, the newest first (the owner, 2026-12-13: "more übersichtlich and einheitlich"): the week and
  *  its dates, the digest's numbers, the top findings with their sources, then the links to the full analysis. From the
- *  week's latest weekly report (card weekly-game-research-<year>-w<n>); the newest week starts open. */
+ *  week's latest weekly report (card weekly-game-research-<year>-w<n>); every week starts folded. */
 function weeklyList(data) {
   const all = [...(data.olderWeeklies || []), ...data.prints.filter((p) => p.agent === 'lions-mane')];
   const byWeek = new Map();
@@ -2346,7 +2346,7 @@ function weeklyList(data) {
   const app = researchApp(data).replace(/\/+$/, '');
   const box = el('section', { class: 'weeklies' }, el('h3', { class: 'section-h', text: 'Weekly analyses' }));
   const fmt = (d) => d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
-  weeks.forEach((w, i) => {
+  weeks.forEach((w) => {
     const [mon, sun] = isoWeekDays(w.year, w.week);
     const done = w.print.parts.Done || '';
     const parts = weeklyParts(done);
@@ -2355,7 +2355,7 @@ function weeklyList(data) {
         el('span', { class: 'week-name', text: `Week ${w.week}` }),
         el('span', { class: 'week-dates', text: `${fmt(mon)} – ${fmt(sun)} ${w.year}` }),
         parts && parts.items ? el('span', { class: 'week-count', text: `${parts.findings} findings` }) : null));
-    d.open = i === 0;
+    d.open = false; // every week starts folded, the newest too (the owner, 2026-12-23)
     const body = el('div', { class: 'week-body' });
     if (parts) {
       if (parts.items) {
@@ -2421,7 +2421,7 @@ function reviewParts(done) {
   return { verdict, counts, top, also };
 }
 
-/** One card per week, the newest first and open, like Lion's mane's Weekly analyses (the owner, 2026-12-15: "the
+/** One card per week, the newest first, all folded, like Lion's mane's Weekly analyses (the owner, 2026-12-15: "the
  *  result of fly agarics analysis should be displayed like lions manes weekly analysis"): the week and its dates, the
  *  verdict, the counts, the three biggest time wasters with their links, the fixes it proposes (answered at the top of
  *  this window or in For you), and the whole review in the reader. From the week's latest print of the card
