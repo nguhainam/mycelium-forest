@@ -2404,21 +2404,23 @@ function weeklyList(data) {
 // ------------------------------------------------------------------ Fly agaric's weekly workflow reviews (D82)
 
 /** A review print's Done part (agents/fly-agaric.md, "The print's Done"): the verdict, the counts ("Counts: 12.5 h
- *  waiting on you, 6 friction events, …"), the time wasters (numbered, each with its link) and the "Also" line. Null
- *  when it does not have that shape (then the text is shown as it is). */
+ *  waiting on you, 6 friction events, …"), the time wasters (numbered, each with its link), the "Also" line, and
+ *  part 2 (D128): the "Faster:" line with its lettered points. Null when it does not have that shape (then the text is shown as it is). */
 function reviewParts(done) {
   const lines = done.split('\n').map((l) => l.trim()).filter(Boolean);
   const verdict = ((lines.find((l) => /^Week \d+ review:/i.test(l)) || '').replace(/^Week \d+ review:\s*/i, ''));
   const counts = ((lines.find((l) => /^Counts:/.test(l)) || '').replace(/^Counts:\s*/, '')).split(/,\s*|\s+·\s+/)
     .map((c) => c.trim().replace(/\.$/, '').match(/^([\d.,]+(?:\s*(?:h|min|%))?)\s+(.+)$/)).filter(Boolean)
     .map((m) => ({ n: m[1], word: m[2] }));
-  const top = lines.filter((l) => /^\d+\.\s/.test(l)).map((l) => {
+  const points = (mark) => lines.filter((l) => mark.test(l)).map((l) => {
     const url = (l.match(/https:\/\/\S+$/) || [])[0] || '';
-    return { text: l.replace(/^\d+\.\s+/, '').replace(/\s*https:\/\/\S+$/, ''), url };
+    return { text: l.replace(mark, '').replace(/\s*https:\/\/\S+$/, ''), url };
   });
+  const top = points(/^\d+\.\s+/);
+  const faster = (lines.find((l) => /^Faster:/.test(l)) || '').replace(/^Faster:\s*/, '');
   const also = (lines.find((l) => /^Also:/.test(l)) || '').replace(/^Also:\s*/, '');
   if (!verdict && !counts.length && !top.length) return null;
-  return { verdict, counts, top, also };
+  return { verdict, counts, top, also, faster, losses: faster ? points(/^[a-e]\.\s+/) : [] };
 }
 
 /** One card per week, the newest first, all folded, like Lion's mane's Weekly analyses (the owner, 2026-12-15: "the
@@ -2462,12 +2464,14 @@ function reviewList(data) {
         body.append(el('dl', { class: `week-stats${parts.counts.length === 4 ? ' n4' : ''}` },
           ...parts.counts.map((c) => el('div', {}, el('dt', { text: c.n }), el('dd', { text: c.word })))));
       }
-      if (parts.top.length) {
-        body.append(el('p', { class: 'week-label', text: 'Biggest time wasters' }),
-          el('ol', { class: 'week-top' }, ...parts.top.map((f) => el('li', {}, rich(f.text),
-            f.url ? el('a', { class: 'src', ...linkTarget(f.url), rel: 'noopener noreferrer', title: f.url, text: 'source ↗' }) : null))));
-      }
+      const list = (rows) => el('ol', { class: 'week-top' }, ...rows.map((f) => el('li', {}, rich(f.text),
+        f.url ? el('a', { class: 'src', ...linkTarget(f.url), rel: 'noopener noreferrer', title: f.url, text: 'source ↗' }) : null)));
+      if (parts.top.length) body.append(el('p', { class: 'week-label', text: 'Biggest time wasters' }), list(parts.top));
       if (parts.also) body.append(el('p', { class: 'week-also' }, el('strong', { text: 'Also: ' }), rich(parts.also)));
+      if (parts.faster) { // part 2, from the week's chats (D128)
+        body.append(el('p', { class: 'week-label', text: 'Faster at the same quality' }), el('p', { class: 'week-also' }, rich(parts.faster)));
+        if (parts.losses.length) body.append(list(parts.losses));
+      }
     } else {
       body.append(el('p', { class: 'pre' }, rich(done || 'No summary in its report.')));
     }
