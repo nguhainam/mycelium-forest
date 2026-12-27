@@ -9,6 +9,7 @@
 'use strict';
 
 const KIT_AGENT = 'veiled-lady';
+const KIT_WINDOW = '.studio:not(.ideas)'; // Liberty cap's window (ideas.js) has the same three parts
 const KIT_PICTURE = /^(dark|light)-(\d+)-([a-z0-9-]+)\.png$/;
 const KIT_STORE = 'mycelium.kits'; // the browser's store for the pictures, by their content's fingerprint (sha)
 const KIT_STATES = {
@@ -515,7 +516,7 @@ function studioPanel(id, data) {
 
 function studioTab(tab) {
   Studio.tab = tab;
-  const box = document.querySelector('.studio');
+  const box = document.querySelector(KIT_WINDOW);
   box.dataset.tab = tab;
   for (const b of box.querySelectorAll('.studio-tabs button')) b.setAttribute('aria-pressed', String(b.dataset.tab === tab));
   // A chat drawn while hidden could not scroll to its newest line.
@@ -526,7 +527,7 @@ function studioTab(tab) {
 /** Draws the list and the pictures again; the chat side stays. `mine`: you changed something here; otherwise it is
  *  news, which waits while you write a name and leaves everything that did not change. */
 function drawStudio(mine) {
-  const box = document.querySelector('.studio');
+  const box = document.querySelector(KIT_WINDOW);
   const data = World.data;
   if (!box || !data) return;
   studioSettle(data);
@@ -551,7 +552,7 @@ function drawStudio(mine) {
 /** News for the chat side, by the same rules as every mushroom's window (openAgent, world.js). */
 function redrawStudio(id) {
   drawStudio(false);
-  const side = document.querySelector('.studio-side');
+  const side = document.querySelector(`${KIT_WINDOW} .studio-side`);
   if (!side || side.querySelector('.acts > .form:not([hidden])')) return;
   const qs = side.querySelector('.my-questions[data-touched]');
   if (qs && qs.dataset.qs === questionsKey(id, World.data)) return;
@@ -560,12 +561,12 @@ function redrawStudio(id) {
 
 /** The kit a message in this chat is about, for the note and the line under the box. */
 function chatKit(id) {
-  return id === KIT_AGENT && document.querySelector('.studio') ? kitById(World.data, Studio.kit) : null;
+  return id === KIT_AGENT && document.querySelector(KIT_WINDOW) ? kitById(World.data, Studio.kit) : null;
 }
 
 /** The line that says which kit your message starts from follows the one you look at. */
 function studioAbout() {
-  const line = document.querySelector('.studio .chat-about');
+  const line = document.querySelector(`${KIT_WINDOW} .chat-about`);
   const k = chatKit(KIT_AGENT);
   if (line) line.textContent = k ? `Your message is about the kit "${k.name}".` : '';
 }

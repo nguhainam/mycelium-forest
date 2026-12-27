@@ -69,6 +69,28 @@ function mix(a, b, t) {
 
 // ------------------------------------------------------------------ the props in each chamber
 
+// What Liberty cap sees: a tiny ship, a key, a creature.
+const TRIP_WALL = ['#6a4a7c', '#4a5f86', '#4a7568'];
+const TRIP_SHAPES = [
+  { c: '#ffd76e', rows: ['....#....', '....##...', '....###..', '....#....', '#########', '.#######.'] },
+  { c: '#bfe3f0', rows: ['.##......', '#..######', '#..#..#.#', '.##......'] },
+  { c: '#e8a0c0', rows: ['#.....#', '.#####.', '##.#.##', '#######', '#.#.#.#'] },
+];
+function tripShape(g, s, x, y) {
+  s.rows.forEach((r, j) => [...r].forEach((p, i) => { if (p === '#') px(g, x + i, y + j, s.c); }));
+}
+
+/** What Liberty cap does right now (D133): Haiku reads a transcript, it creates, an idea is ready, or nothing. The runner's
+ *  words say which (tools/idea_notes.py). "?trip=read" (or create, ready) shows that one, to preview it. */
+function tripOf(stateKey, mood) {
+  const forced = new URLSearchParams(location.search).get('trip');
+  if (['read', 'create', 'ready'].includes(forced)) return forced;
+  const loc = World.data ? localRun('liberty-cap', World.data) : null;
+  if (loc && loc.state === 'working' && /^Haiku reads/.test(loc.doing || '')) return 'read';
+  if (mood.working) return 'create';
+  return mood.done ? 'ready' : '';
+}
+
 const PROPS = {
   'honey-fungus'(g, f, t) {
     // A desk with letters, and the knot where all threads meet.
@@ -131,6 +153,31 @@ const PROPS = {
     if (s.working && t % 4 < 2) px(g, 20, f - 20, '#ffd27a', 2, 3);
     px(g, 48, f - 17, '#c9a66b', 8, 13); px(g, 49, f - 16, '#bfe3f0', 6, 11); px(g, 50, f - 15, '#e6f6fb', 1, 6);
     px(g, 51, f - 4, '#8a6a4a', 2, 3); px(g, 48, f - 1, '#8a6a4a', 8, 1);
+  },
+  'liberty-cap'(g, f, t, s) {
+    // The transcript, a long roll of paper on a box, and a cushion. While it creates, the walls ripple and shapes of things
+    // that are not there float past; once an idea is ready, one of them stays.
+    const calm = REDUCED_MOTION ? 0 : t;
+    if (s.trip === 'create') {
+      for (let k = 0; k < 3; k++) {
+        for (let y = 2; y < f - 2; y++) {
+          const x = Math.round(5 + k * 5 + Math.sin(y / 4 + calm / 14 + k) * 2);
+          if ((y + k) % 2) { px(g, x, y, TRIP_WALL[k]); px(g, CHAMBER.w - 1 - x, y, TRIP_WALL[k]); }
+        }
+      }
+    }
+    px(g, 7, f - 5, '#6b4a2f', 13, 5); px(g, 8, f - 4, '#8a6a4a', 11, 1);
+    px(g, 9, f - 14, '#f3ead6', 8, 9); px(g, 9, f - 15, '#d9c9a4', 9, 2); px(g, 16, f - 5, '#f3ead6', 3, 4);
+    for (let i = 0; i < 3; i++) px(g, 10, f - 12 + i * 2, '#9a8a70', 5 + (i % 2), 1);
+    px(g, 47, f - 4, '#7a4a78', 11, 3); px(g, 46, f - 3, '#94609a', 13, 2);
+    if (s.trip === 'read' && !REDUCED_MOTION) px(g, 10, f - 12 + (Math.floor(t / 6) % 3) * 2, '#c8352b', 5, 1); // the line it reads
+    if (s.trip === 'create') {
+      TRIP_SHAPES.forEach((shape, i) => {
+        const x = ((calm / 5 + i * 27) % 81) - 8; // one crossing takes about a minute
+        tripShape(g, shape, Math.round(x), Math.round(5 + i * 3 + Math.sin(calm / 12 + i * 2) * 2));
+      });
+    }
+    if (s.trip === 'ready') tripShape(g, TRIP_SHAPES[0], 48, f - 13);
   },
   store(g, f) {
     // The task board: cards pinned to a board.
@@ -269,6 +316,7 @@ function drawChamber(canvas, room, t) {
 function drawInside(g, room, t, mood, cave) {
   const f = cave.floor;
   const prop = PROPS[room.props];
+  if (room.character === 'liberty-cap') mood = { ...mood, trip: tripOf(room.stateKey, mood) };
   if (prop) prop(g, f, t, mood);
   if (!room.character) return;
   const phase = (t + room.seed) % 40;
@@ -280,6 +328,9 @@ function drawInside(g, room, t, mood, cave) {
     armsUp: mood.working && t % 4 < 2,
     hatOff: room.character === 'hat-thrower' && mood.working && t % 12 < 6,
   };
+  if (mood.trip === 'read') Object.assign(pose, { wide: true, armsUp: false, bob: false, asleep: false });
+  // Its colours move one pixel about every half second: never a flash; with less motion they stand still.
+  if (mood.trip === 'create') Object.assign(pose, { asleep: false, swirl: REDUCED_MOTION ? 0 : Math.floor(t / 3) % 24 });
   const x = 20;
   const y = f - 24;
   g.drawImage(characterCanvas(room.character, pose), x, y);
@@ -499,7 +550,7 @@ function buildWorld(data) {
   }
   // The map's order, row by row (the owner, 2026-12-15: Lion's mane and Turkey tail, Fly agaric and Oyster, then Hat
   // thrower and Lion's mane switched places; Honey fungus stays).
-  const order = ['turkey-tail', 'honey-fungus', 'oyster', 'hat-thrower', 'fly-agaric', 'lions-mane', 'veiled-lady'];
+  const order = ['turkey-tail', 'honey-fungus', 'oyster', 'hat-thrower', 'fly-agaric', 'lions-mane', 'veiled-lady', 'liberty-cap'];
   shown.sort((a, b) => order.indexOf(agentInfo(a).id) - order.indexOf(agentInfo(b).id) || (a < b ? -1 : 1));
   const wasBusy = Object.keys(World.activity || {}).filter((a) => World.activity[a]).sort().join(' ');
   World.activity = {};
@@ -1349,6 +1400,14 @@ function openAgent(id, opener) {
     openDialog(title, portrait, studioPanel(id, World.data));
     studioAbout();
     World.redraw = () => { redrawStudio(id); studioAbout(); };
+    markSeen('agent', id);
+    return;
+  }
+  if (id === IDEA_AGENT) { // the whole screen, with its game ideas (ideas.js, D133)
+    Object.assign(Ideas, { form: '', said: '' });
+    openDialog(title, portrait, ideasPanel(World.data));
+    ideasAbout();
+    World.redraw = redrawIdeas;
     markSeen('agent', id);
     return;
   }

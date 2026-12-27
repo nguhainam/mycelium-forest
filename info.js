@@ -11,6 +11,7 @@ const INFO_ROLES = {
   'lions-mane': 'The scout: runs Game-Research\'s weekly and monthly analysis and studies of what game makers want (the analysis itself always runs on Haiku 5.5), and turns what stands out into proposals for pixel\'s plan, for you to approve (D70). Runs on the Mac (D74).',
   'fly-agaric': 'The workflow reviewer: every Monday it counts how the mushrooms worked (waits, approvals, refusals, the Mac) and proposes fixes, for you to approve. Runs on the Mac (D74).',
   'veiled-lady': 'The UI designer: draws pixel\'s whole UI kit as pictures, changes it as you ask, and keeps every kit in its window, which fills the screen: open, compare, rename and delete them there (D115). Once you choose a kit, it brings it into pixel as a pull request. Runs on the Mac.',
+  'liberty-cap': 'The content mushroom: paste the transcript of a video about games into its chat, or write one sentence, and it makes new games of it: each with a game page, a blueprint for pixel, a rank, and what pixel still lacks for it. Haiku reads, Opus creates (D133). Its window fills the screen. Runs on the Mac.',
 };
 
 // Why each mushroom has its role: a real fact about the fungus (docs/CONCEPT.md section 3).
@@ -22,6 +23,7 @@ const INFO_WHY = {
   'lions-mane': 'It looks like brain cells and stands for knowledge and exploring. So it scouts what game makers want.',
   'fly-agaric': "It lives in partnership with trees and trades between them, so it watches how the whole network trades and where it gets stuck.",
   'veiled-lady': 'It is a plain stalk that lets down a wide skirt of lace within hours: the part everybody sees, a net as regular as a grid. So it dresses pixel.',
+  'liberty-cap': 'It is psychoactive and hallucinogenic: it makes you see things that are not there, and familiar things in a new form. So it looks at a known game and sees one that does not exist yet.',
 };
 
 // Who takes the Mac lock for heavy jobs (D45). Since D74 every mushroom runs on the Mac; only builds, tests and speed runs take the lock.
@@ -33,6 +35,7 @@ const INFO_MAC = {
   'lions-mane': ['Never', 'st-rest'],
   'fly-agaric': ['Never', 'st-rest'],
   'veiled-lady': ['Only to test a kit in pixel', 'st-needs'],
+  'liberty-cap': ['Never', 'st-rest'],
 };
 
 const INFO_STATES = {

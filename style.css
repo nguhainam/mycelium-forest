@@ -36,7 +36,7 @@ button, input, textarea, select { font: inherit; font-size: 16px; }
 
 .world { position: relative; min-height: 100vh; overflow: hidden; transition: opacity 0.4s ease-out; }
 
-/* The loading screen (app.js, hideLoading): the seven mushrooms hop in turn; then it fades out as the page fades in. */
+/* The loading screen (app.js, hideLoading): the eight mushrooms hop in turn; then it fades out as the page fades in. */
 body.booting { overflow: hidden; }
 body.booting .world { opacity: 0; }
 .loading { position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; align-items: center;
@@ -51,6 +51,7 @@ body.booting .world { opacity: 0; }
 .loading-row canvas:nth-child(5) { animation-delay: 0.48s; }
 .loading-row canvas:nth-child(6) { animation-delay: 0.6s; }
 .loading-row canvas:nth-child(7) { animation-delay: 0.72s; }
+.loading-row canvas:nth-child(8) { animation-delay: 0.84s; }
 .loading-text { margin: 0; font: 0.85rem/1.3 var(--pixel); color: #e0d2b4; letter-spacing: 0.06em; }
 @keyframes hop { 0%, 50%, 100% { transform: translateY(0); } 25% { transform: translateY(-10px); } }
 @media (min-width: 600px) {
@@ -1267,8 +1268,56 @@ button.icon-tile:hover .icon-pics { outline-color: var(--i-muted); }
 .icon-old { display: grid; justify-items: center; gap: 4px; font-size: 0.75rem; }
 .icon-old .icon-svg { box-sizing: content-box; padding: 10px; background: var(--i-panel); color: var(--i-ink); }
 @media (max-width: 520px) { .icons { grid-template-columns: repeat(3, minmax(0, 1fr)); padding: 10px; } .icon-open { grid-template-columns: minmax(0, 1fr); padding: 10px; } .icon-sizes { width: auto; align-items: center; } .icon-big { flex: 0 0 auto; } .icon-big .icon-svg { width: 84px; height: 84px; } }
+/* Liberty cap's game ideas (D133, ideas.js): the same three parts, with a list of words and one idea to read. */
+.studio.ideas { grid-template-columns: 300px minmax(0, 1fr) minmax(320px, 400px); }
+.idea-filter { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
+.idea-filter select { flex: 1 1 130px; min-width: 0; font: inherit; }
+.dlg .idea-filter button[aria-pressed="true"], .dlg .idea-status button[aria-pressed="true"] { background: var(--moss); color: #fff; }
+.idea-rows { list-style: none; margin: 0; padding: 0; }
+.dlg .idea-open { display: grid; gap: 4px; width: 100%; padding: 8px; border: 0; box-shadow: none; background: none; color: inherit; font: inherit; text-align: left; }
+.idea-open strong { font-size: 1rem; }
+.idea-hook { font-size: 0.85rem; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.idea-marks { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 0; }
+.kit-view.idea-view { padding-top: 14px; }
+.idea-head { margin: 0 0 10px; }
+.idea-head h3 { margin: 0; font-size: 1.35rem; }
+.idea-tag { margin: 2px 0 6px; font-style: italic; }
+.idea-acts { display: grid; gap: 6px; margin: 0 0 12px; }
+.idea-acts p { margin: 0; }
+.idea-status { display: flex; flex-wrap: wrap; gap: 6px; }
+.idea-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 14px; }
+.dlg .idea-tabs button { padding: 6px 10px; font: 700 0.82rem var(--pixel); }
+.dlg .idea-tabs button[aria-selected="true"] { background: var(--moss); color: #fff; }
+.idea-inside { max-width: 76ch; }
+.idea-inside p { margin: 0 0 8px; }
+.idea-lead { font-size: 1.1rem; font-weight: 600; }
+.idea-part { margin: 18px 0 0; }
+.idea-part h4 { margin: 0 0 6px; font: 700 0.9rem var(--pixel); }
+.idea-part ul, .idea-part ol { margin: 0 0 8px; padding-left: 20px; }
+.idea-part li { margin: 0 0 4px; }
+.idea-facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 14px; margin: 0; }
+.idea-facts dt { color: var(--muted); }
+.idea-facts dd { margin: 0; }
+.idea-rank, .idea-verdict { padding: 10px 12px; background: var(--card); border: 2px solid var(--line); }
+.idea-meter { display: grid; grid-template-columns: 5em minmax(0, 1fr) 2.2em; align-items: center; gap: 8px; margin: 0 0 6px; }
+.idea-bar { height: 10px; background: var(--rest-bg); }
+.idea-bar span { display: block; height: 100%; background: var(--moss); }
+.idea-ask { display: flex; flex-wrap: wrap; gap: 8px 14px; margin: 12px 0 0; }
+.idea-scroll { overflow-x: auto; }
+.idea-scroll table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+.idea-scroll th, .idea-scroll td { padding: 5px 8px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+.idea-part .idea-needs { list-style: none; padding: 0; }
+.idea-needs > li { padding: 8px 0; border-top: 1px solid var(--line); }
+.idea-needs p { margin: 0 0 4px; }
+.idea-features { font-size: 0.85rem; }
+.paste { display: flex; align-items: center; gap: 8px; width: max-content; max-width: 100%; margin: 0 0 6px; padding: 4px 4px 4px 10px; background: var(--card); border: 2px solid var(--wood-dark); }
+.paste[hidden] { display: none; }
+.dlg .paste-x { min-width: 32px; min-height: 32px; padding: 0; }
+.paste-fold { margin-top: 4px; }
+.paste-fold .pre { max-height: 260px; overflow: auto; }
+@media (max-width: 520px) { .idea-facts { grid-template-columns: minmax(0, 1fr); gap: 0; } .idea-facts dd { margin: 0 0 6px; } }
 @media (max-width: 1000px) {
-  .studio { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  .studio, .studio.ideas { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
   .studio-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; padding: 6px 8px; background: #ead9b0; border-bottom: 2px solid #c9a66b; }
   .studio-tabs button { font: 700 0.82rem var(--pixel); }
   .dlg .studio-tabs button[aria-pressed="true"] { background: var(--moss); color: #fff; }

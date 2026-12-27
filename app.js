@@ -45,6 +45,7 @@ const AGENTS = [
     repos: ['mycelium', 'pixel', 'Game-Research'] },
   { id: 'veiled-lady', name: 'Veiled lady', role: 'UI designer', sprite: 'veiled-lady',
     repos: ['mycelium', 'pixel'], mac: 'borrowing the Mac' },
+  { id: 'liberty-cap', name: 'Liberty cap', role: 'Game ideas', sprite: 'liberty-cap', repos: ['mycelium', 'pixel'] },
 ];
 
 // State words always carry an icon and a word (never colour alone).
@@ -329,8 +330,12 @@ class GitHubSource {
     // The newest change among them, for the live check's first look (live.js).
     this.notesStamp = raw.filter((i) => i.title !== MARKS_TITLE).reduce((m, i) => (i.updated_at > m ? i.updated_at : m), '');
     const all = raw.filter((i) => !i.pull_request && NOTE_TITLE.test(i.title));
-    const list = all.slice(0, CONFIG.notes);
-    this.olderNotes = all.slice(CONFIG.notes).map((i) => ({ number: i.number, title: i.title, body: i.body || '', state: i.state,
+    // A pasted transcript's parts (ideas.js) are no conversation: apart, so they push no real note out of the newest.
+    const talk = all.filter((i) => !TRANSCRIPT.test(i.body || ''));
+    this.transcripts = all.filter((i) => TRANSCRIPT.test(i.body || '')).map((i) => ({ number: i.number, title: i.title, body: i.body, state: i.state,
+      url: i.html_url, created: new Date(i.created_at), closed: null, labels: [], replies: [] }));
+    const list = talk.slice(0, CONFIG.notes);
+    this.olderNotes = talk.slice(CONFIG.notes).map((i) => ({ number: i.number, title: i.title, body: i.body || '', state: i.state,
       url: i.html_url, created: new Date(i.created_at), closed: i.closed_at ? new Date(i.closed_at) : null,
       labels: (i.labels || []).map((l) => (typeof l === 'string' ? l : l.name)), replies: [] }));
     // The replies: one call for the comments on all these notes (Honey fungus answers each note in a comment).
@@ -481,7 +486,8 @@ class DemoSource {
   }
   async tree() {
     await this.load();
-    return Object.keys(this.files).map((path) => ({ path, sha: path }));
+    // A card changes in the demo (a status): its content is part of its fingerprint.
+    return Object.keys(this.files).map((path) => ({ path, sha: /card\.json$/.test(path) ? path + this.files[path] : path }));
   }
   async text(file) {
     await this.load();
@@ -508,8 +514,8 @@ class DemoSource {
       n.state = 'closed';
       n.closed = new Date();
       const f = parseNote(n).fields;
-      if (f.kind === 'kit') { // what the Mac runner does in real use (tools/local.py, handle_kit)
-        n.replies.push({ text: `The Mac: ${this.changeKit(f)}`, date: new Date(), url: n.url });
+      if (['kit', 'idea'].includes(f.kind)) { // what the Mac runner does in real use (tools/local.py, handle_kit, handle_idea)
+        n.replies.push({ text: `The Mac: ${f.kind === 'kit' ? this.changeKit(f) : demoIdea(this.files, f)}`, date: new Date(), url: n.url });
         answered = true;
         continue;
       }
@@ -786,10 +792,11 @@ async function loadAll(source) {
   const usageFile = pick(/^state\/usage\.json$/)[0]; // what capped jobs used (D78), written by tools/local.py
   const milestonesFile = pick(/^state\/milestones\.json$/)[0]; // pixel's milestones (D81), tools/milestones.py
   const kitFiles = pick(/^kits\/[^/]+\/(kit|icons)\.json$/); // the generated UI kits (D115), tools/kit.py; the pictures load when shown
+  const ideaFiles = pick(/^ideas\/[^/]+\/card\.json$/); // the game ideas (D133), tools/idea.py; a whole idea loads when opened
   const localFiles = pick(/^state\/local\/[^/]+\.json$/); // local mode (D71), written by tools/local.py on the Mac
 
   const files = [...eventFiles, ...printFiles, ...cardFiles, ...(briefFile ? [briefFile] : []), ...(rosterFile ? [rosterFile] : []),
-    ...(macFile ? [macFile] : []), ...(starFile ? [starFile] : []), ...progressFiles, ...weeklyFiles, ...(linksFile ? [linksFile] : []), ...(usageFile ? [usageFile] : []), ...(milestonesFile ? [milestonesFile] : []), ...kitFiles, ...localFiles];
+    ...(macFile ? [macFile] : []), ...(starFile ? [starFile] : []), ...progressFiles, ...weeklyFiles, ...(linksFile ? [linksFile] : []), ...(usageFile ? [usageFile] : []), ...(milestonesFile ? [milestonesFile] : []), ...kitFiles, ...ideaFiles, ...localFiles];
   if (source.prune) source.prune(files); // before reading, so the new versions have room
   const texts = await mapLimit(files, 6, (f) => source.text(f));
   const content = new Map(files.map((f, i) => [f.path, texts[i]]));
@@ -850,7 +857,11 @@ async function loadAll(source) {
     olderNotes = before.olderNotes || [];
     notesError = '';
   }
-  return { kits: kitsFrom(tree, content), events, prints, cards, brief, roster, mac, roadmap, progress, olderWeeklies, links, usage, milestones, notes, olderNotes,
+  const isTalk = (n) => n.fields.kind !== 'transcript';
+  const transcripts = new Map([...notes, ...(source.transcripts || []).map(parseNote)].filter((n) => !isTalk(n)).map((n) => [n.number, n]));
+  if (notesFailed && before && before.transcripts) for (const [k, n] of before.transcripts) transcripts.set(k, n);
+  notes = notes.filter(isTalk);
+  return { kits: kitsFrom(tree, content), ideas: ideasFrom(tree, content), transcripts, events, prints, cards, brief, roster, mac, roadmap, progress, olderWeeklies, links, usage, milestones, notes, olderNotes,
     notesError, notesFailed: notesFailed && !notes.length, notesRetry: notesFailed, local };
 }
 
@@ -860,6 +871,8 @@ async function loadAll(source) {
 // A note is a GitHub issue: the title says it in words, the body carries the fields Honey fungus reads.
 // Fields: kind (start | answer | message | model), agent, then per kind task, model, question, choice; text last.
 const NOTE_HEAD = '<!-- A note from the Mycelium website. Honey fungus reads the fields below (agents/honey-fungus.md). -->';
+
+const TRANSCRIPT = /^<!--[^\n]*-->\r?\nkind: transcript\r?\n/; // kind is a note's first field
 
 function noteBody(fields) {
   const lines = [NOTE_HEAD];
@@ -955,7 +968,7 @@ function noteState(n) {
   // A Start is the Mac runner's (D74): it starts the mushroom within a minute, or says why not.
   if ((n.fields || {}).kind === 'start') return { icon: '⏳', word: 'Waiting for the Mac to start it', cls: 'st-work' };
   if ((n.fields || {}).kind === 'stop') return { icon: '⏳', word: 'Waiting for the Mac to stop it', cls: 'st-work' };
-  if ((n.fields || {}).kind === 'kit') return { icon: '⏳', word: 'Waiting for the Mac to do it', cls: 'st-work' };
+  if (['kit', 'idea'].includes((n.fields || {}).kind)) return { icon: '⏳', word: 'Waiting for the Mac to do it', cls: 'st-work' };
   if ((n.fields || {}).kind === 'autostart') return { icon: '⏳', word: 'Waiting for the Mac to switch it', cls: 'st-work' };
   return { icon: '⏳', word: 'Waiting for Honey fungus', cls: 'st-work' };
 }
@@ -1070,14 +1083,16 @@ function sendButton(label, collect, on = {}) {
     try {
       const mailbox = direct(note.fields);
       // A Start goes to the runner on the Mac (D74): the label `mode` keeps Honey fungus away from it.
-      const toMac = ['start', 'stop', 'autostart', 'kit'].includes(note.fields.kind);
+      const toMac = ['start', 'stop', 'autostart', 'kit', 'idea'].includes(note.fields.kind);
       const r = await sendNote(note.title, noteBody(note.fields), toMac ? ['mode'] : mailbox ? ['waiting'] : []);
       if (on.sent) on.sent(r);
       const who = handler(note.fields);
       const running = World.data && World.data.roster && (World.data.roster.sessions || {})[who];
       showBanner(r.demo ? 'Demo: the note is shown in the Spores under "From you", but nothing was sent.'
         : toMac
-          ? note.fields.kind === 'kit'
+          ? note.fields.kind === 'idea'
+            ? `Note #${r.number}: the Mac does it within about a minute.`
+          : note.fields.kind === 'kit'
             ? `Note #${r.number}: the Mac ${note.fields.what}s the kit for good within about a minute.`
           : note.fields.kind === 'autostart'
             ? `Sent as note #${r.number} to the Mac: it switches autostart ${note.fields.what} for ${agentLabel(note.fields.agent)} within about 30 seconds. The note shows how it went.`
@@ -1612,7 +1627,7 @@ function cleanReply(text) {
 /** Comments are all posted under the owner's GitHub name, so an agent other than Honey fungus starts its comment
  *  with its name and a colon ("Oyster: …", "Turkey tail 1: …"; agents/COMMON.md section 3). */
 function replyAuthor(text) {
-  const m = text.match(/^\**(Honey fungus|Turkey tail(?: (\d+))?|Oyster|Hat thrower|Lion's mane|Fly agaric):\**\s*/);
+  const m = text.match(/^\**(Honey fungus|Turkey tail(?: (\d+))?|Oyster|Hat thrower|Lion's mane|Fly agaric|Veiled lady|Liberty cap):\**\s*/);
   if (!m) return { who: 'honey-fungus', text };
   const a = AGENTS.find((x) => x.name === m[1].replace(/ \d+$/, ''));
   return { who: m[2] ? `${a.id}-${m[2]}` : (a.many ? `${a.id}-1` : a.id), text: text.slice(m[0].length) };
@@ -1765,6 +1780,7 @@ function noteWords(x) {
     return el('div', {}, el('p', { class: 'a-q' }, rich(f.question || '')),
       el('p', { class: 'a-a' }, f.choice ? el('span', { class: 'a-choice', text: f.choice }) : null, rich(text)));
   }
+  if (f.parts) return el('div', {}, el('p', { class: 'pre' }, rich(text)), pasteFold(x));
   return text ? el('p', { class: 'pre' }, rich(text)) : null;
 }
 
@@ -1775,7 +1791,7 @@ function noteHeadline(n) {
   const short = (q) => { const t = (q || '').replace(/^\s*\d+[.)]\s*/, ''); return t.length > 70 ? `${t.slice(0, 68)}…` : t; };
   if (f.kind === 'start') return `Start ${agent}${f.task ? ` on ${f.task}` : ''}`;
   if (f.kind === 'stop') return `${f.what === 'end' ? 'End' : 'Interrupt'} ${agent}${f.tests === 'yes' ? ' and its test run' : ''}`;
-  if (f.kind === 'kit') return n.title.replace(NOTE_TITLE, '').replace(/^./, (c) => c.toUpperCase());
+  if (['kit', 'idea'].includes(f.kind)) return n.title.replace(NOTE_TITLE, '').replace(/^./, (c) => c.toUpperCase());
   if (f.kind === 'autostart') return `Autostart ${agent}: ${f.what === 'off' ? 'off' : `on for ${f.hours || 12} h`}`;
   if (f.kind === 'answer' && f.question === 'all') {
     const k = bundleBlocks(f.text || '').length;
@@ -2809,6 +2825,7 @@ async function run(keepBanner = false, quiet = false) {
     await marksRead;
     data.connected = true;
     KitPics.source = source;
+    IdeaFiles.source = source;
     if (source.keepsPictures) KitPics.prune(data.kits).catch(() => {});
     World.data = data; // the roster is needed while drawing the notes (stuck notes), before the forest is built
     // The Mac's live feed (D75): read at each load; the 10-second check (live.js) keeps it current in between.
@@ -2838,6 +2855,8 @@ async function run(keepBanner = false, quiet = false) {
     });
     kitsNews(data);
     drawStudio(false); // Veiled lady's list, when its window is open (kits.js)
+    ideasNews(data);
+    drawIdeas(false); // Liberty cap's (ideas.js)
     const where = demo ? 'the sample data' : `${CONFIG.owner}/${CONFIG.repo} (${CONFIG.branch})`;
     $('foot').textContent = `Read from ${where} at ${clock(new Date())}; it checks for news every 10 seconds. ` +
       `Events of the last ${CONFIG.days} days with events. Nothing is stored outside this browser.`;
