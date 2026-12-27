@@ -1278,17 +1278,23 @@ button.icon-tile:hover .icon-pics { outline-color: var(--i-muted); }
 .idea-open strong { font-size: 1rem; }
 .idea-hook { font-size: 0.85rem; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .idea-marks { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 0; }
-.kit-view.idea-view { padding-top: 14px; }
+.kit-view.idea-view { padding-top: 14px; container-type: inline-size; }
 .idea-head { margin: 0 0 10px; }
 .idea-head h3 { margin: 0; font-size: 1.35rem; }
 .idea-tag { margin: 2px 0 6px; font-style: italic; }
-.idea-acts { display: grid; gap: 6px; margin: 0 0 12px; }
+.idea-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; margin: 0 0 12px; }
+.idea-acts .row { margin: 0; }
+.idea-acts .kit-form { flex: 1 1 100%; }
 .idea-acts p { margin: 0; }
 .idea-status { display: flex; flex-wrap: wrap; gap: 6px; }
 .idea-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 14px; }
 .dlg .idea-tabs button { padding: 6px 10px; font: 700 0.82rem var(--pixel); }
 .dlg .idea-tabs button[aria-selected="true"] { background: var(--moss); color: #fff; }
-.idea-inside { max-width: 76ch; }
+/* The idea fills the window (the owner, 2026-12-27): two columns from 860 pixels on, so the lines stay easy to read. */
+@container (min-width: 860px) {
+  .idea-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 36px; align-items: start; }
+  .idea-cols > div > .idea-part:first-child { margin-top: 0; }
+}
 .idea-inside p { margin: 0 0 8px; }
 .idea-lead { font-size: 1.1rem; font-weight: 600; }
 .idea-part { margin: 18px 0 0; }

@@ -1011,7 +1011,7 @@ function drawBackgroundStatic() {
   g.drawImage(drawLand(W, H, groundY, tod, tx, odd, sy), 0, 0);
   // Mycelium threads, routed only through the gaps between chambers so they never cross a name or a line of text:
   // a trunk from the Mother Tree into the hub, the surface objects joining the trunk in the strip of soil under the
-  // surface, and from the hub sideways, down the gaps between columns, along the gap above each chamber's row, and
+  // surface, and from the hub sideways, down the first and the last gap between the columns, along the gap above each chamber's row, and
   // into the chamber's roof. Threads to the same side share their path, like the branches of one root.
   World.threads = [];
   const W_ = (v) => Math.round((v - wr.left) / WORLD_SCALE);
@@ -1034,23 +1034,21 @@ function drawBackgroundStatic() {
       const ox = W_(q.left + q.width / 2);
       World.threads.push({ id: o, pts: path([{ x: ox, y: H_(q.bottom) + 1 }, { x: ox, y: band }, { x: tx, y: band }]) });
     }
-    // The lane down each side of the hub: the gap to its neighbour in the same row, or the page's edge.
-    const lane = (side) => {
-      const next = World.rooms
-        .map((rm) => rm.el.getBoundingClientRect())
-        .filter((q) => Math.abs(q.top - hubCell.top) < 4 && (side < 0 ? q.right <= hubCell.left : q.left >= hubCell.right))
-        .sort((p1, p2) => (side < 0 ? p2.right - p1.right : p1.left - p2.left))[0];
-      if (next) return side < 0 ? mid(next.right, hubCell.left) : mid(hubCell.right, next.left);
-      return side < 0 ? Math.max(0, W_(hubCell.left) - 3) : Math.min(W_(wr.right) - 2, W_(hubCell.right) + 1);
-    };
     const rows = []; // the rows of rooms, from the top, each with its rooms' boxes from the left
     for (const q of World.rooms.map((rm) => rm.el.getBoundingClientRect()).sort((p1, p2) => p1.top - p2.top || p1.left - p2.left)) {
       const row = rows[rows.length - 1];
       if (row && Math.abs(row.top - q.top) < 4) row.boxes.push(q);
       else rows.push({ top: q.top, boxes: [q] });
     }
-    /** Where a thread at x can pass a row: x itself between two rooms or beside them, else the nearest gap. */
-    const gapIn = (row, x) => {
+    // Both sides mirror each other around the Mother Tree, wherever the hub stands (the owner, 2026-12-27). A trunk goes down each
+    // side: the first and the last gap of the hub's row, or the page's edges when the hub stands alone.
+    const first = rows.find((q) => Math.abs(q.top - hubCell.top) < 4).boxes;
+    const lane = (side) => {
+      if (first.length > 1) return side < 0 ? mid(first[0].right, first[1].left) : mid(first[first.length - 2].right, first[first.length - 1].left);
+      return side < 0 ? Math.max(0, W_(hubCell.left) - 3) : Math.min(W_(wr.right) - 2, W_(hubCell.right) + 1);
+    };
+    /** Where a thread at x can pass a row: x itself between two rooms or beside them, else the nearest gap, the outer one of two as near. */
+    const gapIn = (row, x, side) => {
       const over = row.boxes.findIndex((q) => x >= W_(q.left) && x <= W_(q.right));
       if (over < 0) return x;
       const q = row.boxes[over];
@@ -1058,30 +1056,36 @@ function drawBackgroundStatic() {
       const after = row.boxes[over + 1];
       const left = before ? mid(before.right, q.left) : W_(q.left) - 4;
       const right = after ? mid(q.right, after.left) : W_(q.right) + 3;
-      return x - left <= right - x ? left : right;
+      const nearer = (right - x) - (x - left);
+      return Math.abs(nearer) <= 3 ? (side < 0 ? left : right) : nearer > 0 ? left : right;
     };
     for (const rm of World.rooms) {
       if (rm === hubRoom) continue;
       const cell = rm.el.getBoundingClientRect();
       const pic = rm.canvas.getBoundingClientRect();
       const c = { x: W_(pic.left + pic.width / 2), y: H_(pic.top + pic.height / 2) };
-      let pts;
       if (Math.abs(cell.top - hubCell.top) < 4) {
-        pts = [hub, c]; // the same row: straight across the gap between them
-      } else {
-        const side = c.x > hub.x + 4 ? 1 : -1;
+        // The same row: straight across the gaps between them. The one that mirrors the hub hangs from the Mother Tree as the hub does.
+        const twin = Math.abs(c.x + hub.x - 2 * tx) <= 3;
+        World.threads.push({ id: rm.id, pts: path(twin ? [{ x: tx, y: band }, { x: c.x, y: band }, c] : [hub, c]) });
+        if (twin) World.threads.push({ id: rm.id, pts: path([hub, c]) });
+        continue;
+      }
+      // A room in the middle is joined from both sides.
+      for (const side of Math.abs(c.x - tx) <= 3 ? [-1, 1] : [Math.sign(c.x - tx)]) {
         let x = lane(side);
         const y = H_(cell.top) - 3;
-        pts = [hub, { x, y: hub.y }];
+        const pts = [hub, { x, y: hub.y }];
         // Down past the rows in between: a row that stands in the middle has its gaps elsewhere, so step across above it.
         for (const row of rows.filter((q) => q.top > hubCell.top + 4 && q.top < cell.top - 4)) {
-          const to = gapIn(row, x);
+          const to = gapIn(row, x, side);
           if (to !== x) pts.push({ x, y: H_(row.top) - 3 }, { x: to, y: H_(row.top) - 3 });
           x = to;
         }
-        pts.push({ x, y }, { x: c.x, y }, c);
+        if (Math.abs(c.x - x) <= 3) pts.push({ x, y: c.y }); // right under the trunk: no little step to its middle
+        else pts.push({ x, y }, { x: c.x, y }, c);
+        World.threads.push({ id: rm.id, pts: path(pts) });
       }
-      World.threads.push({ id: rm.id, pts: path(pts) });
     }
   }
   for (const th of World.threads) {

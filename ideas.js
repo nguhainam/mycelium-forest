@@ -163,6 +163,9 @@ const facts = (rows) => {
   return got.length ? el('dl', { class: 'idea-facts' }, ...got.flatMap(([k, v]) => [el('dt', { text: k }), el('dd', { text: v })])) : null;
 };
 
+/** Two columns side by side where the window is wide, one under the other where it is not: the reading order stays (style.css). */
+const cols = (left, right) => el('div', { class: 'idea-cols' }, ...[left, right].map((c) => el('div', {}, ...c.filter(Boolean))));
+
 function ideaView(data) {
   const box = el('section', { class: 'kit-view idea-view', 'aria-label': 'The open idea', 'data-idea': `${Ideas.id} ${Ideas.part}` });
   const i = ideaById(data, Ideas.id);
@@ -246,17 +249,17 @@ function ideaPage(d, i) {
   return [
     d.warnings.length ? el('div', { class: 'kit-warn' }, el('strong', { text: '⚠ Looks copied from the transcript' }), list(d.warnings)) : null,
     el('p', { class: 'idea-lead', text: p.hook }),
-    r ? el('div', { class: 'idea-rank' }, meter('Success', r.success), meter('Viral', r.viral),
+    cols([r ? el('div', { class: 'idea-rank' }, meter('Success', r.success), meter('Viral', r.viral),
       el('p', {}, el('strong', { text: 'Why: ' }), r.reason), el('p', {}, el('strong', { text: 'Biggest risk: ' }), r.risk),
       el('p', { class: 'fine', text: `Liberty cap's own estimates, from 0 to 100, compared with your other ideas.${r.version !== i.version ? ' Given before the last change.' : ''}` })) : null,
     part('The game', para(p.pitch), para(p.description)),
     part('How it plays', para(p.core_loop), list(p.mechanics)),
-    part('Features', list(p.features)),
+    part('Features', list(p.features))], [
     part('Story and place', para(p.setting), para(p.story)),
     part('Playing', facts([['Controls', p.controls.join(' · ')], ['Progress', p.progression], ['Winning and losing', p.win_lose], ['Difficulty', p.difficulty],
       ['One sitting', p.session], ['For', p.audience]])),
     part('Look and sound', facts([['Style', a.style], ['Resolution', a.resolution], ['Sizes', a.sizes], ['Colours', a.palette], ['Movement', a.animation], ['Sound', p.sound]])),
-    p.tags.length ? el('p', { class: 'fine', text: p.tags.map((t) => `#${t.replace(/^#/, '')}`).join('  ') }) : null,
+    p.tags.length ? el('p', { class: 'fine', text: p.tags.map((t) => `#${t.replace(/^#/, '')}`).join('  ') }) : null]),
   ];
 }
 
@@ -268,23 +271,22 @@ function ideaTable(head, rows) {
 
 function ideaBlueprint(d) {
   const b = d.blueprint;
-  return [
+  return [cols([
     part('What to build', para(b.goal)),
     part('Worlds', ideaTable(['World', 'What for', 'Size'], b.worlds.map((w) => [w.name, w.purpose, w.size]))),
-    part('Objects', ideaTable(['Object', 'Role', 'What it does'], b.objects.map((o) => [o.name, o.role, o.behaviour]))),
+    part('Objects', ideaTable(['Object', 'Role', 'What it does'], b.objects.map((o) => [o.name, o.role, o.behaviour])))], [
     part('Rules', list(b.rules)),
     part('Assets', ideaTable(['Asset', 'Kind', 'Size', 'Notes'], b.assets.map((x) => [x.name, x.kind, x.size, x.notes]))),
     part('Steps', list(b.steps, true)),
-    part('Still to decide', list(b.questions)),
-  ];
+    part('Still to decide', list(b.questions))])];
 }
 
 function ideaFrom(d) {
   const s = d.inspiration;
   return [
     el('p', { class: 'fine', text: d.source === 'transcript' ? 'What Haiku found in the transcript, in general words. The transcript itself is not kept here.' : 'From your own words.' }),
-    part('Genre', para(s.genre)), part('What makes it good', para(s.concept)), part('What you do in it', list(s.mechanics)),
-    part('Not to be reused', s.avoid.length ? [el('p', { class: 'fine', text: 'Names, characters, places and stories of the known game. Every change to this idea keeps clear of them.' }), list(s.avoid)] : null),
+    cols([part('Genre', para(s.genre)), part('What makes it good', para(s.concept)), part('What you do in it', list(s.mechanics))],
+    [part('Not to be reused', s.avoid.length ? [el('p', { class: 'fine', text: 'Names, characters, places and stories of the known game. Every change to this idea keeps clear of them.' }), list(s.avoid)] : null)]),
   ];
 }
 
