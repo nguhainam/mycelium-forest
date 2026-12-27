@@ -1011,8 +1011,9 @@ function drawBackgroundStatic() {
   g.drawImage(drawLand(W, H, groundY, tod, tx, odd, sy), 0, 0);
   // Mycelium threads, routed only through the gaps between chambers so they never cross a name or a line of text:
   // a trunk from the Mother Tree into the hub, the surface objects joining the trunk in the strip of soil under the
-  // surface, and from the hub sideways, down the first and the last gap between the columns, along the gap above each chamber's row, and
-  // into the chamber's roof. Threads to the same side share their path, like the branches of one root.
+  // surface, and from the hub sideways, down the first and the last gap between the columns, and into
+  // the chamber's side at the middle of its height, or straight down into one right under the trunk (on a phone along the gap above its row and into its roof). Threads to the same side
+  // share their path, like the branches of one root.
   World.threads = [];
   const W_ = (v) => Math.round((v - wr.left) / WORLD_SCALE);
   // The middle of the gap from a to b, for a thread two world pixels wide (as it is while it carries nutrients).
@@ -1059,6 +1060,7 @@ function drawBackgroundStatic() {
       const nearer = (right - x) - (x - left);
       return Math.abs(nearer) <= 3 ? (side < 0 ? left : right) : nearer > 0 ? left : right;
     };
+    const sideways = window.matchMedia('(min-width: 641px)').matches; // a phone's threads still come in through the roof
     for (const rm of World.rooms) {
       if (rm === hubRoom) continue;
       const cell = rm.el.getBoundingClientRect();
@@ -1079,13 +1081,29 @@ function drawBackgroundStatic() {
         // Down past the rows in between: a row that stands in the middle has its gaps elsewhere, so step across above it.
         for (const row of rows.filter((q) => q.top > hubCell.top + 4 && q.top < cell.top - 4)) {
           const to = gapIn(row, x, side);
-          if (to !== x) pts.push({ x, y: H_(row.top) - 3 }, { x: to, y: H_(row.top) - 3 });
+          if (to !== x) {
+            // On a desktop straight into the chamber under the trunk and on from its middle, out of its side (the owner, 2026-12-27).
+            const p = World.rooms.find((o) => Math.abs(o.el.getBoundingClientRect().top - row.top) < 4).canvas.getBoundingClientRect();
+            const ty = sideways ? H_(p.top + p.height / 2) : H_(row.top) - 3;
+            pts.push({ x, y: ty }, { x: to, y: ty });
+          }
           x = to;
         }
-        if (Math.abs(c.x - x) <= 3) pts.push({ x, y: c.y }); // right under the trunk: no little step to its middle
+        if (sideways) {
+          // On a desktop into the chamber's side, at the middle of its height, as in the hub's row; a chamber right under the
+          // trunk gets it straight through its roof, and the one beside it is joined from there (the owner, 2026-12-27).
+          pts.push({ x, y: c.y }, c);
+        } else if (Math.abs(c.x - x) <= 3) pts.push({ x, y: c.y }); // right under the trunk: no little step to its middle
         else pts.push({ x, y }, { x: c.x, y }, c);
         World.threads.push({ id: rm.id, pts: path(pts) });
       }
+    }
+    // In a full row of four below the hub's, the two in the middle are joined too, as in the hub's row (the owner, 2026-12-27).
+    for (const row of sideways ? rows.filter((q) => q.top > hubCell.top + 4 && q.boxes.length === 4) : []) {
+      const [a, b] = World.rooms.map((rm) => ({ rm, q: rm.el.getBoundingClientRect() })).filter((o) => Math.abs(o.q.top - row.top) < 4)
+        .sort((o, p) => o.q.left - p.q.left).slice(1, 3).map((o) => o.rm.canvas.getBoundingClientRect());
+      const y = H_(a.top + a.height / 2);
+      World.threads.push({ id: 'link', pts: path([{ x: W_(a.left + a.width / 2), y }, { x: W_(b.left + b.width / 2), y }]) });
     }
   }
   for (const th of World.threads) {
