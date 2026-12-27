@@ -45,7 +45,7 @@ const AGENTS = [
     repos: ['mycelium', 'pixel', 'Game-Research'] },
   { id: 'veiled-lady', name: 'Veiled lady', role: 'UI designer', sprite: 'veiled-lady',
     repos: ['mycelium', 'pixel'], mac: 'borrowing the Mac' },
-  { id: 'liberty-cap', name: 'Liberty cap', role: 'Game ideas', sprite: 'liberty-cap', repos: ['mycelium', 'pixel'] },
+  { id: 'liberty-cap', name: 'Liberty cap', role: 'Game ideas', sprite: 'liberty-cap', repos: ['mycelium'] },
 ];
 
 // State words always carry an icon and a word (never colour alone).

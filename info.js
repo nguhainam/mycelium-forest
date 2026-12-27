@@ -11,7 +11,7 @@ const INFO_ROLES = {
   'lions-mane': 'The scout: runs Game-Research\'s weekly and monthly analysis and studies of what game makers want (the analysis itself always runs on Haiku 5.5), and turns what stands out into proposals for pixel\'s plan, for you to approve (D70). Runs on the Mac (D74).',
   'fly-agaric': 'The workflow reviewer: every Monday it counts how the mushrooms worked (waits, approvals, refusals, the Mac) and proposes fixes, for you to approve. Runs on the Mac (D74).',
   'veiled-lady': 'The UI designer: draws pixel\'s whole UI kit as pictures, changes it as you ask, and keeps every kit in its window, which fills the screen: open, compare, rename and delete them there (D115). Once you choose a kit, it brings it into pixel as a pull request. Runs on the Mac.',
-  'liberty-cap': 'The content mushroom: paste the transcript of a video about games into its chat, or write one sentence, and it makes new games of it: each with a game page, a blueprint for pixel, a rank, and what pixel still lacks for it. Haiku reads, Opus creates (D133). Its window fills the screen. Runs on the Mac.',
+  'liberty-cap': 'The content mushroom: paste the transcript of a video about games into its chat, or write one sentence, and it makes a new game from every game in it, each with a game page, a blueprint and a rank (D135). Haiku reads, Opus creates (D133). Its window fills the screen. Runs on the Mac.',
 };
 
 // Why each mushroom has its role: a real fact about the fungus (docs/CONCEPT.md section 3).

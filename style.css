@@ -1298,18 +1298,13 @@ button.icon-tile:hover .icon-pics { outline-color: var(--i-muted); }
 .idea-facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 14px; margin: 0; }
 .idea-facts dt { color: var(--muted); }
 .idea-facts dd { margin: 0; }
-.idea-rank, .idea-verdict { padding: 10px 12px; background: var(--card); border: 2px solid var(--line); }
+.idea-rank { padding: 10px 12px; background: var(--card); border: 2px solid var(--line); }
 .idea-meter { display: grid; grid-template-columns: 5em minmax(0, 1fr) 2.2em; align-items: center; gap: 8px; margin: 0 0 6px; }
 .idea-bar { height: 10px; background: var(--rest-bg); }
 .idea-bar span { display: block; height: 100%; background: var(--moss); }
-.idea-ask { display: flex; flex-wrap: wrap; gap: 8px 14px; margin: 12px 0 0; }
 .idea-scroll { overflow-x: auto; }
 .idea-scroll table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
 .idea-scroll th, .idea-scroll td { padding: 5px 8px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
-.idea-part .idea-needs { list-style: none; padding: 0; }
-.idea-needs > li { padding: 8px 0; border-top: 1px solid var(--line); }
-.idea-needs p { margin: 0 0 4px; }
-.idea-features { font-size: 0.85rem; }
 .paste { display: flex; align-items: center; gap: 8px; width: max-content; max-width: 100%; margin: 0 0 6px; padding: 4px 4px 4px 10px; background: var(--card); border: 2px solid var(--wood-dark); }
 .paste[hidden] { display: none; }
 .dlg .paste-x { min-width: 32px; min-height: 32px; padding: 0; }

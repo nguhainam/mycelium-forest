@@ -1,6 +1,6 @@
 // Liberty cap's window (D133): the whole screen, in three parts, as Veiled lady's (kits.js). Left, the game ideas (ideas/ in
 // the mycelium repo, written by tools/idea.py), best first, with filters. Middle, the open idea: its game page, its
-// blueprint, whether pixel can build it, and what it started from. Right, what every mushroom's window has. On a phone the
+// blueprint and what it started from. Right, what every mushroom's window has. On a phone the
 // three parts are tabs. A long text pasted into its chat is a transcript: it goes out in parts, before the message.
 // The page cannot write files: status, Undo and Delete are notes (`kind: idea`) that the Mac runner carries out.
 
@@ -8,29 +8,17 @@
 'use strict';
 
 const IDEA_AGENT = 'liberty-cap';
-const IDEA_VERDICTS = {
-  now: { icon: '✓', word: 'Buildable now', cls: 'st-done' },
-  changes: { icon: '~', word: 'Buildable with changes', cls: 'st-work' },
-  'not-yet': { icon: '✗', word: 'Not yet', cls: 'st-needs' },
-};
 const IDEA_STATUS = { draft: '◦ Draft', shortlist: '☆ Shortlist', chosen: '★ Chosen', dropped: '✕ Dropped' };
-const IDEA_FITS = {
-  covered: { icon: '✓', word: 'pixel can do it', cls: 'st-done' },
-  try: { icon: '⚗', word: 'Try it first', cls: 'st-work' },
-  other: { icon: '~', word: 'Another way', cls: 'st-work' },
-  missing: { icon: '✗', word: 'Missing', cls: 'st-needs' },
-};
-const IDEA_ROWS = { done: 'done', started: 'started, not done', planned: 'planned', off: 'put off' };
-const IDEA_TABS = [['page', 'Game page'], ['blueprint', 'Blueprint'], ['pixel', 'Can pixel build this?'], ['from', 'Inspiration']];
+const IDEA_TABS = [['page', 'Game page'], ['blueprint', 'Blueprint'], ['from', 'Inspiration']];
 
 const PASTE_LONG = 1500; // characters: a pasted text this long is a transcript, not a message
 const PASTE_TYPED = 4000; // a message this long is a transcript, however it got there (tools/idea_notes.py, LONG)
 const PASTE_PART = 58000; // characters in one note: GitHub takes 65,536
 const PASTE_MAX = 700000;
-const ASK_IDEAS = 'Make game ideas from this transcript.';
+const ASK_IDEAS = 'Make a new idea from every game in this transcript.';
 
 /** What is chosen in the window; it stays while the page is open. */
-const Ideas = { id: '', tab: 'kit', part: 'page', show: 'open', now: false, form: '', said: '', fresh: false,
+const Ideas = { id: '', tab: 'kit', part: 'page', show: 'open', form: '', said: '', fresh: false,
   paste: '', sent: [] }; // fresh: your message starts something new, not about the open idea; paste: a transcript not sent yet; sent: its parts that are
 
 /** What you changed in this visit and the repo does not show yet: idea -> { what, status, sha, number, closed }. */
@@ -66,8 +54,7 @@ function ideasOf(data) {
 const ideaById = (data, id) => ideasOf(data).find((i) => i.id === id) || null;
 
 function ideasShown(data) {
-  return ideasOf(data).filter((i) => (Ideas.show === 'all' || (Ideas.show === 'open' ? i.status !== 'dropped' : i.status === Ideas.show)) &&
-    (!Ideas.now || i.verdict === 'now'));
+  return ideasOf(data).filter((i) => Ideas.show === 'all' || (Ideas.show === 'open' ? i.status !== 'dropped' : i.status === Ideas.show));
 }
 
 /** The whole ideas, each read once by its content's fingerprint. */
@@ -125,17 +112,7 @@ async function ideaStatus(i, status) {
   } catch (err) { on.failed(err); }
 }
 
-/** An ordinary message to Liberty cap about this idea. */
-function ideaAsk(i, label, text) {
-  return sendButton(label, () => {
-    const fields = { kind: 'message', agent: IDEA_AGENT, idea: i.id, text };
-    return { title: noteTitle(fields, `message: ${text.slice(0, 40)}`), fields };
-  });
-}
-
 // ------------------------------------------------------------------ left: the list
-
-const badge = (b, more = '') => el('span', { class: `badge ${b.cls}`, text: `${b.icon} ${b.word}${more}` });
 
 function ideaList(data) {
   const box = el('section', { class: 'kits-list idea-list', 'aria-label': 'All game ideas' });
@@ -158,20 +135,16 @@ function ideaList(data) {
     show.append(o);
   }
   show.addEventListener('change', () => { Ideas.show = show.value; show.blur(); drawIdeas(true); });
-  const now = el('button', { type: 'button', class: 'small', 'aria-pressed': String(Ideas.now), text: '✓ Buildable now' });
-  now.addEventListener('click', () => { Ideas.now = !Ideas.now; drawIdeas(true); });
-  box.append(el('div', { class: 'idea-filter' }, show, now));
+  box.append(el('div', { class: 'idea-filter' }, show));
   if (!shown.length) box.append(el('p', { class: 'fine', text: 'None like that.' }));
   box.append(el('ol', { class: 'idea-rows' }, ...shown.map(ideaRow)));
   return box;
 }
 
 function ideaRow(i) {
-  const v = IDEA_VERDICTS[i.verdict];
   const open = el('button', { type: 'button', class: 'idea-open', 'aria-pressed': String(i.id === Ideas.id) },
     el('strong', { text: i.title }), el('span', { class: 'idea-hook', text: i.hook }),
-    el('span', { class: 'idea-marks' }, v ? badge(v) : el('span', { class: 'badge st-rest', text: '· Not checked yet' }),
-      i.status !== 'draft' ? el('span', { class: 'badge st-rest', text: IDEA_STATUS[i.status] }) : null,
+    el('span', { class: 'idea-marks' }, i.status !== 'draft' ? el('span', { class: 'badge st-rest', text: IDEA_STATUS[i.status] }) : null,
       el('span', { class: 'when', text: i.rank ? `${i.dims} · success ${i.rank.success} · viral ${i.rank.viral}` : `${i.dims} · not ranked yet` })));
   open.addEventListener('click', () => { Object.assign(Ideas, { id: i.id, tab: 'kit', form: '', fresh: false }); drawIdeas(true); });
   return el('li', { class: `kit-row${i.id === Ideas.id ? ' on' : ''}` }, open);
@@ -197,9 +170,8 @@ function ideaView(data) {
     box.append(el('p', { class: 'kit-empty', text: ideasOf(data).length ? 'Pick an idea in the list.' : 'The first game idea shows here.' }));
     return box;
   }
-  const v = IDEA_VERDICTS[i.verdict];
   box.append(el('header', { class: 'idea-head' }, el('h3', { text: i.title }), el('p', { class: 'idea-tag', text: i.tagline }),
-    el('p', { class: 'idea-marks' }, v ? badge(v) : null, el('span', { class: 'when', text: `${i.genre} · ${i.dims} · version ${i.version}, ${ago(new Date(i.changed.replace(/Z$/, ':00Z')))}` }))));
+    el('p', { class: 'idea-marks' }, el('span', { class: 'when', text: `${i.genre} · ${i.dims} · version ${i.version}, ${ago(new Date(i.changed.replace(/Z$/, ':00Z')))}` }))));
   if (data.connected) box.append(ideaActions(i));
 
   const tabs = el('div', { class: 'tabs idea-tabs', role: 'tablist', 'aria-label': 'Parts of the idea' });
@@ -223,7 +195,7 @@ function ideaView(data) {
     }
     return box;
   }
-  const inside = { page: ideaPage, blueprint: ideaBlueprint, pixel: ideaPixel, from: ideaFrom }[Ideas.part](whole, i, data);
+  const inside = { page: ideaPage, blueprint: ideaBlueprint, from: ideaFrom }[Ideas.part](whole, i);
   box.append(el('div', { class: 'idea-inside', role: 'tabpanel' }, ...inside.filter(Boolean)));
   return box;
 }
@@ -307,44 +279,6 @@ function ideaBlueprint(d) {
   ];
 }
 
-/** pixel's list as the page knows it is another one than the check used. */
-function ideaCheckOld(check, data) {
-  const f = data.milestones && data.milestones.features;
-  return Boolean(check && f && f.print && f.print !== check.print);
-}
-
-function ideaPixel(d, i, data) {
-  const c = d.check;
-  const ask = (label, text) => (data.connected ? ideaAsk(i, label, text) : null);
-  const again = ask('Check again', 'Check again whether pixel can build this.');
-  if (!c) return [el('p', { text: 'Not checked against pixel yet.' }), again, needRows('What the game needs', d.needs)];
-  const v = IDEA_VERDICTS[c.verdict];
-  const say = { now: 'Everything the game cannot do without is in pixel today.', changes: 'Nothing it cannot do without is missing, but some of it has to be made in another way.',
-    'not-yet': 'Something the game cannot do without is missing in pixel.' }[c.verdict];
-  const missing = d.needs.filter((n) => n.fit === 'missing');
-  const rest = d.needs.filter((n) => n.fit !== 'missing');
-  return [
-    el('div', { class: 'idea-verdict' }, badge(v), el('p', { text: say }),
-      d.needs.some((n) => n.fit === 'try') ? el('p', { class: 'fine', text: 'Try the things marked ⚗ before you build the rest: pixel can do them, but this game asks a lot of them.' }) : null),
-    ideaCheckOld(c, data) ? el('p', { class: 'kit-warn', text: '⚠ pixel\'s feature list has changed since this check. Check again to be sure.' }) : null,
-    el('div', { class: 'idea-ask' }, again, c.verdict !== 'now' ? ask('Make it buildable now', 'Make it buildable now: replace what pixel lacks, and keep the twist.') : null),
-    needRows(`Missing · ${missing.length}`, missing),
-    needRows(`What pixel has · ${rest.length}`, rest),
-    el('p', { class: 'fine', text: `Checked ${ago(new Date(c.at.replace(/Z$/, ':00Z')))} against pixel ${c.pixel.slice(0, 8)}, its docs/FEATURES.md. The features are looked up in the list; whether they are enough for this game is Liberty cap's judgement. Nothing goes on pixel's plan by itself.` }),
-  ];
-}
-
-function needRows(title, needs) {
-  if (!needs.length) return null;
-  return part(title, el('ul', { class: 'idea-needs' }, ...needs.map((n) => {
-    const fit = IDEA_FITS[n.fit];
-    return el('li', {}, el('p', { class: 'idea-need' }, el('strong', { text: n.need }), ' ', el('span', { class: 'when', text: n.core ? 'needed' : 'nice to have' })),
-      fit ? el('p', {}, badge(fit), n.how ? ` ${n.how}` : '') : null,
-      n.rows.length ? el('ul', { class: 'idea-features' }, ...n.rows.map((r) => el('li', {}, el('code', { text: r.id }),
-        ` ${r.name}: ${IDEA_ROWS[r.state] || r.state}${r.why ? ` (${r.why})` : ''}`))) : null);
-  })));
-}
-
 function ideaFrom(d) {
   const s = d.inspiration;
   return [
@@ -366,7 +300,7 @@ function ideasSettle(data) {
 function ideasKey(data) {
   const loc = localRun(IDEA_AGENT, data);
   return JSON.stringify([Ideas.id, data.connected, (data.ideas || []).map((i) => i.sha), [...IdeaChanges].map(([k, c]) => [k, c.what, c.status]), Ideas.said,
-    loc ? `${loc.state} ${loc.doing}` : '', (data.milestones && data.milestones.features) || null]);
+    loc ? `${loc.state} ${loc.doing}` : '']);
 }
 
 function ideasPanel(data) {
