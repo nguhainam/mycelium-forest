@@ -330,7 +330,7 @@ class GitHubSource {
     // The newest change among them, for the live check's first look (live.js).
     this.notesStamp = raw.filter((i) => i.title !== MARKS_TITLE).reduce((m, i) => (i.updated_at > m ? i.updated_at : m), '');
     const all = raw.filter((i) => !i.pull_request && NOTE_TITLE.test(i.title));
-    // A pasted transcript's parts (ideas.js) are no conversation: apart, so they push no real note out of the newest.
+    // A pasted transcript's or picture's parts (ideas.js, pictures.js) are no conversation: apart, so they push no real note out of the newest.
     const talk = all.filter((i) => !TRANSCRIPT.test(i.body || ''));
     this.transcripts = all.filter((i) => TRANSCRIPT.test(i.body || '')).map((i) => ({ number: i.number, title: i.title, body: i.body, state: i.state,
       url: i.html_url, created: new Date(i.created_at), closed: null, labels: [], replies: [] }));
@@ -430,6 +430,12 @@ class GitHubSource {
     PENDING.added.set(i.number, { at: Date.now(), note: { number: i.number, title, body, state: 'open', url: i.html_url,
       created: new Date(i.created_at || Date.now()), closed: null, labels: got, replies: [] } });
     return { number: i.number, url: i.html_url, labels: got };
+  }
+
+  /** Closes a note that only carries a picture's data (pictures.js): nobody acts on it. */
+  async closeNote(number) {
+    await this.request(`${this.base}/issues/${number}`, 'application/vnd.github+json',
+      { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ state: 'closed' }) }, 'change notes (issues) in');
   }
 
   /** The files of the newest commit. The branch's newest commit first, then that commit's own file list: a list read
@@ -595,6 +601,11 @@ class DemoSource {
     const url = 'https://example.com/demo-note';
     this.noteList.unshift({ number, title, body, state: 'open', url, created: new Date(), closed: null, labels, replies: [] });
     return { number, url, labels, demo: true };
+  }
+
+  async closeNote(number) {
+    const n = this.noteList.find((x) => x.number === number);
+    if (n) n.state = 'closed';
   }
 
   async archiveNote(number, on) {
@@ -857,7 +868,7 @@ async function loadAll(source) {
     olderNotes = before.olderNotes || [];
     notesError = '';
   }
-  const isTalk = (n) => n.fields.kind !== 'transcript';
+  const isTalk = (n) => !['transcript', 'picture'].includes(n.fields.kind); // the parts of what was pasted (ideas.js, pictures.js)
   const transcripts = new Map([...notes, ...(source.transcripts || []).map(parseNote)].filter((n) => !isTalk(n)).map((n) => [n.number, n]));
   if (notesFailed && before && before.transcripts) for (const [k, n] of before.transcripts) transcripts.set(k, n);
   notes = notes.filter(isTalk);
@@ -872,7 +883,7 @@ async function loadAll(source) {
 // Fields: kind (start | answer | message | model), agent, then per kind task, model, question, choice; text last.
 const NOTE_HEAD = '<!-- A note from the Mycelium website. Honey fungus reads the fields below (agents/honey-fungus.md). -->';
 
-const TRANSCRIPT = /^<!--[^\n]*-->\r?\nkind: transcript\r?\n/; // kind is a note's first field
+const TRANSCRIPT = /^<!--[^\n]*-->\r?\nkind: (?:transcript|picture)\r?\n/; // kind is a note's first field
 
 function noteBody(fields) {
   const lines = [NOTE_HEAD];
@@ -1782,6 +1793,7 @@ function noteWords(x) {
   }
   if (isTranscript(x)) return pasteFold(x);
   if (f.parts) return el('div', {}, el('p', { class: 'pre' }, rich(text)), pasteFold(x));
+  if (f.pictures) return el('div', {}, text ? el('p', { class: 'pre' }, rich(text)) : null, picShow(x));
   return text ? el('p', { class: 'pre' }, rich(text)) : null;
 }
 

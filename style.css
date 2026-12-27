@@ -1315,6 +1315,19 @@ button.icon-tile:hover .icon-pics { outline-color: var(--i-muted); }
 .paste[hidden] { display: none; }
 .dlg .paste-x { min-width: 32px; min-height: 32px; padding: 0; }
 .paste-fold { margin-top: 4px; }
+/* Pictures in a chat (pictures.js): those that wait above the box, the 🖼 button, and those that were sent. */
+.pics { display: flex; flex-wrap: wrap; gap: 8px; }
+.pics[hidden] { display: none; }
+.pic-wait { display: flex; align-items: flex-start; }
+.pic-wait img { display: block; height: 64px; max-width: 130px; object-fit: cover; border: 2px solid var(--wood-dark); }
+.dlg button.pic-x { min-width: 32px; min-height: 32px; padding: 0; margin-left: -2px; }
+.chat-row button.pic-pick, .agent-panel .chat-row button.pic-pick { flex: none; min-width: 40px; min-height: 36px; padding: 0 8px; }
+.chat-send.drop { outline: 3px dashed var(--moss); outline-offset: -5px; }
+.pics-sent { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.dlg button.pic { display: block; min-height: 0; padding: 0; border: 2px solid var(--wood-dark); background: none; box-shadow: none; line-height: 0; cursor: zoom-in; }
+.pic img { display: block; max-width: 150px; max-height: 110px; }
+.dlg button.pic.large { cursor: zoom-out; }
+.pic.large img { max-width: 100%; max-height: none; }
 .paste-fold .pre { max-height: 260px; overflow: auto; }
 @media (max-width: 520px) { .idea-facts { grid-template-columns: minmax(0, 1fr); gap: 0; } .idea-facts dd { margin: 0 0 6px; } }
 @media (max-width: 1000px) {

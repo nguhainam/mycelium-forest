@@ -236,6 +236,7 @@ function chatItem(it, id) {
     el('div', { class: 'msg-head' }, el('strong', { text: name }), el('span', { class: 'when', text: ` ${lockTime(m.t)} · ${meta}` })),
     mine && isTranscript(m.note) ? null : el('div', { class: 'msg-text' }, rich(m.text)),
     mine && (m.note.fields.parts || isTranscript(m.note)) ? pasteFold(m.note) : null,
+    mine ? picShow(m.note) : null,
     m.who === 'the-mac' && /^Haiku could not read/.test(m.text) ? pasteAgain(m.note) : null);
 }
 
@@ -342,26 +343,33 @@ function chatSend(id, data) {
   const send = async () => {
     const ideas = id === IDEA_AGENT; // Liberty cap (ideas.js): a transcript goes out before the message
     if (ideas && words.value.length >= PASTE_TYPED) { pasteSet([Ideas.paste, words.value.trim()].filter(Boolean).join('\n'), words); words.value = ''; } // it came in another way
-    const text = words.value.trim() || (ideas && Ideas.paste ? ASK_IDEAS : '');
+    const text = words.value.trim() || (ideas && Ideas.paste ? ASK_IDEAS : picsOf(id).length ? `Look at the picture${picsOf(id).length > 1 ? 's' : ''}.` : '');
     if (!text) { status.textContent = 'Write the message first.'; return; }
+    let sent = false;
     btn.disabled = true;
     btn.textContent = 'Sending…';
+    Pics.busy += 1;
     try {
       const about = typeof chatKit === 'function' ? chatKit(id) : null; // Veiled lady: the kit you look at (kits.js)
       const idea = chatIdea(id);
       const parts = ideas && Ideas.paste ? await pasteSend((x) => { status.textContent = x; }) : '';
-      const fields = { kind: 'message', agent: id, ...(about ? { kit: about.id } : {}), ...(idea ? { idea: idea.id } : {}), ...(parts ? { parts } : {}), text };
+      const fields = { kind: 'message', agent: id, ...(about ? { kit: about.id } : {}), ...(idea ? { idea: idea.id } : {}), ...(parts ? { parts } : {}), ...(await picSend(id, (x) => { status.textContent = x; })), text };
       const honey = agentInfo(id).id === 'honey-fungus';
       const r = await sendNote(noteTitle(fields, `message: ${text.slice(0, 40)}`), noteBody(fields), honey ? [] : ['waiting']);
       words.value = '';
       words.dataset.sent = '';
       if (parts) pasteSet('', words);
+      Pics.waiting.delete(id);
+      picStrips(id);
+      Pics.busy -= 1; // before the redraw, which waits while it is set
+      sent = true;
       status.textContent = r.demo ? 'Demo: shown here, but nothing was sent.' : `Sent as note #${r.number}. ${chatHint(id, World.data)}`;
       await run(true, true);
       refreshLive();
     } catch (err) {
       status.textContent = err.message;
     } finally {
+      if (!sent) Pics.busy -= 1;
       btn.disabled = false;
       btn.textContent = 'Send';
     }
@@ -370,8 +378,11 @@ function chatSend(id, data) {
   // Cmd+Enter or Ctrl+Enter sends; Enter alone makes a new line (a message can have several).
   words.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' && (ev.metaKey || ev.ctrlKey)) { ev.preventDefault(); send(); } });
   if (id === IDEA_AGENT) pasteWatch(words);
-  return el('div', { class: 'chat-send' }, id === IDEA_AGENT ? pasteChip() : null, el('div', { class: 'chat-row' }, words, btn),
-    ['veiled-lady', IDEA_AGENT].includes(id) ? el('p', { class: 'fine chat-about' }) : null, status);
+  const box = el('div', { class: 'chat-send' });
+  const pick = picWatch(id, box, words, (x) => { status.textContent = x; });
+  box.append(...[id === IDEA_AGENT ? pasteChip() : null, picStrip(id), el('div', { class: 'chat-row' }, words, ...pick, btn),
+    ['veiled-lady', IDEA_AGENT].includes(id) ? el('p', { class: 'fine chat-about' }) : null, status].filter(Boolean));
+  return box;
 }
 
 /** Which mushroom's chat holds a note: the one it is for (chatMessages() picks the same ones). */
@@ -439,6 +450,6 @@ function refreshLive() {
     }
     chat.querySelector('.chat-head').replaceWith(chatHead(id, data));
     const hint = chat.querySelector('.chat-hint');
-    if (hint && !/^Sent as note|^Demo|^Write/.test(hint.textContent)) hint.textContent = chatHint(id, data);
+    if (hint && !/^Sen[dt]|^Demo|^Write|^Read/.test(hint.textContent)) hint.textContent = chatHint(id, data);
   }
 }

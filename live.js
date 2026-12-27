@@ -156,6 +156,7 @@ function busyTyping() {
   if (document.querySelector('#dlg:not([hidden]) .opt[aria-pressed="true"]:not([data-sent])')) return true;
   const open = [...document.querySelectorAll('#dlg:not([hidden]) textarea, #dlg:not([hidden]) select')];
   // A read-only box (the start prompt) and words already sent are not typing.
+  if (Pics.busy) return true; // pictures on their way
   if (Ideas.paste && document.querySelector('.studio.ideas')) return true; // a transcript that is not sent yet
   return open.some((t) => t === document.activeElement ||
     (t.tagName === 'TEXTAREA' && !t.readOnly && t.value.trim() && t.dataset.sent !== t.value));
