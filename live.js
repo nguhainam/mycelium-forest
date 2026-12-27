@@ -48,7 +48,7 @@ function markSeen(what, agent) {
     marksAdd('letters', collectNeeds(data).map((n) => n.question));
   }
   const replies = allReplies(data).filter((r) => what === 'notes' ||
-    (what === 'letters' && (r.note.fields.kind === 'help' || (r.note.fields.kind === 'reply' && r.note.fields.question))) || (what === 'agent' && r.note.fields.agent === agent));
+    (what === 'letters' && (r.note.fields.kind === 'help' || (r.note.fields.kind === 'reply' && r.note.fields.question))) || (what === 'agent' && (r.note.fields.agent || 'honey-fungus') === agent));
   if (replies.length) marksAdd('replies', replies.map((r) => r.key));
   showUnread();
   refreshToast();
@@ -137,6 +137,8 @@ function liveAfterLoad(data, source, demo) {
   const shown = !$('dlg').hidden && $('dlg-body');
   if (shown && shown.contains($('needs-list'))) markSeen('letters');
   if (shown && shown.contains($('notes'))) markSeen('notes');
+  // An answer that comes while you look at that mushroom's chat is read too (the page in front, not a tab behind).
+  if (shown && World.agentOpen && document.visibilityState === 'visible') markSeen('agent', World.agentOpen);
   const u = showUnread();
   if (Live.started) tellNew(u);
   else for (const x of [...u.letters.map((l) => 'L' + l.question), ...u.replies.map((r) => 'R' + r.key)]) Live.told.add(x);

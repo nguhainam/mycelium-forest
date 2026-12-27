@@ -1780,6 +1780,7 @@ function noteWords(x) {
     return el('div', {}, el('p', { class: 'a-q' }, rich(f.question || '')),
       el('p', { class: 'a-a' }, f.choice ? el('span', { class: 'a-choice', text: f.choice }) : null, rich(text)));
   }
+  if (isTranscript(x)) return pasteFold(x);
   if (f.parts) return el('div', {}, el('p', { class: 'pre' }, rich(text)), pasteFold(x));
   return text ? el('p', { class: 'pre' }, rich(text)) : null;
 }

@@ -24,6 +24,7 @@ const IDEA_ROWS = { done: 'done', started: 'started, not done', planned: 'planne
 const IDEA_TABS = [['page', 'Game page'], ['blueprint', 'Blueprint'], ['pixel', 'Can pixel build this?'], ['from', 'Inspiration']];
 
 const PASTE_LONG = 1500; // characters: a pasted text this long is a transcript, not a message
+const PASTE_TYPED = 4000; // a message this long is a transcript, however it got there (tools/idea_notes.py, LONG)
 const PASTE_PART = 58000; // characters in one note: GitHub takes 65,536
 const PASTE_MAX = 700000;
 const ASK_IDEAS = 'Make game ideas from this transcript.';
@@ -475,14 +476,29 @@ function pasteSet(text, inside) {
   ideasAbout();
 }
 
-/** A long paste becomes the chip; another one is added to it (subtitles copied in pieces). */
+/** A long paste becomes the chip; another one is added to it (subtitles copied in pieces). Some browsers and keyboards say
+ *  nothing of a paste (2026-12-27, note #468: LibreWolf can hide it from pages), so a long piece that is suddenly in the box counts too. */
 function pasteWatch(words) {
+  const add = (text) => pasteSet(Ideas.paste ? `${Ideas.paste}\n${text.trim()}` : text.trim(), words);
   words.placeholder = 'Paste a transcript, or write to Liberty cap…';
   words.addEventListener('paste', (ev) => {
     const text = ev.clipboardData ? ev.clipboardData.getData('text/plain') : '';
     if (text.length < PASTE_LONG) return;
     ev.preventDefault();
-    pasteSet(Ideas.paste ? `${Ideas.paste}\n${text.trim()}` : text.trim(), words);
+    add(text);
+  });
+  let was = words.value;
+  words.addEventListener('input', () => {
+    const now = words.value;
+    if (now.length - was.length >= PASTE_LONG) {
+      let a = 0; // what is the same before and after the new piece stays in the box
+      while (a < was.length && was[a] === now[a]) a++;
+      let z = 0;
+      while (z < was.length - a && was[was.length - 1 - z] === now[now.length - 1 - z]) z++;
+      words.value = now.slice(0, a) + now.slice(now.length - z);
+      add(now.slice(a, now.length - z));
+    }
+    was = words.value;
   });
 }
 
@@ -505,7 +521,8 @@ const partNumbers = (note) => String(note.fields.parts || '').split(/\s+/).filte
 
 /** The transcript a message brought, folded; its text only once you open it. */
 function pasteFold(note) {
-  const parts = partNumbers(note).map((n) => (World.data.transcripts || new Map()).get(n)).filter(Boolean);
+  const by = (n) => (World.data.transcripts || new Map()).get(n) || (World.data.notes || []).find((x) => x.number === n && isTranscript(x));
+  const parts = (isTranscript(note) ? [note.number] : partNumbers(note)).map(by).filter(Boolean);
   if (!parts.length) return el('p', { class: 'fine', text: '📄 With a transcript' });
   const text = parts.map((p) => p.fields.text || '').join('\n');
   const fold = el('details', { class: 'paste-fold' }, el('summary', { text: `📄 Transcript, ${wordCount(text)}` }));
@@ -513,10 +530,16 @@ function pasteFold(note) {
   return fold;
 }
 
+/** A message so long that it can only be a transcript (one the page did not notice when it was pasted). */
+const isTranscript = (note) => note.fields.agent === IDEA_AGENT && !note.fields.parts && (note.fields.text || '').length >= PASTE_TYPED;
+
 /** "Try again" under the Mac's word that Haiku could not read it: the same parts once more. None once you have tried. */
 function pasteAgain(note) {
-  if (!note.fields.parts || (World.data.notes || []).some((n) => n.number > note.number && n.fields.parts === note.fields.parts)) return null;
-  const { parts, idea, text } = note.fields;
+  const long = isTranscript(note);
+  const parts = long ? String(note.number) : note.fields.parts;
+  if (!parts || (World.data.notes || []).some((n) => n.number > note.number && n.fields.parts === parts)) return null;
+  const { idea } = note.fields;
+  const text = long ? '' : note.fields.text;
   return sendButton('Try again', () => {
     const fields = { kind: 'message', agent: IDEA_AGENT, parts, idea, text: text || ASK_IDEAS };
     return { title: noteTitle(fields, 'message: read the transcript again'), fields };

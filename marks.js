@@ -12,10 +12,12 @@
 const MARKS_KEY = 'mycelium.marks';
 const MARKS_TITLE = 'state: read marks';
 const MARKS_LABEL = 'read-marks';
-const MARKS_KINDS = { letters: 300, replies: 300, needs: 300, asks: 100 }; // the newest this many of each are kept
+const MARKS_KINDS = { letters: 600, replies: 600, needs: 600, asks: 200 }; // the newest this many of each are kept
+const MARKS_MINE_KEY = 'mycelium.marks.mine';
+const MARKS_SURE = 10 * 60000; // ms: a mark made here is put back this long if another device's write lost it
 const MARKS_WRITE_AFTER = 1500; // ms: several marks at once become one write
 
-const Marks = { asksChanged: false, toastItems: null, m: null, sets: null, fresh: false, loaded: false, stamp: '', number: null, source: null, timer: null, writing: false };
+const Marks = { asksChanged: false, toastItems: null, m: null, mine: null, sets: null, fresh: false, loaded: false, stamp: '', number: null, source: null, timer: null, writing: false };
 
 /** A short fingerprint of a key (FNV-1a, 32 bits, base 36): the issue stays small and holds no question text. */
 function markHash(s) {
@@ -71,6 +73,19 @@ function marks() {
   return Marks.m;
 }
 
+/** What was read on this device and may not be in the shared list yet: kind -> { mark: when }. Only these are ever added to
+ *  the shared list. (Until 2026-12-27 each device wrote back its whole copy. Once the lists were full, two devices pushed each
+ *  other's newest marks out for old ones, for ever, and the Spores' number jumped.) */
+function marksMine() {
+  if (Marks.mine) return Marks.mine;
+  let x = null;
+  try { x = JSON.parse(localStorage.getItem(MARKS_MINE_KEY)); } catch { x = null; }
+  const m = marks();
+  // The first time: all this device knows goes in once more, then the shared list leads.
+  Marks.mine = Object.fromEntries(Object.keys(MARKS_KINDS).map((k) => [k, x ? { ...x[k] } : Object.fromEntries(m[k].map((h) => [h, 0]))]));
+  return Marks.mine;
+}
+
 function marksSets() {
   if (!Marks.sets) {
     const m = marks();
@@ -85,7 +100,10 @@ function marksHas(kind, key) {
 
 function marksKeep() {
   Marks.sets = null;
-  try { localStorage.setItem(MARKS_KEY, JSON.stringify(Marks.m)); } catch { /* private mode: this visit only */ }
+  try {
+    localStorage.setItem(MARKS_KEY, JSON.stringify(Marks.m));
+    localStorage.setItem(MARKS_MINE_KEY, JSON.stringify(marksMine()));
+  } catch { /* private mode: this visit only */ }
 }
 
 /** Marks keys of one kind as seen; returns true if anything was new. */
@@ -94,6 +112,10 @@ function marksAdd(kind, keys) {
   const have = marksSets()[kind];
   const add = [...new Set(keys.map(markHash))].filter((h) => !have.has(h));
   if (!add.length) return false;
+  const mine = marksMine()[kind];
+  for (const h of add) mine[h] = Date.now();
+  const known = new Set([...m[kind], ...add].slice(-MARKS_KINDS[kind]));
+  for (const h of Object.keys(mine)) if (!known.has(h)) delete mine[h];
   m[kind] = [...m[kind], ...add].slice(-MARKS_KINDS[kind]);
   marksKeep();
   marksSoon();
@@ -116,7 +138,7 @@ function marksSeeNotices(t) {
   return true;
 }
 
-/** Takes in another device's marks; returns true if this browser learnt something. */
+/** Takes in the shared marks, and keeps on top what was read here and is not in them yet; true if anything changed here. */
 function marksMerge(other) {
   if (!other) return false;
   const m = marks();
@@ -124,19 +146,23 @@ function marksMerge(other) {
   if (other.notices && Date.parse(other.notices) > marksNotices()) { m.notices = other.notices; changed = true; }
   for (const k of Object.keys(MARKS_KINDS)) {
     const have = new Set(m[k]);
-    const add = other[k].filter((h) => !have.has(h));
-    if (add.length) { m[k] = [...m[k], ...add].slice(-MARKS_KINDS[k]); changed = true; if (k === 'asks') Marks.asksChanged = true; }
+    const there = new Set(other[k]);
+    const mine = marksMine()[k];
+    for (const h of Object.keys(mine)) if (there.has(h) && Date.now() - mine[h] > MARKS_SURE) delete mine[h];
+    const next = [...other[k], ...Object.keys(mine).filter((h) => !there.has(h))].slice(-MARKS_KINDS[k]);
+    if (next.length !== have.size || next.some((h) => !have.has(h))) { changed = true; if (k === 'asks') Marks.asksChanged = true; }
+    m[k] = next;
   }
-  if (changed) marksKeep();
+  marksKeep();
   return changed;
 }
 
-/** Does the shared copy lack anything this browser has? Then it is written. */
+/** Does the shared list lack anything read on this device? Then it is written. */
 function marksAhead(other) {
   const m = marks();
   if (!other) return true;
   if (marksNotices() > (Date.parse(other.notices) || 0)) return true;
-  return Object.keys(MARKS_KINDS).some((k) => { const s = new Set(other[k]); return m[k].some((h) => !s.has(h)); });
+  return Object.keys(MARKS_KINDS).some((k) => { const s = new Set(other[k]); return Object.keys(marksMine()[k]).some((h) => !s.has(h)); });
 }
 
 /** Reads the shared marks when the page loads (before anything is counted). */

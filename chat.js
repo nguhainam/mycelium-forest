@@ -234,8 +234,8 @@ function chatItem(it, id) {
   return el('li', { class: `msg ${mine ? 'me' : 'it'}${!mine && m.who !== id ? ' other' : ''}`,
     'data-note': String(m.note.number), 'data-root': String(m.root.number) },
     el('div', { class: 'msg-head' }, el('strong', { text: name }), el('span', { class: 'when', text: ` ${lockTime(m.t)} · ${meta}` })),
-    el('div', { class: 'msg-text' }, rich(m.text)),
-    mine && m.note.fields.parts ? pasteFold(m.note) : null,
+    mine && isTranscript(m.note) ? null : el('div', { class: 'msg-text' }, rich(m.text)),
+    mine && (m.note.fields.parts || isTranscript(m.note)) ? pasteFold(m.note) : null,
     m.who === 'the-mac' && /^Haiku could not read/.test(m.text) ? pasteAgain(m.note) : null);
 }
 
@@ -341,7 +341,7 @@ function chatSend(id, data) {
   const status = el('p', { class: 'fine chat-hint', role: 'status', text: chatHint(id, data) });
   const send = async () => {
     const ideas = id === IDEA_AGENT; // Liberty cap (ideas.js): a transcript goes out before the message
-    if (ideas && words.value.length > PASTE_PART) { pasteSet(words.value.trim(), words); words.value = ''; } // not pasted but dropped in
+    if (ideas && words.value.length >= PASTE_TYPED) { pasteSet([Ideas.paste, words.value.trim()].filter(Boolean).join('\n'), words); words.value = ''; } // it came in another way
     const text = words.value.trim() || (ideas && Ideas.paste ? ASK_IDEAS : '');
     if (!text) { status.textContent = 'Write the message first.'; return; }
     btn.disabled = true;

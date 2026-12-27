@@ -1228,6 +1228,7 @@ window.addEventListener('popstate', () => {
 });
 
 function openDialog(title, portrait, content) {
+  World.agentOpen = '';
   const dlg = $('dlg');
   $('dlg-title').textContent = title;
   const pic = $('dlg-pic');
@@ -1252,6 +1253,7 @@ function closeDialog(byBack) {
   if (byBack !== true) backClose();
   dlg.hidden = true;
   World.redraw = null;
+  World.agentOpen = '';
   document.body.classList.remove('dlg-open');
   fitBackground();
   const body = $('dlg-body');
@@ -1400,6 +1402,7 @@ function openAgent(id, opener) {
     openDialog(title, portrait, studioPanel(id, World.data));
     studioAbout();
     World.redraw = () => { redrawStudio(id); studioAbout(); };
+    World.agentOpen = id;
     markSeen('agent', id);
     return;
   }
@@ -1408,6 +1411,7 @@ function openAgent(id, opener) {
     openDialog(title, portrait, ideasPanel(World.data));
     ideasAbout();
     World.redraw = redrawIdeas;
+    World.agentOpen = id;
     markSeen('agent', id);
     return;
   }
@@ -1422,6 +1426,7 @@ function openAgent(id, opener) {
     if (qs && qs.dataset.qs === questionsKey(id, World.data)) return;
     body.replaceChildren(agentPanel(id, World.data));
   };
+  World.agentOpen = id; // what comes while its window is open counts as read (live.js)
   markSeen('agent', id);
 }
 
