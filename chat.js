@@ -121,7 +121,7 @@ const num = (n) => (typeof n === 'number' ? n.toLocaleString('en') : '?');
 /** Open "Details" folds of the check in a chat, by mushroom and place: the 10-second refresh draws the card again. */
 const checkOpen = new Set();
 
-function checkBar(c, compact, foldFor) {
+function checkBar(c, compact, foldFor, several = false) {
   const t = c.tests || {};
   const stages = Array.isArray(c.stages) ? c.stages : [];
   const at = stages.indexOf(c.stage);
@@ -146,7 +146,7 @@ function checkBar(c, compact, foldFor) {
   const nums = before && ended ? 'No tests ran: it ended before the tests\' stage.'
     : before
     ? (testsAt === at + 1 ? 'The tests come next, after this stage.' : `The tests come at stage ${testsAt + 1}.`)
-    : `${num(t.passed)} of ${num(t.total)} tests passed · ${failed.length} failed`
+    : (typeof t.total === 'number' ? `${num(t.passed)} of ${num(t.total)} tests passed` : `${num(t.passed)} tests passed${ended ? '' : ' so far'}`) + ` · ${failed.length} failed`
       + (t.jobs ? ` · ${t.jobs} at a time` : '') + (c.eta_min && !ended ? ` · about ${c.eta_min} min left` : '');
   const since = c.updated ? lockTime(feedTime(c.updated)) : '?';
   const looked = c.seen ? lockTime(feedTime(c.seen)) : '?';
@@ -157,11 +157,11 @@ function checkBar(c, compact, foldFor) {
   const meter = el('div', { class: 'check-meter', role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': String(t.total || 0),
     'aria-valuenow': String(t.passed || 0), 'aria-label': 'Tests passed' }, el('span'));
   meter.firstChild.style.width = `${pct.toFixed(1)}%`; // the page allows no style attributes (its Content-Security-Policy)
-  const bar = before ? null : meter;
+  const bar = before || typeof t.total !== 'number' ? null : meter; // how many there are is not known: no bar that stays empty
   if (compact) {
     return el('div', { class: `check-bar compact${failed.length ? ' bad' : ''}`, title: `${head} · ${nums}. ${tip}` },
       el('span', { class: 'st-i', 'aria-hidden': 'true', text: '🧪' }),
-      el('span', { text: before ? `${c.stage} · stage ${at + 1} of ${stages.length}` : `${num(t.passed)} / ${num(t.total)} tests${c.place ? ` ${c.place}` : ''}` }), bar);
+      el('span', { text: before ? `${c.stage} · stage ${at + 1} of ${stages.length}` : `${num(t.passed)}${typeof t.total === 'number' ? ` / ${num(t.total)}` : ''} tests${c.place ? ` ${c.place}` : ''}` }), bar);
   }
   const more = [
     groups.length && !before ? el('ul', { class: 'check-groups', 'aria-label': 'By kind of test' }, ...groups.map((g) =>
@@ -170,7 +170,13 @@ function checkBar(c, compact, foldFor) {
     el('div', { class: 'fine', text: `${c.what ? `${c.what} · ` : ''}${when}` })];
   // In a chat (2026-12-19, the owner: "This is covering the whole chat permanently"): the groups, the failed tests
   // and the times fold under "Details", so the card stays a few lines and the chat keeps its room.
+  // Two runs at once, in the cloud and on the Mac (note #565: the second was cut in half on the phone): what runs folds too,
+  // and a run that has ended keeps only its title and "Details".
   let tail = more;
+  const short = several && foldFor;
+  const scope = c.scope ? el('div', { class: 'check-scope', text: `What: ${c.scope}` }) : null;
+  const numbers = el('div', { class: 'check-nums', text: nums });
+  if (short) more.unshift(...[scope, ended && numbers].filter(Boolean));
   if (foldFor) {
     const d = el('details', { class: 'check-more' },
       el('summary', { text: `Details${failed.length ? ` · ${failed.length} failed` : ''}` }), ...more);
@@ -180,9 +186,9 @@ function checkBar(c, compact, foldFor) {
   }
   return el('div', { class: `check-bar${failed.length ? ' bad' : ''}`, title: tip },
     el('div', { class: 'check-head' }, el('span', { 'aria-hidden': 'true', text: '🧪 ' }), el('strong', { text: head })),
-    c.scope ? el('div', { class: 'check-scope', text: `What: ${c.scope}` }) : null,
-    bar,
-    el('div', { class: 'check-nums', text: nums }),
+    short ? null : scope,
+    short && ended ? null : bar,
+    short && ended ? null : numbers,
     ...tail);
 }
 
@@ -191,7 +197,7 @@ function checkSlot(id, macOnly = false) {
   const mac = macOnly ? checkOf(id) : null;
   const checks = macOnly ? (mac ? [mac] : []) : checksOf(id);
   return el('div', { class: 'check-slot', 'data-agent': id, 'data-mac': macOnly ? 'yes' : 'no' },
-    ...checks.map((c) => checkBar(c, false, c.place ? `${id} ${c.place}` : id)));
+    ...checks.map((c) => checkBar(c, false, c.place ? `${id} ${c.place}` : id, checks.length > 1)));
 }
 
 function stepItem(s, compact) {

@@ -1080,6 +1080,9 @@ ul.asks { list-style: none; margin: 0 0 14px; padding: 0; display: grid; gap: 8p
 .check-more[open] > summary { margin-bottom: 2px; }
 .chat .check-slot { max-height: 40vh; overflow-y: auto; overscroll-behavior: contain; }
 @media (max-width: 640px) { .agent-panel .chat .check-slot { max-height: 150px; } }
+/* Two runs at once (cloud and Mac, note #565): both panels whole, each a few lines, and the chat keeps some lines too. */
+.agent-panel > .chat:has(.check-bar + .check-bar):not(:has(.check-more[open])) { min-height: 380px; }
+.agent-panel > .chat:has(.check-bar + .check-bar):not(:has(.check-more[open])) > .check-slot { flex: none; max-height: none; }
 /* Details open: the card takes the chat's whole place (the owner, 2026-12-19); folding it brings the chat back. */
 .chat:has(.check-more[open]) > .chat-log, .chat:has(.check-more[open]) > .chat-newest { display: none; }
 .chat:has(.check-more[open]) > .check-slot { max-height: min(52vh, 460px); min-height: min(52vh, 460px); }
