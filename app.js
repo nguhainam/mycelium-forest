@@ -2141,19 +2141,20 @@ function questionsKey(id, data) {
   return questionsOf(id, data).map((n) => n.question).join('\n');
 }
 
-/** The folds the owner closed (questions, the list of weeks): kept on this browser, so they stay closed the next time too.
- *  Open until closed. The key of questions holds their words, so a new question shows open again. */
-const CLOSED_KEY = 'mycelium.closedFolds';
-const CLOSED_MOST = 60; // the oldest go: answered questions never come back
-function closedFolds() {
-  try { const a = JSON.parse(localStorage.getItem(CLOSED_KEY) || '[]'); return Array.isArray(a) ? a : []; } catch { return []; }
+/** The folds the owner tapped, questions and the lists of weeks: kept on this browser, so they stay that way the next time too.
+ *  Questions start open, the lists of weeks closed (`openAtFirst`); the saved keys are those that differ from their start.
+ *  The key of questions holds their words, so a new question shows open again. */
+const TAPPED_KEY = 'mycelium.closedFolds';
+const TAPPED_MOST = 60; // the oldest go: answered questions never come back
+function tappedFolds() {
+  try { const a = JSON.parse(localStorage.getItem(TAPPED_KEY) || '[]'); return Array.isArray(a) ? a : []; } catch { return []; }
 }
-function rememberFold(d, key) {
+function rememberFold(d, key, openAtFirst = true) {
   d.dataset.key = key;
-  d.open = !closedFolds().includes(key);
+  d.open = tappedFolds().includes(key) ? !openAtFirst : openAtFirst;
   d.addEventListener('toggle', () => {
-    const rest = closedFolds().filter((k) => k !== key);
-    try { localStorage.setItem(CLOSED_KEY, JSON.stringify(d.open ? rest : [...rest, key].slice(-CLOSED_MOST))); } catch { /* private mode */ }
+    const rest = tappedFolds().filter((k) => k !== key);
+    try { localStorage.setItem(TAPPED_KEY, JSON.stringify(d.open === openAtFirst ? rest : [...rest, key].slice(-TAPPED_MOST))); } catch { /* private mode */ }
   });
   return d;
 }
@@ -2464,10 +2465,10 @@ function weeklyParts(done) {
   return { items: nums ? nums[1] : '', findings: nums ? nums[2] : '', people: nums ? nums[3] : '', top: findings, also };
 }
 
-/** The box around a mushroom's weeks: the whole list folds too (the owner, 2026-12-30). */
+/** The box around a mushroom's weeks: the whole list folds too, closed at first (the owner, 2026-12-30). */
 function weeksBox(id, title, count) {
   return rememberFold(el('details', { class: 'weeklies' }, el('summary', { class: 'section-h' }, title,
-    count ? el('span', { class: 'weeks-n', text: `${count} week${count > 1 ? 's' : ''}` }) : null)), `weeks-${id}`);
+    count ? el('span', { class: 'weeks-n', text: `${count} week${count > 1 ? 's' : ''}` }) : null)), `opened-weeks-${id}`, false);
 }
 
 /** One card per week, the newest first (the owner, 2026-12-13: "more übersichtlich and einheitlich"): the week and
