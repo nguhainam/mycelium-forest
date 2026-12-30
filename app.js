@@ -2113,8 +2113,13 @@ function renderNeeds(data) {
     groups.get(k).push(it);
   }
   for (const group of groups.values()) {
-    if (group.length < 2) { list.append(needCard(group[0], data, false)); continue; }
-    list.append(needGroup(group, data));
+    if (group.length < 2) {
+      list.append(rememberFold(needCard(group[0], data, false, true), `letter-${group[0].question}`));
+      continue;
+    }
+    const all = needGroup(group, data);
+    const fold = el('details', { class: 'need-fold' }, el('summary', {}, all.querySelector('.group-head')), all);
+    list.append(rememberFold(fold, `letters-${group.map((it) => it.question).join('\n')}`));
   }
   if (asks.length) list.append(el('ul', { class: 'asks' }, ...asks.map(askCard)));
   if (jobs.length) list.append(el('h4', { class: 'asks-h', text: 'Waiting for your Start' }), el('ul', { class: 'asks' }, ...jobs.map((c) => startCard(c, data))));
@@ -2134,6 +2139,23 @@ function questionsOf(id, data) {
 }
 function questionsKey(id, data) {
   return questionsOf(id, data).map((n) => n.question).join('\n');
+}
+
+/** The folds the owner closed (questions, the list of weeks): kept on this browser, so they stay closed the next time too.
+ *  Open until closed. The key of questions holds their words, so a new question shows open again. */
+const CLOSED_KEY = 'mycelium.closedFolds';
+const CLOSED_MOST = 60; // the oldest go: answered questions never come back
+function closedFolds() {
+  try { const a = JSON.parse(localStorage.getItem(CLOSED_KEY) || '[]'); return Array.isArray(a) ? a : []; } catch { return []; }
+}
+function rememberFold(d, key) {
+  d.dataset.key = key;
+  d.open = !closedFolds().includes(key);
+  d.addEventListener('toggle', () => {
+    const rest = closedFolds().filter((k) => k !== key);
+    try { localStorage.setItem(CLOSED_KEY, JSON.stringify(d.open ? rest : [...rest, key].slice(-CLOSED_MOST))); } catch { /* private mode */ }
+  });
+  return d;
 }
 
 /** Several questions from one mushroom's list: one "explain them all" for Honey fungus at the top, the questions
@@ -2221,12 +2243,12 @@ function needGroup(group, data) {
 
 /** One letter: the question, what it is about, the options to tap, then the rest folded away (why, background, what
  *  happens next, help from Honey fungus, "No longer needed"). In a question list it is a fold whose title shows
- *  your pick. */
-function needCard(it, data, inGroup) {
-  const card = el(inGroup ? 'details' : 'article', { class: 'need', 'data-key': `q-${it.question}` });
+ *  your pick; alone in For you (`folds`) it folds too. */
+function needCard(it, data, inGroup, folds = inGroup) {
+  const card = el(folds ? 'details' : 'article', { class: 'need', 'data-key': `q-${it.question}` });
   const num = (it.question.match(/^\s*(\d+)[.)]\s*/) || [])[1];
   const chip = el('span', { class: 'q-chip', text: 'Not answered' });
-  const head = el(inGroup ? 'summary' : 'h3', { class: 'q-head' },
+  const head = el(folds ? 'summary' : 'h3', { class: 'q-head' },
     num ? el('span', { class: 'q-num', text: num }) : el('span', { class: 'q-num needs', text: '!' }),
     el('span', { class: 'q-text' }, rich(num ? it.question.replace(/^\s*\d+[.)]\s*/, '') : it.question)),
     inGroup ? chip : null);
@@ -2336,8 +2358,9 @@ function agentPanel(id, data) {
   // wasnt obvious enough when i clicked on the mushroom, it should be at the top and more visible").
   const mine = questionsOf(id, data);
   if (mine.length) {
-    const qs = el('section', { class: 'my-questions', 'data-qs': questionsKey(id, data) },
-      el('p', { class: 'mq-head' }, el('span', { class: 'mq-mark', text: '!' }),
+    // It folds (the owner, 2026-12-30); closed, its one row still says how many wait.
+    const qs = el('details', { class: 'my-questions', 'data-qs': questionsKey(id, data) },
+      el('summary', { class: 'mq-head' }, el('span', { class: 'mq-mark', text: '!' }),
         el('strong', { text: `${mine.length} question${mine.length > 1 ? 's' : ''} for you` }),
         el('span', { class: 'fine', text: mine.length > 1 ? ' · answer them here, then Send all answers' : ' · answer it here' })),
       mine.length > 1 ? needGroup(mine, data) : needCard(mine[0], data, false));
@@ -2345,7 +2368,7 @@ function agentPanel(id, data) {
     qs.addEventListener('input', touched);
     qs.addEventListener('change', touched);
     qs.addEventListener('click', (ev) => { if (ev.target.closest('button')) touched(); });
-    body.append(qs);
+    body.append(rememberFold(qs, `questions-${id}-${questionsKey(id, data)}`));
   }
 
   // 2. One speech bubble: its latest line.
@@ -2441,6 +2464,12 @@ function weeklyParts(done) {
   return { items: nums ? nums[1] : '', findings: nums ? nums[2] : '', people: nums ? nums[3] : '', top: findings, also };
 }
 
+/** The box around a mushroom's weeks: the whole list folds too (the owner, 2026-12-30). */
+function weeksBox(id, title, count) {
+  return rememberFold(el('details', { class: 'weeklies' }, el('summary', { class: 'section-h' }, title,
+    count ? el('span', { class: 'weeks-n', text: `${count} week${count > 1 ? 's' : ''}` }) : null)), `weeks-${id}`);
+}
+
 /** One card per week, the newest first (the owner, 2026-12-13: "more übersichtlich and einheitlich"): the week and
  *  its dates, the digest's numbers, the top findings with their sources, then the links to the full analysis. From the
  *  week's latest weekly report (card weekly-game-research-<year>-w<n>); every week starts folded. */
@@ -2457,7 +2486,7 @@ function weeklyList(data) {
   if (!byWeek.size) return null;
   const weeks = [...byWeek.values()].sort((a, b) => (a.key < b.key ? 1 : -1));
   const app = researchApp(data).replace(/\/+$/, '');
-  const box = el('section', { class: 'weeklies' }, el('h3', { class: 'section-h', text: 'Weekly analyses' }));
+  const box = weeksBox('lions-mane', 'Weekly analyses', weeks.length);
   const fmt = (d) => d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
   weeks.forEach((w) => {
     const [mon, sun] = isoWeekDays(w.year, w.week);
@@ -2551,7 +2580,7 @@ function reviewList(data) {
     const had = byWeek.get(key);
     if (!had || p.end > had.print.end) byWeek.set(key, { key, year: +m[1], week: +m[2], print: p });
   }
-  const box = el('section', { class: 'weeklies' }, el('h3', { class: 'section-h', text: 'Weekly reviews' }));
+  const box = weeksBox('fly-agaric', 'Weekly reviews', byWeek.size);
   if (!byWeek.size) {
     box.append(el('p', { class: 'fine', text: 'No review yet. Every Monday Honey fungus writes the review card for the '
       + 'week just ended; it waits for your Start in For you, and the review appears here.' }));
