@@ -70,7 +70,7 @@ const FLOW_ALWAYS = [
   { who: 'runner', title: 'The runner on the Mac · script',
     text: 'Every 30 seconds, using no model (D74): starts a mushroom when you press Start, starts Honey fungus for its notes and its daily round, keeps the sender running, starts the Stargazer when a plan is due, frees a Mac lock its holder left behind, and writes what each session is doing: the box under each chamber and "Needs you". The lookout (D52) is retired.' },
   { who: 'stargazer', title: 'The Stargazer · helper',
-    text: 'When cards or events change (at most every 15 minutes), and every 30 minutes anyway: the order of the next steps on the star path, Today in brief, one plain sentence per mushroom.' },
+    text: 'When cards or events change (at most every 15 minutes), and every 30 minutes anyway: the order of the next tasks on the Task board, Today in brief, one plain sentence per mushroom.' },
   { who: 'script', title: 'Watchers and the sender · scripts',
     text: 'Every 30 seconds each running mushroom\'s note watcher looks for your notes, new cards and hand-offs, and wakes it. The sender (on the Mac since D74) pushes notifications to your phone and Mac. No model.' },
 ];

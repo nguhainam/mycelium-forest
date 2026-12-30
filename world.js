@@ -914,7 +914,7 @@ function drawLand(W, H, groundY, tod, tx, odd, sy) {
   if (tod === 'night' || tod === 'dusk') {
     for (let i = 0; i < W / 4; i++) px(g, Math.floor(r() * W), Math.floor(r() * groundY * 0.7), r() > 0.8 ? '#fff6d8' : '#9fb0d8');
   }
-  // Sun or moon: at the top of the sky, above the star path (the owner, 2026-12-12: not overlapping it).
+  // Sun or moon: at the top of the sky, above the timeline's stars (the owner, 2026-12-12: not overlapping it).
   const sx = Math.round(W * 0.82);
   const sun = tod === 'night' ? '#efe8d0' : tod === 'day' ? '#fff3b0' : '#ffd08a';
   for (let y = -5; y <= 5; y++) for (let x = -5; x <= 5; x++) if (x * x + y * y <= 25) px(g, sx + x, sy + y, sun);
@@ -1208,7 +1208,7 @@ const PANELS = {
   spores: { title: 'Spores: to you and from you', node: 'spores', art: 'spores' },
   today: { title: 'Journal: what happened', node: 'timeline', art: null },
   tasks: { title: 'Task board: what is waiting', node: 'board', art: null },
-  milestones: { title: 'Task board: what is waiting', node: 'board', art: null },
+  milestones: { title: 'Task board: the milestones', node: 'board', art: null },
   settings: { title: 'Connect to your Mycelium', node: 'setup', art: null },
   alerts: { title: 'Notifications and the app', node: 'alerts', art: null },
 };
@@ -1299,16 +1299,24 @@ function openPanel(name) {
   openPanel_(name);
 }
 
-/** The Task board's two tabs (D81): "tasks" (the cards) or "milestones" (pixel's milestones, past and future). */
-function boardTab(which) {
+/** The Task board's two tabs (D81): "tasks" (the cards) or "milestones" (pixel's milestones, past and future), there at
+ *  milestone id, else at the one being built or the next. */
+function boardTab(which, id) {
   for (const t of ['tasks', 'milestones']) {
     $(`tab-${t}`).setAttribute('aria-selected', String(t === which));
     $(t === 'tasks' ? 'board' : 'milestones').hidden = t !== which;
   }
   if (which === 'milestones') {
-    const now = document.querySelector('#milestones .ms.ms-focus');
-    if (now) requestAnimationFrame(() => now.scrollIntoView({ block: 'center' }));
+    const row = (id && document.querySelector(`#milestones .ms[data-ms="${CSS.escape(id)}"]`)) || document.querySelector('#milestones .ms.ms-focus');
+    if (row) requestAnimationFrame(() => row.scrollIntoView({ block: 'start' }));
   }
+}
+
+/** A star of the timeline (D145): the list of milestones, with this one's steps unfolded and the others' folded. */
+function openMilestone(id) {
+  for (const d of document.querySelectorAll('#milestones .ms-more')) d.open = Boolean(id) && d.closest('.ms').dataset.ms === id;
+  openPanel_('milestones');
+  boardTab('milestones', id);
 }
 
 /** The Spores' two tabs (D52): "for" (the mushrooms' questions) or "from" (the owner's notes). */

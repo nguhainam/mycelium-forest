@@ -797,7 +797,7 @@ async function loadAll(source) {
   const briefFile = pick(/^briefs\/\d{4}-\d{2}-\d{2}\.md$/).sort(byName).pop();
   const rosterFile = pick(/^state\/roster\.json$/)[0];
   const macFile = pick(/^state\/mac\.json$/)[0]; // the Mac lock (D45), written by tools/mac.py
-  const starFile = pick(/^state\/roadmap\.json$/)[0]; // the star path's next steps and today in brief (D54), tools/stars.py
+  const starFile = pick(/^state\/roadmap\.json$/)[0]; // the order of the next tasks and today in brief (D54), tools/stars.py
   const progressFiles = pick(/^state\/progress\/[^/]+\.json$/); // the progress bars (D61), tools/progress.py
   const linksFile = pick(/^state\/links\.json$/)[0]; // the owner's links, e.g. the Game research app's address
   const usageFile = pick(/^state\/usage\.json$/)[0]; // what capped jobs used (D78), written by tools/local.py
@@ -2574,7 +2574,7 @@ function boardOpen() {
   try { return { ...BOARD_DEFAULT, ...JSON.parse(localStorage.getItem(BOARD_KEY) || '{}') }; } catch { return { ...BOARD_DEFAULT }; }
 }
 
-// ------------------------------------------------------------------ the milestones (D81)
+// ------------------------------------------------------------------ the milestones (D81, D145)
 
 const MS_STATUS = {
   done: { icon: '✓', word: 'Done', cls: 'ms-done' },
@@ -2585,6 +2585,15 @@ const MS_STATUS = {
   'not scheduled': { icon: '–', word: 'Not scheduled', cls: 'ms-later' },
   'roadmap only': { icon: '–', word: 'Roadmap only', cls: 'ms-later' },
   'nothing built': { icon: '∅', word: 'Nothing built', cls: 'ms-later' },
+  merged: { icon: '⇢', word: 'Merged', cls: 'ms-later' },
+};
+
+const STEP_STATUS = {
+  done: { icon: '✓', word: 'Done' },
+  doing: { icon: '▶', word: 'Doing' },
+  open: { icon: '○', word: 'To do' },
+  blocked: { icon: '⛔', word: 'Blocked' },
+  skipped: { icon: '–', word: 'Not built' },
 };
 
 /** The task card that builds a milestone: build-pixel-m15, build-pixel-m14-5 (Turkey tail's cards). */
@@ -2592,10 +2601,87 @@ function milestoneCard(id, data) {
   return (data.cards || []).find((c) => c.id === `build-pixel-m${id.replace('.', '-')}`) || null;
 }
 
-/** pixel's milestones, past and future, each with its summary (state/milestones.json, copied from pixel's
- *  docs/MILESTONES.md by tools/milestones.py; the owner, 2026-12-15: "display all the milestones (past and future) with
- *  a summary so i have an overview"). Every one whose build card is taken is "Being built", with its progress bar
- *  (milestone 18 is built beside the 3D milestones, record 0105); with none, the first planned one is "Next". */
+/** A milestone's steps as they are now. pixel's main has them with the state they had at the last merge; the builder's
+ *  progress files (state/progress/build-pixel-m26.json, also build-pixel-m25-first.json) are newer, and may know a step that
+ *  main does not have yet. */
+function milestoneSteps(m, data) {
+  const steps = (m.steps || []).map((s) => ({ ...s }));
+  if (m.status === 'done') return steps;
+  const own = `build-pixel-m${m.id.replace('.', '-')}`;
+  const files = Object.values(data.progress || {})
+    .filter((p) => p.card === own || (p.card.startsWith(`${own}-`) && !/^\d/.test(p.card.slice(own.length + 1))))
+    .sort((a, b) => String(a.updated).localeCompare(String(b.updated)));
+  for (const p of files) {
+    let at = -1;
+    for (const s of p.steps) {
+      const i = steps.findIndex((x) => x.id && x.id === s.step);
+      if (i >= 0) {
+        if (steps[i].status !== 'done') steps[i].status = s.status;
+        at = i;
+      } else if (p.card === own) {
+        steps.splice(++at, 0, { id: s.step, name: '', what: 'A step from the builder\'s list; pixel\'s plan on GitHub does not describe it yet.', status: s.status, prs: [] });
+      }
+    }
+  }
+  return steps;
+}
+
+/** pixel's milestones on their way: done (in the order they were finished), now (their build card is taken), next (planned,
+ *  in the order pixel's plan builds them), later (put off without a date), and left (merged into another, or nothing
+ *  built), which the timeline in the sky leaves out. */
+function milestonePath(data) {
+  const src = data.milestones || {};
+  const order = new Map((src.order || []).map((id, i) => [id, i]));
+  const path = { done: [], now: [], next: [], later: [], left: [] };
+  for (const m of src.milestones || []) {
+    const card = milestoneCard(m.id, data);
+    const steps = milestoneSteps(m, data);
+    const real = steps.filter((s) => s.status !== 'part');
+    const group = m.status === 'done' ? 'done' : ['merged', 'nothing built'].includes(m.status) ? 'left'
+      : card && card.state === 'taken' ? 'now' : m.status === 'planned' ? 'next' : 'later';
+    path[group].push({ m, card, steps, total: real.length, ready: real.filter((s) => ['done', 'skipped'].includes(s.status)).length, share: progressOf(real) });
+  }
+  const place = (x) => (order.has(x.m.id) ? order.get(x.m.id) : order.size + Number(x.m.id));
+  path.done.sort((a, b) => a.m.done.localeCompare(b.m.done) || Number(a.m.id) - Number(b.m.id));
+  path.now.sort((a, b) => place(a) - place(b));
+  path.next.sort((a, b) => place(a) - place(b));
+  return path;
+}
+
+function milestoneDay(m) {
+  return m.done ? new Date(`${m.done}T12:00:00Z`).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) : '';
+}
+
+/** A step's name in the lists: 26.4, Exit, or PR 1 for a milestone built in numbered pull requests. */
+function stepLabel(s) {
+  return /^\d+$/.test(s.id) ? `PR ${s.id}` : s.id || s.name;
+}
+
+/** One milestone's steps, folded: each with its state, its description and its pull requests. */
+function milestoneStepList(x, open) {
+  if (!x.steps.length) return el('p', { class: 'ms-meta', text: 'Its steps are not written yet.' });
+  const ol = el('ol', { class: 'ms-steps' });
+  for (const s of x.steps) {
+    if (s.status === 'part') { ol.append(el('li', { class: 'ms-part', text: s.name })); continue; }
+    const st = STEP_STATUS[s.status] || STEP_STATUS.open;
+    const label = s.id ? stepLabel(s) : '';
+    ol.append(el('li', { class: `ms-step step-${s.status}` },
+      el('span', { class: 'step-state', text: `${st.icon} ${st.word}` }),
+      el('div', { class: 'step-body' },
+        el('p', { class: 'step-name' }, label ? el('span', { class: 'step-id', text: label }) : null, s.name ? el('strong', { text: s.name }) : s.what),
+        s.name && s.what ? el('p', { class: 'step-what', text: s.what }) : null,
+        s.prs.length ? el('p', { class: 'step-prs' }, ...s.prs.flatMap((n, i) => [i ? ' ' : '', safeLink(`https://github.com/${CONFIG.owner}/pixel/pull/${n}`, `#${n}`)])) : null)));
+  }
+  const details = el('details', { class: 'ms-more', 'data-key': `milestone-${x.m.id}` },
+    el('summary', { text: `Steps: ${x.ready} of ${x.total} done` }), ol);
+  details.open = open;
+  return details;
+}
+
+/** pixel's milestones, past and future, each with its summary and its steps (state/milestones.json, copied from pixel's
+ *  documents by tools/milestones.py; the owner, 2026-12-15: "display all the milestones (past and future) with a summary so i
+ *  have an overview"; 2026-12-30: with "the milestone steps/PR with descriptions. Which are done, doing, to be done"), in the
+ *  timeline's order. Every one whose build card is taken is "Being built" (milestone 18 was built beside the 3D ones). */
 function renderMilestones(data) {
   const box = $('milestones');
   const m = data.milestones;
@@ -2604,55 +2690,51 @@ function renderMilestones(data) {
       + 'docs/MILESTONES.md every 10 minutes (state/milestones.json).' }));
     return;
   }
-  const list = m.milestones;
-  const building = new Set(list.filter((x) => x.status !== 'done' && (milestoneCard(x.id, data) || {}).state === 'taken'));
-  const next = building.size ? null : list.find((x) => x.status === 'planned');
-  const done = list.filter((x) => x.status === 'done').length;
-  const ahead = list.filter((x) => x.status === 'planned' && !building.has(x)).length;
+  const path = milestonePath(data);
   const read = new Date(m.read);
   const head = el('p', { class: 'fine ms-head' },
-    `${done} done · ${building.size ? `${building.size} being built · ` : ''}${ahead} planned · `
-      + `${list.length - done - building.size - ahead} later or not built. From pixel's `,
-    el('a', { ...linkTarget(list[0].link.split('#')[0]), rel: 'noopener noreferrer', text: 'docs/MILESTONES.md' }),
+    `${path.done.length} done · ${path.now.length ? `${path.now.length} being built · ` : ''}${path.next.length} to come · ${path.later.length} put off. From pixel's `,
+    el('a', { ...linkTarget(`https://github.com/${CONFIG.owner}/pixel/blob/main/${m.source}`), rel: 'noopener noreferrer', text: m.source }),
     ` at ${m.commit}${Number.isNaN(+read) ? '' : `, read ${ago(read)}`}.`);
-  const ol = el('ol', { class: 'ms-list' });
-  for (const x of list) {
-    const key = building.has(x) ? 'now' : x === next ? 'next' : x.status;
+  const row = (x, key) => {
     const st = MS_STATUS[key] || MS_STATUS.planned;
-    const card = milestoneCard(x.id, data);
-    const when = x.done ? new Date(`${x.done}T12:00:00Z`).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) : '';
-    const meta = [x.size && `Size ${x.size}`, x.features && x.features !== '—' && `Features: ${x.features}`,
-      x.status !== 'done' && x.needs && `Needs: ${x.needs}`].filter(Boolean).join(' · ');
+    const when = milestoneDay(x.m);
+    const meta = [x.m.size && `Size ${x.m.size}`, x.m.features && x.m.features !== '—' && `Features: ${x.m.features}`,
+      x.m.status !== 'done' && x.m.needs && x.m.needs !== '—' && `Needs: ${x.m.needs}`].filter(Boolean).join(' · ');
     const pills = el('p', { class: 'pills' });
-    if (x.link) pills.append(pill(x.link, '📄', 'Plan'));
-    if (card) {
-      const b = el('button', { type: 'button', class: 'pill', text: `🗂 ${card.id} · ${card.state}` });
+    if (x.m.link) pills.append(pill(x.m.link, '📄', 'Plan'));
+    if (x.card) {
+      const b = el('button', { type: 'button', class: 'pill', text: `🗂 ${x.card.id} · ${x.card.state}` });
       b.addEventListener('click', () => {
         boardTab('tasks');
-        const target = document.querySelector(`#board .card[data-card="${CSS.escape(card.id)}"]`);
+        const target = document.querySelector(`#board .card[data-card="${CSS.escape(x.card.id)}"]`);
         if (target) reveal(target);
       });
       pills.append(b);
     }
-    const share = card && data.progress && data.progress[card.id] ? progressOf(data.progress[card.id].steps) : null;
     let bar = null;
-    if (share !== null && key === 'now') {
+    if (x.share !== null && (key === 'now' || (x.ready && x.m.status !== 'done'))) {
       const fill = el('span', { class: 'pbar-fill' });
-      fill.style.clipPath = `inset(0 ${100 - Math.round(share * 100)}% 0 0)`;
+      fill.style.clipPath = `inset(0 ${100 - Math.round(x.share * 100)}% 0 0)`;
       bar = el('div', { class: 'pbar', role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': '100',
-        'aria-valuenow': String(Math.round(share * 100)), 'aria-label': `Milestone ${x.id}` }, fill);
+        'aria-valuenow': String(Math.round(x.share * 100)), 'aria-label': `Milestone ${x.m.id}` }, fill);
     }
-    ol.append(el('li', { class: `ms ${st.cls}${key === 'now' || key === 'next' ? ' ms-focus' : ''}`, 'data-ms': x.id },
+    return el('li', { class: `ms ${st.cls}${key === 'now' || key === 'next' ? ' ms-focus' : ''}`, 'data-ms': x.m.id },
       el('div', { class: 'ms-top' },
-        el('span', { class: 'ms-n', text: x.id }),
-        el('strong', { class: 'ms-name', text: x.name }),
+        el('span', { class: 'ms-n', text: x.m.id }),
+        el('strong', { class: 'ms-name', text: x.m.name }),
         el('span', { class: `ms-badge ${st.cls}`, text: `${st.icon} ${st.word}${when ? ` ${when}` : ''}` })),
       bar,
-      x.summary ? el('p', { class: 'ms-sum', text: x.summary }) : null,
+      x.m.summary && x.m.summary !== x.m.name ? el('p', { class: 'ms-sum', text: x.m.summary }) : null,
       meta ? el('p', { class: 'ms-meta', text: meta }) : null,
-      pills.children.length ? pills : null));
-  }
-  box.replaceChildren(head, ol);
+      ['merged', 'nothing built'].includes(x.m.status) ? null : milestoneStepList(x, key === 'now'),
+      pills.children.length ? pills : null);
+  };
+  const parts = [['Done', path.done, () => 'done'], ['Now', path.now, () => 'now'],
+    ['Next, in the order they are built', path.next, (_, i) => (i ? 'planned' : 'next')],
+    ['Put off, no date', path.later, (x) => x.m.status], ['No milestone of their own', path.left, (x) => x.m.status]];
+  box.replaceChildren(head, ...parts.filter(([, list]) => list.length).flatMap(([title, list, key]) => [
+    el('h3', { class: 'ms-h', text: title }), el('ol', { class: 'ms-list' }, ...list.map((x, i) => row(x, key(x, i))))]));
 }
 
 /** How far a list of steps is (D61): done and skipped whole, the one being done half. */
@@ -2685,8 +2767,8 @@ function renderBoard(data) {
     ['taken', 'Being worked on'], ['open', 'Waiting'], ['blocked', 'Blocked'], ['done', 'Done'], ['dropped', 'Dropped'],
   ];
   for (const [state, title] of groups) {
-    // Cards in the order of the steps (D56): waiting and blocked ones as the star path's Next (the Stargazer's order,
-    // then the cards it has not placed, in card.py's order, D47); taken ones in card.py's order; done and dropped ones
+    // Cards in the order of the steps (D56): waiting and blocked ones in the Stargazer's order
+    // (then the cards it has not placed, in card.py's order, D47); taken ones in card.py's order; done and dropped ones
     // by when they ended, the latest first. Each still shows when it was made (D33).
     const cards = data.cards.filter((c) => c.state === state)
       .sort(state === 'done' || state === 'dropped' ? byEnd : state === 'taken' ? byRank(data.cards) : bySteps);
