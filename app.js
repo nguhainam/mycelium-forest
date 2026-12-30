@@ -31,7 +31,7 @@ try {
 
 const AGENTS = [
   // repos: what to pick in Claude for its session; mac: it borrows the Mac (Auto mode, D22). From the role cards.
-  { id: 'honey-fungus', name: 'Honey fungus', role: 'Coordinator and advisor', sprite: 'honey-fungus',
+  { id: 'honey-fungus', name: 'Honey fungus', role: 'Coordinator, advisor and caretaker', sprite: 'honey-fungus',
     repos: ['mycelium', 'pixel', 'Game-Research'] },
   { id: 'turkey-tail', name: 'Turkey tail', role: 'Builder of pixel', sprite: 'turkey-tail', many: true,
     repos: ['mycelium', 'pixel'], mac: 'borrowing the Mac' },
@@ -1481,7 +1481,7 @@ function startForm(id, data, cardId) {
   const taken = busy.map((c) => el('p', { class: 'fine' }, el('strong', { text: `${c.id}: ` }),
     `${agentLabel(c.takenBy)} is on it on the Mac, so it is not offered here.`));
   if (self) {
-    // Honey fungus is started for each note to it and on Monday mornings (D77): writing to it in its chat is enough.
+    // Honey fungus is started for each note to it and for its daily round (D77): writing to it in its chat is enough.
     const on = localRun('honey-fungus', data);
     const again = sendButton('Start Honey fungus on the Mac', () => {
       const fields = { kind: 'start', agent: 'honey-fungus', task: '', model: model.value, text: 'Handle the open notes for you.' };

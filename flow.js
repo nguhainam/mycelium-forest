@@ -61,12 +61,12 @@ const FLOW_REVIEW = [
     pass: 'a spore print with each fix as a Needs me item → you' },
   { who: 'you', title: 'You decide',
     text: 'Per fix: do it, later, or not at all.',
-    pass: 'your answer → Honey fungus, who makes the change as a pull request' },
+    pass: 'your answer → Fly agaric, who makes the change as a pull request and merges it after your A (D76, D141)' },
 ];
 
 const FLOW_ALWAYS = [
-  { who: 'honey-fungus', title: 'Honey fungus · coordinator',
-    text: 'Started on the Mac when you write to it, and once a day from 07:00 for its round (cards that wait, the weekly cards). Answers your questions, records decisions, keeps the task board; reads pixel\'s overview at each start. Ends after two hours without a note (D77).' },
+  { who: 'honey-fungus', title: 'Honey fungus · coordinator, advisor and caretaker',
+    text: 'Started on the Mac when you write to it, and once a day from 07:00 for its round (cards that wait, the weekly cards). Answers your questions, records decisions, keeps the task board; reads pixel\'s overview at each start. What you ask for around the mushrooms it builds, tests, merges and puts online itself: this page, the rules, the tools, models and limits (D144); it asks first before anything that cannot be undone, costs money or touches a safety rule. Ends after two hours without a note (D77); with a long job of its own it goes on.' },
   { who: 'runner', title: 'The runner on the Mac · script',
     text: 'Every 30 seconds, using no model (D74): starts a mushroom when you press Start, starts Honey fungus for its notes and its daily round, keeps the sender running, starts the Stargazer when a plan is due, frees a Mac lock its holder left behind, and writes what each session is doing: the box under each chamber and "Needs you". The lookout (D52) is retired.' },
   { who: 'stargazer', title: 'The Stargazer · helper',
@@ -93,7 +93,7 @@ const FLOW_COST = [
   ['Turkey tail', 'Opus', 'Hours per step, while it builds', 3, 'The biggest share: long sessions writing code and reading test output.'],
   ['Oyster', 'Opus', 'A few minutes per pull request', 2, 'Short reads, but on Opus; Mac runs wait without the model.'],
   ['Oyster, architecture review', 'Fable 5.2', 'Only when you start it', 2, 'Capped by its depth (30, 80 or 150 turns); the Start form shows what the last run at that depth used (D78).'],
-  ['Honey fungus', 'Sonnet', 'Each note, and a short round once a day', 1, 'Only when you write to it (D77); waiting for notes uses no model.'],
+  ['Honey fungus', 'Opus', 'Each note, and a short round once a day', 2, 'A question takes little, a change to the page or the tools more (D144); waiting for notes uses no model.'],
   ['Hat thrower', 'Sonnet', 'A few minutes per measurement', 1, 'The Mac runs (hours) wait in the background without the model.'],
   ['Stargazer', 'Haiku', 'When something changes (at most every 15 minutes), else every 30 minutes', 1, 'One short run each time (D74, D77).'],
   ['Lion\'s mane', 'Sonnet', 'Weekly, monthly', 1, ''],
@@ -171,7 +171,7 @@ function openFlow() {
     always.append(el('div', { class: 'flow-box' }, el('p', { class: 'flow-head' }, flowWho(s.who), el('strong', { text: s.title })),
       el('p', { class: 'flow-text', text: s.text })));
   }
-  body.append(flowSection('Always on', 'The runner on the Mac runs all day and starts the rest; you start nothing here.', always));
+  body.append(flowSection('Runs by itself', 'The runner on the Mac runs all day and starts the rest; you start nothing here.', always));
 
   const milestone = flowSection('A pixel milestone, step by step', 'Steps 2 to 5 repeat for every step of the milestone.', flowSteps(FLOW_MILESTONE));
   body.append(milestone);

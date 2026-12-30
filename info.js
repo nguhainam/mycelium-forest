@@ -4,7 +4,7 @@
 'use strict';
 
 const INFO_ROLES = {
-  'honey-fungus': 'Always on. Reads your notes, starts the other mushrooms, passes your answers on, helps you with letters, writes task cards and the daily brief. Runs on the Mac (D74).',
+  'honey-fungus': 'The one you can ask for anything. Answers your questions, records your decisions, writes the task cards and looks after the board. What you want changed around the mushrooms it changes itself: this page, their rules, tools, models and limits (D144); pixel\'s code stays with Turkey tail. The Mac starts it for each note to it and for a short round every morning.',
   'turkey-tail': 'Writes pixel\'s code, milestone by milestone, and opens and merges its own pull requests. Runs on the Mac (D74) and takes the Mac lock to build and test. There can be several (Turkey tail 1, 2).',
   oyster: 'Reviews every pull request and runs the bigger test runs. Never writes code. Runs on the Mac (D74); takes the Mac lock only for the bigger test runs.',
   'hat-thrower': 'Measures speed on the Mac (its Retina screen is the judge). Never changes code.',
