@@ -20,7 +20,6 @@ const SENDER_STALE_MINUTES = 40;
 const ALERT_KINDS = [
   ['needs', 'A question for you', true],
   ['blocked', 'A mushroom is blocked', true],
-  ['tests', 'Tests failing', true],
   ['stopped', 'A mushroom stopped, has been quiet for 45 minutes, or holds the Mac past its time', true],
   ['asleep', 'A note not picked up in 5 minutes (is the Mac runner stopped?)', true],
   ['mac', 'The Mac goes to sleep or is back (the mushrooms pause and go on by themselves)', true],
