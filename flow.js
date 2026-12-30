@@ -6,11 +6,17 @@
 /** One step of a flow: who (a mushroom id, 'you', or a helper), what it does, and what it passes on. */
 const FLOW_MILESTONE = [
   { who: 'you', title: 'You start the milestone',
-    text: 'Ask Honey fungus for the milestone card with a Message ("write the milestone card for milestone 16"; it writes it from pixel\'s milestone plan, D58). Then start Turkey tail with it once you have given the go-ahead. Oyster and Hat thrower need a job to start with: start each when you get its first "waits for your Start" (the first review card, the first ready speed card). From then on it stays on for the milestone and wakes by itself when work arrives.',
+    text: 'Ask Honey fungus for the milestone card with a Message ("write the milestone card for milestone 16"; it writes it from pixel\'s milestone plan, D58). Then start Turkey tail with it once you have given the go-ahead. Start Oyster when you get its first "waits for your Start" (the first review card); it stays on for the milestone. Hat thrower and Veiled lady start by themselves for Turkey tail\'s cards (D149).',
     pass: 'the milestone card' },
   { who: 'turkey-tail', title: 'Turkey tail builds a step',
-    text: 'First, after the permission record, it writes Hat thrower\'s speed cards for the milestone (D58). Then it builds one step on the Mac as one pull request, runs every test, and merges it under the milestone\'s permission record. It does not wait for the review (D13).',
-    pass: 'a review card for each pull request → Oyster' },
+    text: 'First, after the permission record, it writes Hat thrower\'s speed cards for the milestone (D58), and a card for Veiled lady for each new screen. Then it builds one step in the cloud, on Linux (D146), and runs every test Linux can run there, some 4,500 in a few minutes. Then it asks the Mac for the rest, opens the pull request and goes on with the next part at once. It merges when the Mac\'s tests have passed; it does not wait for the review (D13).',
+    pass: 'one test request → the Mac; a review card for each pull request → Oyster' },
+  { who: 'runner', title: 'The Mac runs the tests Linux cannot',
+    text: 'The builder asks in one request for the tests only a Mac can run: the app and its windows, the graphics chip, the browser check (cloud.py mactest). The runner, a script and no mushroom, takes it by itself when the Mac is free: it builds that commit, runs only the tests asked for and sends the result to the builder as a message. No Start and no model. Tests that passed on Linux do not run again here. Only the last pull request of a milestone gets the whole check on the Mac. If the Mac sleeps, the tests wait, the builder does not.',
+    pass: 'passed → Turkey tail merges; failed → it repairs that first' },
+  { who: 'veiled-lady', title: 'Veiled lady draws new screens',
+    text: 'The runner starts it by itself for a card from Turkey tail. It draws and shows you; you say yes or what to change. Turkey tail builds the inside meanwhile; only the screen waits for your yes.',
+    pass: 'the approved drawing → Turkey tail' },
   { who: 'oyster', title: 'Oyster reviews it',
     text: 'Its watcher wakes it within a minute; it reads the pull request (no Mac) and writes the review into Mycelium, not on GitHub.',
     pass: 'fix cards (must fix, should fix) → Turkey tail' },
@@ -18,7 +24,7 @@ const FLOW_MILESTONE = [
     text: 'Fix cards go into the next step\'s pull request, so their tests run once, with the step. Only a must-fix that cannot wait (main broken now) is its own small pull request, with the faster fix check: every test, without the memory checker, which then runs with the next step. When a step with speed work is merged, it deletes the speed card\'s "Wait for" line.',
     pass: 'a ready speed card → Hat thrower' },
   { who: 'hat-thrower', title: 'Hat thrower measures',
-    text: 'Its watcher wakes it once the speed card is ready and Oyster has no review or fix card left (D56). It takes the Mac lock (nothing builds meanwhile), runs three times and judges the median.',
+    text: 'Two kinds of card. A trial at a milestone\'s start answers "is this possible at all?" before anything is built on it. The others judge finished work, step by step: each is ready when its step is merged and Oyster has no review or must-fix card left (D56); only the exit card waits for the milestone\'s end. The runner starts it by itself (D149). It takes the Mac lock (nothing builds meanwhile), runs three times and judges the median. Turkey tail goes on meanwhile; only the step that needs the number waits, and the card names it.',
     pass: 'the numbers → Turkey tail (the hand-off wakes it); a missed target → speed cards with an approach → Turkey tail, who builds it and hands it back for measuring (at most three extra tries, then a new target for you)' },
   { who: 'turkey-tail', title: 'The exit',
     text: 'Every step merged: Oyster\'s full run on the Mac (a Mac job: it needs your Start), Hat thrower\'s exit measuring (its card waits for this moment), then Turkey tail writes the exit report and the closing record.',
@@ -68,7 +74,7 @@ const FLOW_ALWAYS = [
   { who: 'honey-fungus', title: 'Honey fungus · coordinator, advisor and caretaker',
     text: 'Started on the Mac when you write to it, and once a day from 07:00 for its round (cards that wait, the weekly cards). Answers your questions, records decisions, keeps the task board; reads pixel\'s overview at each start. What you ask for around the mushrooms it builds, tests, merges and puts online itself: this page, the rules, the tools, models and limits (D144); it asks first before anything that cannot be undone, costs money or touches a safety rule. Ends after two hours without a note (D77); with a long job of its own it goes on.' },
   { who: 'runner', title: 'The runner on the Mac · script',
-    text: 'Every 30 seconds, using no model (D74): starts a mushroom when you press Start, starts Honey fungus for its notes and its daily round, keeps the sender running, starts the Stargazer when a plan is due, frees a Mac lock its holder left behind, and writes what each session is doing: the box under each chamber and "Needs you". The lookout (D52) is retired.' },
+    text: 'Every 30 seconds, using no model (D74): starts a mushroom when you press Start, starts Honey fungus for its notes and its daily round, starts Hat thrower and Veiled lady for Turkey tail\'s cards (D149), runs the tests the cloud builders ask for, one at a time (D146), keeps the sender running, starts the Stargazer when a plan is due, frees a Mac lock its holder left behind, and writes what each session is doing: the box under each chamber and "Needs you". The lookout (D52) is retired.' },
   { who: 'stargazer', title: 'The Stargazer · helper',
     text: 'When cards or events change (at most every 15 minutes), and every 30 minutes anyway: the order of the next tasks on the Task board, Today in brief, one plain sentence per mushroom.' },
   { who: 'script', title: 'Watchers and the sender · scripts',
@@ -77,10 +83,11 @@ const FLOW_ALWAYS = [
 
 const FLOW_STARTS = [
   ['Honey fungus', 'For each note to it, and its daily round from 07:00 (D77)', 'Never: write to it in its chat'],
-  ['Turkey tail', 'Each milestone, after your go-ahead', 'Start, pick the milestone card'],
+  ['Turkey tail', 'Each milestone, after your go-ahead', 'Start, pick the milestone card; it runs in the cloud (D146)'],
   ['Oyster', 'Once per milestone, at its first review card (then it stays on); a Start for each Mac job (full run, unsteady tests)', 'Start when you get "Oyster: a review waits for your Start"'],
   ['Oyster, architecture review', 'Optional, when you have plan usage left (D78)', 'Start on Oyster → Architecture review, pick a depth (Light 30, Medium 80, Deep 150 turns); it writes one card for Turkey tail'],
-  ['Hat thrower', 'Once per milestone, at its first ready speed card (then it stays on, D56)', 'Start when you get "Hat thrower: a job waits for your Start"'],
+  ['Hat thrower', 'By itself, for each ready speed card from Turkey tail (D149)', 'Nothing; after you ended it yourself, only a newer card or your Start starts it'],
+  ['Veiled lady', 'By itself, for each drawing card from Turkey tail (D149); else for your message', 'Write to it, and say yes to a drawing'],
   ['Lion\'s mane', 'Sundays after the analyse job', 'Start with the weekly card'],
   ['Lion\'s mane, proposals', 'Before each milestone (D62, D70)', 'Start when you get "Lion\'s mane: a job waits for your Start"; your answers to its proposals go to Honey fungus, so it need not stay on'],
   ['Fly agaric', 'Mondays, for the weekly workflow review (D70)', 'Start with the review card Honey fungus writes on Monday'],
@@ -90,7 +97,7 @@ const FLOW_STARTS = [
 /** Plan usage: 3 high, 2 medium, 1 low, 0 none. Estimates from the model and how often it runs, not measured, except
  *  where the note says measured. */
 const FLOW_COST = [
-  ['Turkey tail', 'Opus', 'Hours per step, while it builds', 3, 'The biggest share: long sessions writing code and reading test output.'],
+  ['Turkey tail', 'Opus', 'Hours per step, while it builds in the cloud', 3, 'The biggest share: long sessions writing code and reading test output. Runs in the cloud on your plan (D146); the Mac runs its tests with no model.'],
   ['Oyster', 'Opus', 'A few minutes per pull request', 2, 'Short reads, but on Opus; Mac runs wait without the model.'],
   ['Oyster, architecture review', 'Fable 5.2', 'Only when you start it', 2, 'Capped by its depth (30, 80 or 150 turns); the Start form shows what the last run at that depth used (D78).'],
   ['Honey fungus', 'Opus', 'Each note, and a short round once a day', 2, 'A question takes little, a change to the page or the tools more (D144); waiting for notes uses no model.'],
@@ -106,7 +113,8 @@ const FLOW_RULES = [
   'A job is a task card. A mushroom takes it with tools/card.py, so no card is done twice (D46); the board lists them in the order of the steps.',
   'Passing work on = a card for the other mushroom plus a hand-off event. A hand-off that starts "to <mushroom>:" wakes it (D56).',
   'One heavy Mac job at a time: the Mac lock, with a queue (D45). Nothing builds while Hat thrower measures.',
-  'Every mushroom runs on the Mac without asking for approvals (D74); only the deny rules (never touch pixelApps) hold. A command that is denied is reported to you, never tried another way.',
+  'Builders run in the cloud and build on Linux (D146). The Mac builds only what a cloud builder asks it to test, one request at a time, with no model.',
+  'Mac sessions run without asking for approvals (bypass mode, D74), cloud builders in auto mode (D146); only the deny rules (never touch pixelApps) hold. A command that is denied is reported to you, never tried another way.',
   'The builder does not wait for reviews; fix cards ride in its next step\'s pull request, and only a must-fix that cannot wait goes out first (D13, D48, D67).',
   'Oyster and Hat thrower never change pixel\'s code; Fly agaric and Lion\'s mane never change pixel.',
   'Every approval asked, refusal, Mac trouble or lost job is written as a friction event; Fly agaric counts them every Monday and proposes fixes (D70).',
@@ -158,8 +166,8 @@ function openFlow() {
   body.append(el('p', { class: 'fine', text: 'Who passes what to whom, where you come in, what checks what and how often, and what each job costs. Tap a part to open it. The full rules are in the Mycelium repo: agents/ and docs/CONCEPT.md.' }));
 
   // The loop at a glance: who hands to whom in a milestone.
-  const glance = el('p', { class: 'flow-glance', 'aria-label': 'You start, Turkey tail builds, Oyster reviews, Turkey tail fixes, Hat thrower measures, Turkey tail finishes, you approve' });
-  [['you', 'start'], ['turkey-tail', 'builds'], ['oyster', 'reviews'], ['turkey-tail', 'fixes'], ['hat-thrower', 'measures'],
+  const glance = el('p', { class: 'flow-glance', 'aria-label': 'You start, Turkey tail builds, the runner tests on the Mac, Oyster reviews, Turkey tail fixes, Hat thrower measures, Turkey tail finishes, you approve' });
+  [['you', 'start'], ['turkey-tail', 'builds'], ['runner', 'tests on the Mac'], ['oyster', 'reviews'], ['turkey-tail', 'fixes'], ['hat-thrower', 'measures'],
     ['turkey-tail', 'finishes'], ['you', 'approve']].forEach(([who, verb], i) => {
     if (i) glance.append(el('span', { class: 'flow-arrow', 'aria-hidden': 'true', text: '→' }));
     glance.append(el('span', { class: 'flow-chip', 'aria-hidden': 'true' }, flowWho(who), el('span', { text: `${flowName(who)} ${verb}` })));

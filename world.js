@@ -450,6 +450,8 @@ function stateKeyFor(id, data, now) {
   // (If it really stopped, its idle event or Honey fungus's stopped event says so above; D43.)
   const holds = data.cards.some((c) => c.state === 'taken' && c.takenBy === id);
   if (holds && ['report', 'handoff', 'pr_merged', 'pr_opened', 'commit', 'tests_run', 'mac_free'].includes(key)) return 'working';
+  // It took a card after a rest and has not written yet: its turn runs, whatever its old last word was (2026-12-30).
+  if (holds && ['idle', 'quiet'].includes(key) && loc && ['working', 'starting'].includes(loc.state)) return 'working';
   // Honey fungus hands work on and goes back to listening for notes; it does not wait for the mushroom it started.
   // It closes a note when it has finished with it, so a closed note means done, not "woken and still at it"
   // (2026-12-12: it showed Working for an hour after answering note #41); only a note of its still open is work.
@@ -502,7 +504,9 @@ function stoppedBy(id, data) {
   if (!task) return null;
   const mine = data.events.filter((e) => e.agent === id);
   const last = mine[mine.length - 1];
-  if (card && last && last.kind === 'idle') return { text: `Stopped: ${last.text}`, date: last.date };
+  // While a turn runs, an old "idle" is no stop: it took this card after a rest (2026-12-30: Veiled lady, 40 seconds).
+  const loc = localRun(id, data);
+  if (card && last && last.kind === 'idle' && !(loc && ['working', 'starting'].includes(loc.state))) return { text: `Stopped: ${last.text}`, date: last.date };
   // The Mac's own word that its session is gone, unless it runs again.
   if (card && last && last.kind === 'stopped' && id !== 'honey-fungus' && !localRun(id, data)) return { text: last.text, date: last.date };
   const started = session && session.started ? new Date(session.started.replace(/Z$/, ':00Z')) : null;
