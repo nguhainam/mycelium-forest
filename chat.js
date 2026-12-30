@@ -2,7 +2,7 @@
 // to watch. tools/feed.py on the Mac reads each session's log and keeps its last steps (what it says, each command,
 // file and background job, each error, each turn's start and end) in one GitHub issue, "live: the Mac". The page's
 // 10-second check (live.js) brings that issue along. A builder in the cloud sends its steps itself (tools/cloudfeed.py,
-// D147), to a branch of its own, read by the same check. This file shows both:
+// D147), to a branch of its own, read by the same check, with its test run (D148). This file shows both:
 // - in the box under each mushroom: its last steps, with a pulse while its turn runs;
 // - in its window, as one chat: its steps, your messages and its replies in time order, and a box to write to it.
 // A message is a note in its mailbox (D40): a mushroom whose turn runs reads it when that turn ends; one that waits
@@ -28,11 +28,15 @@ function feedFromIssue(i) {
   } catch { return null; }
 }
 
-/** A cloud builder's live.json (D147): {updated, turn, working, steps}, or null when it is none. */
+/** A cloud builder's live.json (D147): {updated, turn, working, steps, check}, or null when it is none. `check` is the test
+ *  run on its own computer (D148, tools/cloudtests.py), in the shape of the Mac's. */
 function cloudFeedFrom(text) {
   try {
     const f = JSON.parse(text);
-    return f && Array.isArray(f.steps) ? { updated: String(f.updated || ''), turn: Number(f.turn) || 0, working: f.working === true, steps: f.steps } : null;
+    return f && Array.isArray(f.steps)
+      ? { updated: String(f.updated || ''), turn: Number(f.turn) || 0, working: f.working === true, steps: f.steps,
+        check: f.check && typeof f.check === 'object' ? f.check : null }
+      : null;
   } catch { return null; }
 }
 
@@ -91,10 +95,30 @@ function checkOf(id) {
   return Date.now() - feedTime(c.seen) < CHECK_STALE_MINUTES * 60000 ? c : null;
 }
 
+const CHECK_ENDED_MINUTES = 30; // an ended run in the cloud stays this long, as on the Mac
+
+/** The test run on a cloud builder's own computer (D148), or null. A running one is as fresh as its feed. */
+function cloudCheckOf(id) {
+  const f = inCloud(id, World.data) ? (World.cloudFeeds || {})[id] : null;
+  const c = f && f.check;
+  if (!c || !c.tests) return null;
+  const ended = c.exit !== null && c.exit !== undefined;
+  const at = ended ? feedTime(c.updated) : feedTime(f.updated);
+  return Date.now() - at < (ended ? CHECK_ENDED_MINUTES : CHECK_STALE_MINUTES) * 60000 ? c : null;
+}
+
+/** All test runs of a mushroom now, each with its place: a cloud builder can have one there and one on the Mac (D146). */
+function checksOf(id) {
+  const mac = checkOf(id);
+  if (!inCloud(id, World.data)) return mac ? [mac] : [];
+  const cloud = cloudCheckOf(id);
+  return [cloud && { ...cloud, place: 'in the cloud' }, mac && { ...mac, place: 'on the Mac' }].filter(Boolean);
+}
+
 const num = (n) => (typeof n === 'number' ? n.toLocaleString('en') : '?');
 
 /** One check, as a small panel: the stage of all, a bar of the tests passed, the numbers and the time left. */
-/** Open "Details" folds of the check in a chat, by mushroom: the 10-second refresh draws the card again. */
+/** Open "Details" folds of the check in a chat, by mushroom and place: the 10-second refresh draws the card again. */
 const checkOpen = new Set();
 
 function checkBar(c, compact, foldFor) {
@@ -109,10 +133,12 @@ function checkBar(c, compact, foldFor) {
   const quick = c.check === 'tests';
   const kind = quick ? 'Test run' : ({ pr: 'Pull request check', fix: 'Fix check', asan: 'Memory checker run', tsan: 'Thread checker run', full: 'Full run' })[c.check] || 'Check';
   // Exit 128 and above: the check was told to stop (143 = the stop signal, 130 = Ctrl+C, 137 = killed), not a failure.
-  const head = ended
+  const words = ended
     ? (c.exit === 0 ? `${kind}: passed` : c.exit === 3 ? `${kind}: round out of time, the next round goes on`
       : c.exit >= 128 ? `${kind} stopped${quick ? '' : ` during ${where}`}` : failed.length ? `${kind}: failed` : `${kind} ended with exit ${c.exit}`)
     : quick ? `${kind} · testing` : `${kind} · round ${c.round || 1} · ${where}`;
+  const head = c.place ? `${c.place === 'on the Mac' ? 'On the Mac' : 'In the cloud'} · ${words}` : words;
+  const cloud = c.place === 'in the cloud';
   const groups = Array.isArray(t.groups) ? t.groups.filter((g) => g && g.name) : [];
   // Before the tests' stage there are no test numbers yet (the total is known once the tests start).
   const testsAt = stages.indexOf('tests');
@@ -125,9 +151,9 @@ function checkBar(c, compact, foldFor) {
   const since = c.updated ? lockTime(feedTime(c.updated)) : '?';
   const looked = c.seen ? lockTime(feedTime(c.seen)) : '?';
   // The check writes its file when a stage starts and after each batch of tests: before the tests, "since" is the stage's start.
-  const when = (!ended && typeof t.total !== 'number' ? `this stage since ${since}` : `as of ${since}`) + ` · the Mac looked at ${looked}`;
-  const tip = `The ${c.check || 'test'} check on ${c.commit || '?'} in ~/Projects/${c.folder || '?'}, started ${c.started ? lockTime(feedTime(c.started)) : '?'}; `
-    + `the check last wrote at ${c.updated ? lockTime(feedTime(c.updated)) : '?'} (D94).`;
+  const when = (!ended && typeof t.total !== 'number' ? `this stage since ${since}` : `as of ${since}`) + ` · ${cloud ? 'its computer' : 'the Mac'} looked at ${looked}`;
+  const tip = `The ${c.check || 'test'} check on ${c.commit || '?'} in ${cloud ? `${c.folder || '?'} on its cloud computer` : `~/Projects/${c.folder || '?'}`}, started ${c.started ? lockTime(feedTime(c.started)) : '?'}; `
+    + `the check last wrote at ${c.updated ? lockTime(feedTime(c.updated)) : '?'} (${cloud ? 'D148' : 'D94'}).`;
   const meter = el('div', { class: 'check-meter', role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': String(t.total || 0),
     'aria-valuenow': String(t.passed || 0), 'aria-label': 'Tests passed' }, el('span'));
   meter.firstChild.style.width = `${pct.toFixed(1)}%`; // the page allows no style attributes (its Content-Security-Policy)
@@ -135,7 +161,7 @@ function checkBar(c, compact, foldFor) {
   if (compact) {
     return el('div', { class: `check-bar compact${failed.length ? ' bad' : ''}`, title: `${head} · ${nums}. ${tip}` },
       el('span', { class: 'st-i', 'aria-hidden': 'true', text: '🧪' }),
-      el('span', { text: before ? `${c.stage} · stage ${at + 1} of ${stages.length}` : `${num(t.passed)} / ${num(t.total)} tests` }), bar);
+      el('span', { text: before ? `${c.stage} · stage ${at + 1} of ${stages.length}` : `${num(t.passed)} / ${num(t.total)} tests${c.place ? ` ${c.place}` : ''}` }), bar);
   }
   const more = [
     groups.length && !before ? el('ul', { class: 'check-groups', 'aria-label': 'By kind of test' }, ...groups.map((g) =>
@@ -160,10 +186,12 @@ function checkBar(c, compact, foldFor) {
     ...tail);
 }
 
-/** A place for a mushroom's check that the 10-second refresh fills again (refreshLive). */
-function checkSlot(id) {
-  const c = checkOf(id);
-  return el('div', { class: 'check-slot', 'data-agent': id }, c ? checkBar(c, false, id) : null);
+/** A place for a mushroom's checks that the 10-second refresh fills again (refreshLive). `macOnly`: the Mac's own window. */
+function checkSlot(id, macOnly = false) {
+  const mac = macOnly ? checkOf(id) : null;
+  const checks = macOnly ? (mac ? [mac] : []) : checksOf(id);
+  return el('div', { class: 'check-slot', 'data-agent': id, 'data-mac': macOnly ? 'yes' : 'no' },
+    ...checks.map((c) => checkBar(c, false, c.place ? `${id} ${c.place}` : id)));
 }
 
 function stepItem(s, compact) {
@@ -187,8 +215,7 @@ function nowLive(id, data) {
     el('span', { class: `live-dot${working ? ' on' : ''}`, 'aria-hidden': 'true' }),
     el('span', { text: working ? `Live · turn ${a.turn}` : `Last turn ${a.turn}` }),
     el('span', { class: 'when', text: Number.isNaN(t) ? '' : ago(new Date(t)) }));
-  const c = checkOf(id);
-  return el('div', { class: `now-live${working ? ' on' : ''}` }, head, c ? checkBar(c, true) : null,
+  return el('div', { class: `now-live${working ? ' on' : ''}` }, head, ...checksOf(id).map((c) => checkBar(c, true)),
     el('ol', { class: 'steps compact' }, ...a.steps.slice(-3).map((s) => stepItem(s, true))));
 }
 
@@ -226,6 +253,9 @@ function chatMessages(id, data) {
 function chatItems(id, data) {
   const a = feedOf(id, data);
   const items = (a ? a.steps : []).map((s) => ({ t: feedTime(s.t), step: s }));
+  // The Mac tests for a cloud builder too (D146): the lines of those runs are in the Mac's feed (D148).
+  const onMac = inCloud(id, data) && World.feed && World.feed.agents && World.feed.agents[id];
+  for (const s of (onMac && onMac.steps) || []) if (s.k === 'test') items.push({ t: feedTime(s.t), step: { ...s, x: `On the Mac: ${s.x}` } });
   for (const m of chatMessages(id, data)) items.push({ t: m.t, msg: m });
   // Its own reports (events) of the last day, so the chat holds what it told you too.
   const day = Date.now() - 24 * 3600000;
@@ -453,9 +483,12 @@ function refreshLive() {
     else if (nl) box.insertBefore(nl, box.querySelector('.now-foot'));
   }
   for (const slot of document.querySelectorAll('#dlg:not([hidden]) .check-slot[data-agent]')) {
-    const fresh = checkSlot(slot.dataset.agent);
-    const width = (x) => { const m = x.querySelector('.check-meter span'); return m ? m.style.width : ''; };
-    if (fresh.textContent !== slot.textContent || width(fresh) !== width(slot)) slot.replaceWith(fresh);
+    const fresh = checkSlot(slot.dataset.agent, slot.dataset.mac === 'yes');
+    const width = (x) => [...x.querySelectorAll('.check-meter span')].map((m) => m.style.width).join(' ');
+    if (fresh.textContent === slot.textContent && width(fresh) === width(slot)) continue;
+    const top = slot.scrollTop;
+    slot.replaceWith(fresh);
+    fresh.scrollTop = top;
   }
   for (const chat of document.querySelectorAll('#dlg:not([hidden]) .chat[data-agent]')) {
     const id = chat.dataset.agent;

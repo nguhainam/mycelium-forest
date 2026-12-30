@@ -608,14 +608,21 @@ class DemoSource {
     } };
   }
 
-  /** A made-up cloud builder's steps (D147). */
+  /** A made-up cloud builder's steps (D147) and its test run, which counts up (D148). */
   async readCloudFeeds(ids) {
     const at = (s) => new Date(this.opened + s * 1000).toISOString().slice(0, 19) + 'Z';
     const script = [[-200, 'turn', 'Turn 2 starts: go on with your card'], [-190, 'do', 'Reads docs/M34_PLAN.md'],
       [-60, 'say', 'Demo: the Linux build is ready. I run the sound tests now.'], [-50, 'do', 'Run the sound tests (in the background)'],
+      [-45, 'test', 'Test run (audio, library) on 1a2b3c4d: testing · 40 of 640 tests passed · 0 failed · 4 at a time'],
       [15, 'bg', 'The sound tests ended: all passed'], [25, 'say', 'Demo: all passed here, so I push this part.'], [35, 'do', 'Push the part']];
     const steps = script.filter(([s]) => this.opened + s * 1000 <= Date.now()).map(([s, k, x]) => ({ t: at(s), k, x }));
-    for (const id of ids) World.cloudFeeds = { ...World.cloudFeeds, [id]: { updated: at((Date.now() - this.opened) / 1000), turn: 2, working: true, steps } };
+    const now = (Date.now() - this.opened) / 1000;
+    const done = Math.min(640, 400 + Math.floor(now) * 4);
+    const group = (name, from, total) => ({ name, total, passed: Math.max(0, Math.min(total, done - from)), failed: 0 });
+    const check = { check: 'tests', scope: 'audio, library', commit: '1a2b3c4d', folder: 'pixel', started: at(-50), updated: at(now), seen: at(now),
+      round: 1, stage: 'tests', stages: ['tests'], exit: done === 640 ? 0 : null, eta_min: done < 640 ? 1 : null,
+      tests: { total: 640, passed: done, failed: [], jobs: 4, groups: [group('audio', 0, 380), group('library', 380, 260)] } };
+    for (const id of ids) World.cloudFeeds = { ...World.cloudFeeds, [id]: { updated: at(now), turn: 2, working: true, steps, check } };
     return true;
   }
 
