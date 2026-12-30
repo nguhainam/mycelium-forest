@@ -856,6 +856,10 @@ p.a-q, p.a-a { margin: 0; }
 /* Its session waits for you: the one link that asks to be pressed, still small. */
 .now .pill.hot { padding: 2px 8px; border: 1px solid #ffd76e; border-radius: 999px; background: rgba(255, 215, 110, 0.14); color: #ffe08a; }
 .now .pill.hot:hover { background: rgba(255, 215, 110, 0.26); text-decoration: none; }
+/* A cloud builder's session (D147): a button here too, in the soil's own colours. */
+.now .pill.session { padding: 3px 10px; border: 1px solid #8a6a48; border-radius: 999px; background: rgba(234, 220, 192, 0.12); color: #f2e4c4; font-size: 0.7rem; font-weight: 600; }
+.now .pill.session:hover { background: rgba(234, 220, 192, 0.24); text-decoration: none; }
+.chat-head .pill.session { margin-left: auto; padding: 2px 10px 2px 4px; font-size: 0.76rem; }
 .now-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 8px; }
 
 /* The mushroom's window, tidied (D52). */

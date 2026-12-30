@@ -6,7 +6,7 @@
 // and a message at the top with a button to read them.
 
 /* global CONFIG, World, collectNeeds, openPanel, run, refreshOpenWindow, $, el, agentLabel, Marks, marksAdd, marksHas,
-   marksFromIssue, marksIssue, marksSeeNotices, refreshToast, updateBell, MARKS_TITLE, LIVE_TITLE, feedFromIssue, refreshLive */
+   marksFromIssue, marksIssue, marksSeeNotices, refreshToast, updateBell, MARKS_TITLE, LIVE_TITLE, feedFromIssue, refreshLive, cloudOnes */
 
 const LIVE_EVERY = 10000;
 const Live = {
@@ -168,6 +168,8 @@ async function check() {
   try {
     if (Live.demo) marksFromIssue(await Live.source.readMarks());
     if (Live.demo) { World.feed = await Live.source.readFeed(); refreshLive(); }
+    // The cloud builders send their steps themselves (D147); a failure here never holds up the rest of the check.
+    if (Live.source.readCloudFeeds && await Live.source.readCloudFeeds(cloudOnes(World.data)).catch(() => false)) refreshLive();
     const changed = Live.demo ? await Live.source.changed() : await githubChanged(Live.source);
     if (changed) {
       Live.pending = true;

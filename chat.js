@@ -1,7 +1,8 @@
 // The live feed and the chat (D75). Every mushroom runs headless on the owner's Mac (D74), so there is no chat window
 // to watch. tools/feed.py on the Mac reads each session's log and keeps its last steps (what it says, each command,
 // file and background job, each error, each turn's start and end) in one GitHub issue, "live: the Mac". The page's
-// 10-second check (live.js) brings that issue along, and this file shows it:
+// 10-second check (live.js) brings that issue along. A builder in the cloud sends its steps itself (tools/cloudfeed.py,
+// D147), to a branch of its own, read by the same check. This file shows both:
 // - in the box under each mushroom: its last steps, with a pulse while its turn runs;
 // - in its window, as one chat: its steps, your messages and its replies in time order, and a box to write to it.
 // A message is a note in its mailbox (D40): a mushroom whose turn runs reads it when that turn ends; one that waits
@@ -27,16 +28,37 @@ function feedFromIssue(i) {
   } catch { return null; }
 }
 
-function feedOf(id) {
+/** A cloud builder's live.json (D147): {updated, turn, working, steps}, or null when it is none. */
+function cloudFeedFrom(text) {
+  try {
+    const f = JSON.parse(text);
+    return f && Array.isArray(f.steps) ? { updated: String(f.updated || ''), turn: Number(f.turn) || 0, working: f.working === true, steps: f.steps } : null;
+  } catch { return null; }
+}
+
+/** Its session runs, or last ran, in the cloud: then its steps come from there, never old ones from the Mac. */
+function inCloud(id, data) {
+  const loc = data && data.local && data.local.agents && data.local.agents[id];
+  return Boolean(loc && loc.where === 'cloud');
+}
+
+function feedOf(id, data = World.data) {
+  if (inCloud(id, data)) return (World.cloudFeeds || {})[id] || null;
   const f = World.feed;
   return f && f.agents && f.agents[id] && Array.isArray(f.agents[id].steps) ? f.agents[id] : null;
 }
 
+/** When its feed was last written, in ms: its own in the cloud, the Mac's for all others. */
+function feedAt(id, data = World.data) {
+  const f = inCloud(id, data) ? feedOf(id, data) : World.feed;
+  return f ? feedTime(f.updated) : NaN;
+}
+
 /** Its turn runs now: the feed says so and is fresh, and its state on the Mac (when known) is not idle or ended. */
 function feedWorking(id, data) {
-  const a = feedOf(id);
+  const a = feedOf(id, data);
   if (!a || !a.working) return false;
-  if (!(Date.now() - feedTime(World.feed.updated) < FEED_STALE_MINUTES * 60000)) return false;
+  if (!(Date.now() - feedAt(id, data) < FEED_STALE_MINUTES * 60000)) return false;
   const loc = typeof localRun === 'function' ? localRun(id, data) : null;
   return !(data && data.local && data.local.agents && data.local.agents[id] && !loc);
 }
@@ -155,7 +177,7 @@ function stepItem(s, compact) {
 
 /** The box under a chamber: its last three steps, with a pulse while its turn runs. Null without a feed. */
 function nowLive(id, data) {
-  const a = feedOf(id);
+  const a = feedOf(id, data);
   if (!a || !a.steps.length) return null;
   const last = a.steps[a.steps.length - 1];
   const t = feedTime(last.t);
@@ -202,7 +224,7 @@ function chatMessages(id, data) {
 }
 
 function chatItems(id, data) {
-  const a = feedOf(id);
+  const a = feedOf(id, data);
   const items = (a ? a.steps : []).map((s) => ({ t: feedTime(s.t), step: s }));
   for (const m of chatMessages(id, data)) items.push({ t: m.t, msg: m });
   // Its own reports (events) of the last day, so the chat holds what it told you too.
@@ -244,20 +266,23 @@ function chatItem(it, id) {
 function chatHint(id, data) {
   if (agentInfo(id).id === 'honey-fungus') return 'Honey fungus reads it within about a minute.';
   const loc = localRun(id, data);
+  if (loc && loc.where === 'cloud') return `The Mac passes your message on to ${agentLabel(id)}'s session in the cloud, within about a minute while the Mac is awake.`;
   if (feedWorking(id, data) || (loc && loc.state === 'working')) return `${agentLabel(id)}'s turn runs: it reads your message when the turn ends (it cannot be reached during a turn).`;
   if (!loc) return `${agentLabel(id)} is not running: the Mac starts it for your message within about a minute.`;
   return `${agentLabel(id)} waits: it wakes for your message within about a minute.`;
 }
 
 function chatHead(id, data) {
-  const a = feedOf(id);
+  const a = feedOf(id, data);
   const working = feedWorking(id, data);
-  const updated = World.feed ? feedTime(World.feed.updated) : NaN;
+  const updated = feedAt(id, data);
+  const cloud = inCloud(id, data);
   return el('div', { class: 'chat-head' },
     el('span', { class: `live-dot${working ? ' on' : ''}`, 'aria-hidden': 'true' }),
     el('strong', { text: working ? `Working · turn ${a.turn}` : a ? `Not working · last turn ${a.turn}` : 'No live feed yet' }),
-    el('span', { class: 'when', text: Number.isNaN(updated) ? ' · the Mac has not sent its feed yet'
-      : ` · the Mac's feed ${ago(new Date(updated))}` }));
+    el('span', { class: 'when', text: Number.isNaN(updated) ? (cloud ? ' · its session has not sent its steps yet' : ' · the Mac has not sent its feed yet')
+      : ` · ${cloud ? 'from the cloud' : "the Mac's feed"} ${ago(new Date(updated))}` }),
+    sessionLink(localRun(id, data)));
 }
 
 /** Where the owner left each chat (2026-12-16, the owner: "The chat keeps scrolling down to the newest message when

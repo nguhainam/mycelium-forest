@@ -384,6 +384,27 @@ class GitHubSource {
     return (await res.json()).map(feedFromIssue).find(Boolean) || null;
   }
 
+  /** The live steps of the mushrooms in the cloud (D147): each sends them itself, to live.json on its branch
+   *  `live/<agent>`. Asked "only if changed", as the 10-second check does. Returns true when one has news. */
+  async readCloudFeeds(ids) {
+    this.cloudAsks = this.cloudAsks || {};
+    const news = await Promise.all(ids.map(async (id) => {
+      const ask = this.cloudAsks[id] || (this.cloudAsks[id] = { tag: '', after: 0 });
+      if (Date.now() < ask.after) return false;
+      const headers = { Authorization: `Bearer ${this.token}`, Accept: 'application/vnd.github.raw+json' };
+      if (ask.tag) headers['If-None-Match'] = ask.tag;
+      const res = await fetch(`${this.base}/contents/live.json?ref=${encodeURIComponent(`live/${id}`)}`, { headers, cache: 'no-store' });
+      if (res.status === 304) return false;
+      if (!res.ok) { ask.after = Date.now() + 60000; return false; } // none sent yet, or GitHub is busy: not every 10 seconds
+      const got = cloudFeedFrom(await res.text());
+      if (!got) return false;
+      ask.tag = res.headers.get('ETag') || '';
+      World.cloudFeeds = { ...World.cloudFeeds, [id]: got };
+      return true;
+    }));
+    return news.some(Boolean);
+  }
+
   /** The owner's read marks (marks.js): the one closed issue that holds them, or null before the first is written. */
   async readMarks() {
     const res = await this.request(`${this.base}/issues?labels=${MARKS_LABEL}&state=all&creator=${CONFIG.owner}&per_page=5`,
@@ -585,6 +606,17 @@ class DemoSource {
       oyster: { turn: 4, working: shown.length < script.length, steps: shown.map(([m, k, x]) => ({ t: at(m), k, x })) },
       'honey-fungus': { turn: 12, working: false, steps: honey.map(([m, k, x]) => ({ t: at(m), k, x })) },
     } };
+  }
+
+  /** A made-up cloud builder's steps (D147). */
+  async readCloudFeeds(ids) {
+    const at = (s) => new Date(this.opened + s * 1000).toISOString().slice(0, 19) + 'Z';
+    const script = [[-200, 'turn', 'Turn 2 starts: go on with your card'], [-190, 'do', 'Reads docs/M34_PLAN.md'],
+      [-60, 'say', 'Demo: the Linux build is ready. I run the sound tests now.'], [-50, 'do', 'Run the sound tests (in the background)'],
+      [15, 'bg', 'The sound tests ended: all passed'], [25, 'say', 'Demo: all passed here, so I push this part.'], [35, 'do', 'Push the part']];
+    const steps = script.filter(([s]) => this.opened + s * 1000 <= Date.now()).map(([s, k, x]) => ({ t: at(s), k, x }));
+    for (const id of ids) World.cloudFeeds = { ...World.cloudFeeds, [id]: { updated: at((Date.now() - this.opened) / 1000), turn: 2, working: true, steps } };
+    return true;
   }
 
   /** The demo's read marks live in this visit only (one device). */
@@ -1021,10 +1053,16 @@ function placeOf(loc) {
   return loc && loc.where === 'cloud' ? { icon: '☁️', text: 'in the cloud' } : { icon: '💻', text: 'on the Mac' };
 }
 
-/** The link to a cloud builder's session on claude.ai, where every step shows live; null for one on the Mac. */
+/** The mushrooms whose live steps come from the cloud (D147): their last session ran there. all: also one that ended. */
+function cloudOnes(data, all = false) {
+  const agents = (data && data.local && data.local.agents) || {};
+  return Object.keys(agents).filter((a) => agents[a].where === 'cloud' && (all || agents[a].state !== 'ended'));
+}
+
+/** The button to a cloud builder's session on claude.ai, where you see everything and can write to it; null for one on the Mac. */
 function sessionLink(loc) {
   if (!loc || loc.where !== 'cloud' || !/^https:\/\/claude\.ai\/code\/[A-Za-z0-9_]+$/.test(loc.url || '')) return null;
-  return el('a', { class: 'session-link', href: loc.url, target: '_blank', rel: 'noopener', text: 'Watch it live on claude.ai' });
+  return pill(loc.url, '☁', 'Open its session', 'session');
 }
 
 /** Cloud or local mode (D71, D72): the mode now, since when, which mushrooms run locally, and a switch the owner
@@ -2267,7 +2305,6 @@ function agentPanel(id, data) {
   const loc = localRun(id, data);
   if (loc) {
     head.append(el('span', { class: 'where', text: ` · ${placeOf(loc).icon} ${placeOf(loc).text} since ${lockTime(utc(loc.since))}, ${loc.state}: ${loc.doing}` }));
-    if (sessionLink(loc)) head.append(' ', sessionLink(loc));
   }
   else if (last) head.append(el('span', { class: 'where', text: ' · not running' }));
   body.append(head);
@@ -2951,6 +2988,8 @@ async function run(keepBanner = false, quiet = false) {
       const f = await source.readFeed().catch(() => null);
       if (f && (!World.feed || !(feedTime(World.feed.updated) > feedTime(f.updated)))) World.feed = f;
     }
+    // The cloud builders' own steps (D147); one that ended keeps its last ones.
+    if (source.readCloudFeeds) await source.readCloudFeeds(cloudOnes(data, true)).catch(() => false);
     sendNote = (title, body, labels) => source.sendNote(title, body, labels);
     archiveNote = (number, on) => source.archiveNote(number, on);
     readFile = demo
