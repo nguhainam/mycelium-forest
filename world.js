@@ -638,8 +638,8 @@ function nowBox(id, data, now, say) {
   const live = typeof nowLive === 'function' ? nowLive(id, data) : null;
   if (live) box.append(live);
   if (loc) {
-    box.append(el('div', { class: 'now-foot' }, el('span', { class: 'when', text: `💻 on the Mac · ${loc.state} · turn ${loc.turns}`,
-      title: `${loc.doing} (since ${lockTime(utc(loc.since))}); local-status in Terminal shows more` })));
+    box.append(el('div', { class: 'now-foot' }, el('span', { class: 'when', text: `${placeOf(loc).icon} ${placeOf(loc).text} · ${loc.state} · turn ${loc.turns}`,
+      title: `${loc.doing} (since ${lockTime(utc(loc.since))})` }), ...(sessionLink(loc) ? [' ', sessionLink(loc)] : [])));
   }
   return box;
 }
@@ -1379,12 +1379,29 @@ function openMac() {
       ' ', mac.busy ? `${agentLabel(mac.last.agent)} is using it.` : 'No agent holds it now.'));
     if (mac.last) box.append(el('p', { class: 'last' }, rich(mac.text), el('span', { class: 'when', text: ` · ${ago(mac.last.date)}` })));
   }
-  box.append(el('p', { class: 'fine', text: 'The Mac builds and tests pixel. One heavy job at a time (a build, a test run or a measurement): a mushroom takes the Mac lock first, others wait their turn in order (tools/mac.py, D45).' }));
+  box.append(macTestList(data));
+  box.append(el('p', { class: 'fine', text: 'The builders work in the cloud (D146) and send here only the tests that need a Mac: windows, graphics, speed. One heavy job at a time (a build, a test run or a measurement): a mushroom takes the Mac lock first, others wait their turn in order (tools/mac.py, D45).' }));
   openDialog('The Mac', objectPortrait('hut'), box);
   World.redraw = openMac;
 }
 
-/** The Mother Tree's window (D74): every mushroom runs on the Mac, started by the runner there (tools/local.py);
+/** The tests cloud builders asked the Mac for (D146): what waits, what runs, and the last ones with their result. */
+function macTestList(data) {
+  const all = (data.local && data.local.tests) || [];
+  const open = all.filter((t) => t.state === 'waiting' || t.state === 'running').sort((a, b) => (a.made < b.made ? -1 : 1));
+  const done = all.filter((t) => t.state === 'passed' || t.state === 'failed').sort((a, b) => (a.ended < b.ended ? 1 : -1)).slice(0, 5);
+  const box = el('div', { class: 'mac-tests' });
+  if (!all.length) return box;
+  const icon = { waiting: '⧗', running: '▶', passed: '✓', failed: '✗' };
+  const row = (t) => el('li', {}, `${icon[t.state]} ${agentLabel(t.agent)}: ${t.what}`,
+    el('span', { class: 'when', text: ` · ${t.state === 'waiting' ? `waits since ${lockTime(utc(t.made))}` : t.state === 'running' ? `runs since ${lockTime(utc(t.started))}` : `${t.result} · ${lockTime(utc(t.ended))}`}` }));
+  box.append(el('p', { class: 'fine', text: open.length ? 'Tests from the cloud builders:' : 'No test from a cloud builder waits.' }));
+  if (open.length) box.append(el('ul', { class: 'mac-queue' }, ...open.map(row)));
+  if (done.length) box.append(el('p', { class: 'fine', text: 'The last results:' }), el('ul', { class: 'mac-queue' }, ...done.map(row)));
+  return box;
+}
+
+/** The Mother Tree's window (D74): the mushrooms run on the Mac, the builders in the cloud (D146), all started by the runner (tools/local.py);
  *  what runs now, and whether the runner checks in. */
 function openTree() {
   const data = World.data;
@@ -1399,12 +1416,12 @@ function openTree() {
     box.append(el('p', { class: 'fine', text: `Last sleep: ${lastSleep(data)}. The mushrooms went on by themselves.` }));
   }
   if (!asleep) box.append(el('p', {}, el('span', { class: `badge ${m.alive ? 'st-work' : 'st-needs'}`, text: m.alive ? '💻 The Mac runs' : '! The Mac is quiet' }), ' ',
-    m.alive ? `Its runner last checked in at ${seen}. Every mushroom runs on the Mac; Start on a mushroom starts it there.`
+    m.alive ? `Its runner last checked in at ${seen}. Start on a mushroom starts it: Turkey tails in the cloud, the others on the Mac.`
       : `Its runner last checked in: ${seen}. The Mac may be off, asleep or locked, or the runner is not installed: on the Mac, run python3 ~/Projects/mycelium/tools/local.py install (setup/local.md).`));
   if (m.list.length) {
     box.append(el('ul', { class: 'mac-queue' }, ...m.list.map((a) => {
       const s = m.agents[a] || {};
-      return el('li', { text: `${agentLabel(a)}: ${s.state || '?'}${s.card ? ` · ${s.card}` : ''}${s.turns ? ` · turn ${s.turns}` : ''}` });
+      return el('li', { text: `${placeOf(s).icon} ${agentLabel(a)}: ${s.state || '?'}${s.card ? ` · ${s.card}` : ''}${s.turns ? ` · turn ${s.turns}` : ''}` });
     })));
   } else {
     box.append(el('p', { class: 'fine', text: 'Nothing runs right now.' }));
@@ -1416,7 +1433,7 @@ function openTree() {
       late ? 'The Mac has not picked it up after 2 minutes: is it awake, on power and unlocked, and does its runner run?' : 'The Mac picks it up within about 30 seconds.'),
     el('p', { class: 'pills' }, pill(n.url, '↗', `Note #${n.number}`)));
   }
-  box.append(el('p', { class: 'fine', text: 'The mushrooms run as Claude Code sessions on your Mac (D74), so no approval stops them; keep the Mac on power, awake and unlocked (tests open app windows). To watch one: screen -r myc-<id> in Terminal; its log: ~/.mycelium-local/<id>.log.' }));
+  box.append(el('p', { class: 'fine', text: 'Turkey tails build in the cloud (D146) and use the Mac only for tests. The other mushrooms run as Claude Code sessions on your Mac (D74), so no approval stops them; keep the Mac on power, awake and unlocked (tests open app windows). To watch one: screen -r myc-<id> in Terminal; its log: ~/.mycelium-local/<id>.log.' }));
   openDialog('Mother Tree', null, box);
   World.redraw = openTree;
 }

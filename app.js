@@ -805,9 +805,10 @@ async function loadAll(source) {
   const kitFiles = pick(/^kits\/[^/]+\/(kit|icons)\.json$/); // the generated UI kits (D115), tools/kit.py; the pictures load when shown
   const ideaFiles = pick(/^ideas\/[^/]+\/card\.json$/); // the game ideas (D133), tools/idea.py; a whole idea loads when opened
   const localFiles = pick(/^state\/local\/[^/]+\.json$/); // local mode (D71), written by tools/local.py on the Mac
+  const testFiles = pick(/^state\/mactests\/[^/]+\.json$/).sort((a, b) => (a.path < b.path ? 1 : -1)); // tests cloud builders ask the Mac for (D146)
 
   const files = [...eventFiles, ...printFiles, ...cardFiles, ...(briefFile ? [briefFile] : []), ...(rosterFile ? [rosterFile] : []),
-    ...(macFile ? [macFile] : []), ...(starFile ? [starFile] : []), ...progressFiles, ...weeklyFiles, ...(linksFile ? [linksFile] : []), ...(usageFile ? [usageFile] : []), ...(milestonesFile ? [milestonesFile] : []), ...kitFiles, ...ideaFiles, ...localFiles];
+    ...(macFile ? [macFile] : []), ...(starFile ? [starFile] : []), ...progressFiles, ...testFiles, ...weeklyFiles, ...(linksFile ? [linksFile] : []), ...(usageFile ? [usageFile] : []), ...(milestonesFile ? [milestonesFile] : []), ...kitFiles, ...ideaFiles, ...localFiles];
   if (source.prune) source.prune(files); // before reading, so the new versions have room
   const texts = await mapLimit(files, 6, (f) => source.text(f));
   const content = new Map(files.map((f, i) => [f.path, texts[i]]));
@@ -843,7 +844,12 @@ async function loadAll(source) {
       else if (x && x.agent) local.agents[x.agent] = x;
     } catch { /* tools/check.py reports it */ }
   }
-  // Every mushroom runs on the Mac (D74): its session is the one in state/local/<agent>.json that has not ended. The
+  const macTests = [];
+  for (const f of testFiles) {
+    try { const x = JSON.parse(content.get(f.path)); if (x && x.id && x.agent) macTests.push(x); } catch { /* tools/check.py reports it */ }
+  }
+  local.tests = macTests;
+  // The mushrooms run on the Mac (D74), the builders in the cloud (D146): its session is the one in state/local/<agent>.json that has not ended. The
   // roster keeps only the models (D77); the lookout (D52) and its state/sessions.json are retired.
   local.list = Object.keys(local.agents).filter((a) => local.agents[a].state !== 'ended');
   pauseWhileAsleep(local);
@@ -1010,6 +1016,17 @@ function localRun(who, data) {
   return a && a.state !== 'ended' ? a : null;
 }
 
+/** Where a mushroom's session runs, in words (D146): the builders in the cloud, the others on the Mac. */
+function placeOf(loc) {
+  return loc && loc.where === 'cloud' ? { icon: '☁️', text: 'in the cloud' } : { icon: '💻', text: 'on the Mac' };
+}
+
+/** The link to a cloud builder's session on claude.ai, where every step shows live; null for one on the Mac. */
+function sessionLink(loc) {
+  if (!loc || loc.where !== 'cloud' || !/^https:\/\/claude\.ai\/code\/[A-Za-z0-9_]+$/.test(loc.url || '')) return null;
+  return el('a', { class: 'session-link', href: loc.url, target: '_blank', rel: 'noopener', text: 'Watch it live on claude.ai' });
+}
+
 /** Cloud or local mode (D71, D72): the mode now, since when, which mushrooms run locally, and a switch the owner
  *  sent from the Mother Tree that the Mac has not finished yet (its newest `kind: mode` note). */
 function modeState(data) {
@@ -1037,6 +1054,7 @@ function pauseWhileAsleep(local) {
   const asleep = macAsleep({ local });
   if (!asleep) return;
   for (const a of local.list || []) {
+    if (local.agents[a].where === 'cloud') continue; // the cloud does not sleep with the Mac (D146)
     if (['working', 'starting'].includes(local.agents[a].state)) {
       local.agents[a] = { ...local.agents[a], state: 'idle', doing: `paused: the Mac sleeps since ${lockTime(asleep)}; goes on when it wakes` };
     }
@@ -1448,9 +1466,11 @@ function startForm(id, data, cardId) {
     }
     if (arch && runs()) waits.append(el('span', {}, el('strong', { text: ' Oyster is running on the Mac' }),
       ': the review caps Oyster\'s turns, so it needs a new session. If Oyster is resting with no card, the Mac ends that session and starts the review at once; if it is in a turn or holds a card, the review starts as soon as it is free (D87).'));
-    else if (runs()) waits.append(el('span', {}, el('strong', { text: ` ${agentLabel(who())} is already running on the Mac` }),
+    else if (runs()) waits.append(el('span', {}, el('strong', { text: ` ${agentLabel(who())} is already running ${placeOf(localRun(who(), data)).text}` }),
       ': the button puts this job in its mailbox, and it takes it after the job it is on. The model stays the one it runs.'));
-    else if (!self) waits.append(el('span', { text: ` The button starts ${agentLabel(who())} on the Mac: the runner there picks it up within about 30 seconds.` }));
+    else if (!self) waits.append(el('span', { text: who().startsWith('turkey-tail')
+      ? ` The button starts ${agentLabel(who())} in the cloud (D146): the runner on the Mac picks it up within about 30 seconds; the Mac only runs its tests.`
+      : ` The button starts ${agentLabel(who())} on the Mac: the runner there picks it up within about 30 seconds.` }));
     const b = send.querySelector('button');
     if (b && !b.classList.contains('armed') && !b.disabled) b.textContent = startLabel();
   };
@@ -2245,7 +2265,10 @@ function agentPanel(id, data) {
   // 1. The status: its state, and what its session on the Mac does (D74).
   const head = el('p', { class: 'agent-state' }, el('span', { class: `badge ${state.cls}`, text: `${state.icon} ${state.word}` }));
   const loc = localRun(id, data);
-  if (loc) head.append(el('span', { class: 'where', text: ` · 💻 on the Mac since ${lockTime(utc(loc.since))}, ${loc.state}: ${loc.doing}` }));
+  if (loc) {
+    head.append(el('span', { class: 'where', text: ` · ${placeOf(loc).icon} ${placeOf(loc).text} since ${lockTime(utc(loc.since))}, ${loc.state}: ${loc.doing}` }));
+    if (sessionLink(loc)) head.append(' ', sessionLink(loc));
+  }
   else if (last) head.append(el('span', { class: 'where', text: ' · not running' }));
   body.append(head);
 
