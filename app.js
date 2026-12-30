@@ -1169,7 +1169,7 @@ function sendButton(label, collect, on = {}) {
           : note.fields.kind === 'kit'
             ? `Note #${r.number}: the Mac ${note.fields.what}s the kit for good within about a minute.`
           : note.fields.kind === 'autostart'
-            ? `Sent as note #${r.number} to the Mac: it switches autostart ${note.fields.what} for ${agentLabel(note.fields.agent)} within about 30 seconds. The note shows how it went.`
+            ? `Sent as note #${r.number} to the Mac: it switches autostart ${note.fields.what} for ${autoName(note.fields.agent)} within about 30 seconds. The note shows how it went.`
           : note.fields.kind === 'stop'
             ? `Sent as note #${r.number} to the Mac: it ${note.fields.what === 'end' ? 'ends' : 'interrupts'} ${agentLabel(note.fields.agent)} within about 30 seconds. The note shows how it went.`
             : `Sent as note #${r.number} to the Mac: it starts ${agentLabel(note.fields.agent)} there within about a minute. The note shows how it went.`
@@ -1597,17 +1597,33 @@ function stopForm(id, data) {
 
 /** Autostart (D108): while the owner sleeps, the Mac starts this mushroom by itself when a card of its own is ready or
  *  work is handed to it ("to <it>:"). On for some hours, then off by itself; the Mac publishes it in
- *  state/local/autostart.json. */
+ *  state/local/autostart.json. Oyster, Hat thrower, Veiled lady and the Mac's tests for the cloud builders (`mactest`) are on
+ *  until the owner turns them off (D150): then this is 'always'. */
+const AUTO_DEFAULT = ['oyster', 'hat-thrower', 'veiled-lady', 'mactest'];
+const autoName = (id) => (id === 'mactest' ? 'the Mac\'s tests for the cloud builders' : agentLabel(id));
 function autostartOf(id, data) {
   const a = data && data.local && data.local.autostart;
+  if (a && (a.always || []).includes(id)) return 'always';
   if (!a || !(a.agents || []).includes(id) || !a.until) return null;
   const until = new Date(a.until.replace(/Z$/, ':00Z'));
   return Number.isNaN(until.getTime()) || until < new Date() ? null : until;
 }
 
 function autostartForm(id, data) {
-  const name = agentLabel(id);
+  const name = autoName(id);
   const until = autostartOf(id, data);
+  if (AUTO_DEFAULT.includes(id)) {
+    const what = until ? 'off' : 'on';
+    const does = id === 'mactest' ? 'the Mac runs the tests the cloud builders ask for, by itself'
+      : `the Mac starts ${name} by itself when a card of its own is ready or work is handed to it`;
+    return [
+      el('p', { class: 'fine', text: until ? `On until you turn it off: ${does}.`
+        : `Off until you turn it on. ${id === 'mactest' ? 'Tests from the cloud builders wait, and with them their merges.' : 'It starts only when you press Start.'} When on, ${does}.` }),
+      sendButton(`Turn autostart ${what} for ${name}`, () => {
+        const fields = { kind: 'autostart', agent: id, what, hours: '', text: '' };
+        return { title: noteTitle(fields, `autostart ${name} ${what}`), fields };
+      })];
+  }
   const hours = el('select', { 'aria-label': 'For how long' },
     ...[6, 12, 24].map((h) => el('option', { value: String(h), text: `${h} hours`, ...(h === 12 ? { selected: '' } : {}) })));
   const what = until ? 'off' : 'on';
@@ -1870,7 +1886,7 @@ function noteHeadline(n) {
   if (f.kind === 'start') return `Start ${agent}${f.task ? ` on ${f.task}` : ''}`;
   if (f.kind === 'stop') return `${f.what === 'end' ? 'End' : 'Interrupt'} ${agent}${f.tests === 'yes' ? ' and its test run' : ''}`;
   if (['kit', 'idea'].includes(f.kind)) return n.title.replace(NOTE_TITLE, '').replace(/^./, (c) => c.toUpperCase());
-  if (f.kind === 'autostart') return `Autostart ${agent}: ${f.what === 'off' ? 'off' : `on for ${f.hours || 12} h`}`;
+  if (f.kind === 'autostart') return `Autostart ${autoName(f.agent)}: ${f.what === 'off' ? 'off' : f.hours ? `on for ${f.hours} h` : 'on'}`;
   if (f.kind === 'answer' && f.question === 'all') {
     const k = bundleBlocks(f.text || '').length;
     return `${k} answer${k === 1 ? '' : 's'} for ${agent}`;

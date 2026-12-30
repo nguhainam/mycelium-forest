@@ -1384,6 +1384,7 @@ function openMac() {
     if (mac.last) box.append(el('p', { class: 'last' }, rich(mac.text), el('span', { class: 'when', text: ` · ${ago(mac.last.date)}` })));
   }
   box.append(macTestList(data));
+  if (data.local && data.local.autostart) box.append(el('div', { class: 'form' }, ...autostartForm('mactest', data)));
   box.append(el('p', { class: 'fine', text: 'The builders work in the cloud (D146) and send here only the tests that need a Mac: windows, graphics, speed. One heavy job at a time (a build, a test run or a measurement): a mushroom takes the Mac lock first, others wait their turn in order (tools/mac.py, D45).' }));
   openDialog('The Mac', objectPortrait('hut'), box);
   World.redraw = openMac;

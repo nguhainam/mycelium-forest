@@ -234,7 +234,7 @@ function chatMessages(id, data) {
       const f = x.fields || {};
       const words = f.kind === 'start' ? `Start${f.task ? ` with ${f.task}` : ''}${f.text ? `: ${f.text}` : ''}`
         : f.kind === 'stop' ? `✋ ${f.what === 'end' ? 'End' : 'Interrupt'}${f.tests === 'yes' ? ' (and its test run)' : ''}${f.text ? `: ${f.text}` : ''}`
-        : f.kind === 'autostart' ? `⟳ Autostart ${f.what === 'off' ? 'off' : `on for ${f.hours || 12} h`}`
+        : f.kind === 'autostart' ? `⟳ Autostart ${f.what === 'off' ? 'off' : f.hours ? `on for ${f.hours} h` : 'on'}`
         : f.kind === 'kit' ? (f.what === 'delete' ? '🗑 Delete the kit' : `✎ Rename the kit to "${f.name}"`)
         : f.kind === 'idea' ? (f.what === 'status' ? IDEA_STATUS[f.status] || f.status : f.what === 'undo' ? '↶ Undo the last change' : '🗑 Delete the idea')
         : f.kind === 'model' ? `Model: ${f.model}` : f.text || x.title.replace(/^note( for [^:]+)?: /, '');
