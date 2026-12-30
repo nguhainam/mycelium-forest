@@ -2351,6 +2351,7 @@ function agentPanel(id, data) {
   const links = el('p', { class: 'pills' });
   if (task) links.append(pill(repoFileUrl(task.path), '▤', `${task.state === 'taken' ? 'On' : 'Next'}: ${task.id}`));
   if (last && last.link) links.append(pill(last.link, '↪', 'Latest link'));
+  if (sessionLink(loc)) links.append(sessionLink(loc)); // the owner, note #545: here, not at the top of the chat
   if (links.children.length) body.append(links);
   // Lion's mane: every week's analysis (the owner, 2026-12-13).
   if (base === 'lions-mane') { const w = weeklyList(data); if (w) body.append(w); }

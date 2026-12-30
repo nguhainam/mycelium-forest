@@ -281,8 +281,7 @@ function chatHead(id, data) {
     el('span', { class: `live-dot${working ? ' on' : ''}`, 'aria-hidden': 'true' }),
     el('strong', { text: working ? `Working · turn ${a.turn}` : a ? `Not working · last turn ${a.turn}` : 'No live feed yet' }),
     el('span', { class: 'when', text: Number.isNaN(updated) ? (cloud ? ' · its session has not sent its steps yet' : ' · the Mac has not sent its feed yet')
-      : ` · ${cloud ? 'from the cloud' : "the Mac's feed"} ${ago(new Date(updated))}` }),
-    sessionLink(localRun(id, data)));
+      : ` · ${cloud ? 'from the cloud' : "the Mac's feed"} ${ago(new Date(updated))}` }));
 }
 
 /** Where the owner left each chat (2026-12-16, the owner: "The chat keeps scrolling down to the newest message when
