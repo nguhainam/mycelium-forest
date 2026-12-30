@@ -813,7 +813,7 @@ p.a-q, p.a-a { margin: 0; }
 .ms-steps { list-style: none; margin: 6px 0 0; padding: 0; display: grid; }
 .ms-step { display: flex; gap: 10px; align-items: baseline; padding: 6px 0; border-top: 1px solid var(--line); min-width: 0; }
 .step-state { flex: none; width: 6.4em; font: 700 0.7rem/1.4 var(--pixel); color: var(--muted); }
-.step-done .step-state { color: var(--done); }
+.step-done .step-state, .step-built .step-state { color: var(--done); }
 .step-doing .step-state { color: var(--work); }
 .step-blocked .step-state { color: var(--needs); }
 .ms-step.step-doing { background: var(--work-bg); }

@@ -2704,6 +2704,7 @@ const MS_STATUS = {
 
 const STEP_STATUS = {
   done: { icon: '✓', word: 'Done' },
+  built: { icon: '◆', word: 'Built' }, // finished, its pull request not merged yet (D159)
   doing: { icon: '▶', word: 'Doing' },
   open: { icon: '○', word: 'To do' },
   blocked: { icon: '⛔', word: 'Blocked' },
@@ -2717,7 +2718,8 @@ function milestoneCard(id, data) {
 
 /** A milestone's steps as they are now. pixel's main has them with the state they had at the last merge; the builder's
  *  progress files (state/progress/build-pixel-m26.json, also build-pixel-m25-first.json) are newer, and may know a step that
- *  main does not have yet. */
+ *  main does not have yet. A step is "built" from the builder's word until main has it as done, never from a pull request:
+ *  one can hold several steps (D159). */
 function milestoneSteps(m, data) {
   const steps = (m.steps || []).map((s) => ({ ...s }));
   if (m.status === 'done') return steps;
@@ -2753,7 +2755,8 @@ function milestonePath(data) {
     const real = steps.filter((s) => s.status !== 'part');
     const group = m.status === 'done' ? 'done' : ['merged', 'nothing built'].includes(m.status) ? 'left'
       : card && card.state === 'taken' ? 'now' : m.status === 'planned' ? 'next' : 'later';
-    path[group].push({ m, card, steps, total: real.length, ready: real.filter((s) => ['done', 'skipped'].includes(s.status)).length, share: progressOf(real) });
+    path[group].push({ m, card, steps, total: real.length, ready: real.filter((s) => ['done', 'skipped'].includes(s.status)).length,
+      built: real.filter((s) => s.status === 'built').length, share: progressOf(real) });
   }
   const place = (x) => (order.has(x.m.id) ? order.get(x.m.id) : order.size + Number(x.m.id));
   path.done.sort((a, b) => a.m.done.localeCompare(b.m.done) || Number(a.m.id) - Number(b.m.id));
@@ -2784,10 +2787,11 @@ function milestoneStepList(x, open) {
       el('div', { class: 'step-body' },
         el('p', { class: 'step-name' }, label ? el('span', { class: 'step-id', text: label }) : null, s.name ? el('strong', { text: s.name }) : s.what),
         s.name && s.what ? el('p', { class: 'step-what', text: s.what }) : null,
+        s.status === 'built' ? el('p', { class: 'step-what', text: 'Finished and tested; its pull request is not merged yet.' }) : null,
         s.prs.length ? el('p', { class: 'step-prs' }, ...s.prs.flatMap((n, i) => [i ? ' ' : '', safeLink(`https://github.com/${CONFIG.owner}/pixel/pull/${n}`, `#${n}`)])) : null)));
   }
   const details = el('details', { class: 'ms-more', 'data-key': `milestone-${x.m.id}` },
-    el('summary', { text: `Steps: ${x.ready} of ${x.total} done` }), ol);
+    el('summary', { text: `Steps: ${x.ready} of ${x.total} done${x.built ? `, ${x.built} more built, not merged yet` : ''}` }), ol);
   details.open = open;
   return details;
 }
@@ -2827,7 +2831,7 @@ function renderMilestones(data) {
       pills.append(b);
     }
     let bar = null;
-    if (x.share !== null && (key === 'now' || (x.ready && x.m.status !== 'done'))) {
+    if (x.share !== null && (key === 'now' || ((x.ready || x.built) && x.m.status !== 'done'))) {
       const fill = el('span', { class: 'pbar-fill' });
       fill.style.clipPath = `inset(0 ${100 - Math.round(x.share * 100)}% 0 0)`;
       bar = el('div', { class: 'pbar', role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': '100',
@@ -2851,10 +2855,10 @@ function renderMilestones(data) {
     el('h3', { class: 'ms-h', text: title }), el('ol', { class: 'ms-list' }, ...list.map((x, i) => row(x, key(x, i))))]));
 }
 
-/** How far a list of steps is (D61): done and skipped whole, the one being done half. */
+/** How far a list of steps is (D61): done, built (D159) and skipped whole, the one being done half. */
 function progressOf(steps) {
   if (!steps || !steps.length) return null;
-  const got = steps.reduce((n, s) => n + (['done', 'skipped'].includes(s.status) ? 1 : s.status === 'doing' ? 0.5 : 0), 0);
+  const got = steps.reduce((n, s) => n + (['done', 'built', 'skipped'].includes(s.status) ? 1 : s.status === 'doing' ? 0.5 : 0), 0);
   return Math.max(0, Math.min(1, got / steps.length));
 }
 

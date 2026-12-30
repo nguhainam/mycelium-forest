@@ -122,7 +122,7 @@ function openInfo() {
 
   box.append(infoSection('Things in the forest',
     el('dl', { class: 'words' },
-      el('dt', { text: 'Timeline (the sky)' }), el('dd', { text: 'One star for each milestone of pixel, with its number. Gold: done. The shooting star: being built now. Pale: next, in the order they will be built. Hollow: put off without a date. Scroll, or ‹ › step through them; tap one for the list of milestones with its steps: done, doing, to do.' }),
+      el('dt', { text: 'Timeline (the sky)' }), el('dd', { text: 'One star for each milestone of pixel, with its number. Gold: done. The shooting star: being built now. Pale: next, in the order they will be built. Hollow: put off without a date. Scroll, or ‹ › step through them; tap one for the list of milestones with its steps: done, built (finished, its pull request not merged yet), doing, to do.' }),
       el('dt', { text: 'Spores (puffball)' }), el('dd', { text: 'Everything between you and the mushrooms, in one place. "For you": their questions; one leaves once you answer it, "No longer needed" drops one. "From you": everything you sent (starts, answers, messages) with the replies. Archive puts one away.' }),
       el('dt', { text: 'Box under a chamber' }), el('dd', { text: 'Its state, the progress of its card, what it does in plain words, its last steps live from the Mac, and whether it runs there now (its turn and state). Tap the chamber for its chat.' }),
       el('dt', { text: 'Task board' }), el('dd', { text: 'One card per job, for one mushroom: waiting, being worked on, blocked, done. Start is on each waiting card.' }),

@@ -648,15 +648,12 @@ function nowBox(id, data, now, say) {
   return box;
 }
 
-/** How far a mushroom's job is (D61), from state/progress/<card>.json of the card it holds: done and skipped steps
- *  count whole, the step it is on half. Null when it holds no card with progress. */
+/** How far a mushroom's job is (D61), from state/progress/<card>.json of the card it holds
+ *  (progressOf() in app.js). Null when it holds no card with progress. */
 function progressShare(id, data) {
   const card = (data.cards || []).filter((c) => c.state === 'taken' && c.takenBy === id).sort(byRank(data.cards))
     .find((c) => data.progress && data.progress[c.id]);
-  const steps = card ? data.progress[card.id].steps : null;
-  if (!steps || !steps.length) return null;
-  const got = steps.reduce((n, s) => n + (['done', 'skipped'].includes(s.status) ? 1 : s.status === 'doing' ? 0.5 : 0), 0);
-  return Math.max(0, Math.min(1, got / steps.length));
+  return progressOf(card ? data.progress[card.id].steps : null);
 }
 
 /** A grey bar that fills from red through yellow to green (the owner, 2026-12-13: no words on it). */

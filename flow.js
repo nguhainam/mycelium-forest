@@ -9,7 +9,7 @@ const FLOW_MILESTONE = [
     text: 'Ask Honey fungus for the milestone card with a Message ("write the milestone card for milestone 16"; it writes it from pixel\'s milestone plan, D58). Then start Turkey tail with it once you have given the go-ahead. Oyster, Hat thrower and Veiled lady start by themselves when a card of theirs is ready, and the Mac runs the builders\' tests by itself, until you turn Autostart off for one of them (D150).',
     pass: 'the milestone card' },
   { who: 'turkey-tail', title: 'Turkey tail builds a step',
-    text: 'First, after the permission record, it writes Hat thrower\'s speed cards for the milestone (D58), and a card for Veiled lady for each new screen. Then it builds one step in the cloud, on Linux (D146), and runs every test Linux can run there, some 4,500 in a few minutes. Then it asks the Mac for the rest, opens the pull request and goes on with the next part at once. It merges when the Mac\'s tests have passed; it does not wait for the review (D13).',
+    text: 'First, after the permission record, it writes Hat thrower\'s speed cards for the milestone (D58), and a card for Veiled lady for each new screen. Then it builds one step in the cloud, on Linux (D146), and runs every test Linux can run there, some 4,500 in a few minutes. Then it asks the Mac for the rest, opens the pull request and goes on with the next step at once. The milestone\'s plan says which steps share a pull request; without such a plan it is one per step (D159). It merges when the Mac\'s tests have passed; it does not wait for the review (D13).',
     pass: 'one test request → the Mac; a review card for each pull request → Oyster' },
   { who: 'runner', title: 'The Mac runs the tests Linux cannot',
     text: 'The builder asks in one request for the tests only a Mac can run: the app and its windows, the graphics chip, the browser check (cloud.py mactest). The runner, a script and no mushroom, takes it by itself when the Mac is free: it builds that commit, runs only the tests asked for and sends the result to the builder as a message. No Start and no model. Tests that passed on Linux do not run again here. Only the last pull request of a milestone gets the whole check on the Mac. If the Mac sleeps, the tests wait, the builder does not.',
@@ -21,7 +21,7 @@ const FLOW_MILESTONE = [
     text: 'Its watcher wakes it within a minute; it reads the pull request (no Mac) and writes the review into Mycelium, not on GitHub.',
     pass: 'fix cards (must fix, should fix) → Turkey tail' },
   { who: 'turkey-tail', title: 'Turkey tail fixes',
-    text: 'Fix cards go into the next step\'s pull request, so their tests run once, with the step. Only a must-fix that cannot wait (main broken now) is its own small pull request, with the faster fix check: every test, without the memory checker, which then runs with the next step. When a step with speed work is merged, it deletes the speed card\'s "Wait for" line.',
+    text: 'Fix cards go into the next pull request, so their tests run once, with its steps. Only a must-fix that cannot wait (main broken now) is its own small pull request, with the faster fix check: every test, without the memory checker, which then runs with the next step. When a step with speed work is merged, it deletes the speed card\'s "Wait for" line.',
     pass: 'a ready speed card → Hat thrower' },
   { who: 'hat-thrower', title: 'Hat thrower measures',
     text: 'Two kinds of card. A trial at a milestone\'s start answers "is this possible at all?" before anything is built on it. The others judge finished work, step by step: each is ready when its step is merged and Oyster has no review or must-fix card left (D56); only the exit card waits for the milestone\'s end. The runner starts it by itself (D150). It takes the Mac lock (nothing builds meanwhile), runs three times and judges the median. Turkey tail goes on meanwhile; only the step that needs the number waits, and the card names it.',
@@ -181,7 +181,7 @@ function openFlow() {
   }
   body.append(flowSection('Runs by itself', 'The runner on the Mac runs all day and starts the rest; you start nothing here.', always));
 
-  const milestone = flowSection('A pixel milestone, step by step', 'Steps 2 to 5 repeat for every step of the milestone.', flowSteps(FLOW_MILESTONE));
+  const milestone = flowSection('A pixel milestone, step by step', 'Steps 2 to 5 repeat for every pull request of the milestone: one step, or the few its plan puts together.', flowSteps(FLOW_MILESTONE));
   body.append(milestone);
   body.append(flowSection('How the work could go faster, every Monday', 'Fly agaric proposes; you decide; nothing changes on its own.', flowSteps(FLOW_REVIEW)));
   body.append(flowSection('Research, every week', 'Steps 4 to 7 run only when something stands out, once a month, and before each pixel milestone.', flowSteps(FLOW_RESEARCH)));

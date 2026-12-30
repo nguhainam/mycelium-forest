@@ -56,7 +56,7 @@ function starCanvas(kind) {
 function milestoneStars(data) {
   const p = milestonePath(data);
   const star = (kind, x, when, more) => ({ kind, id: x.m.id, title: `Milestone ${x.m.id}: ${x.m.name}`, when, more });
-  const count = (x) => (x.total ? `${x.ready} of ${x.total} steps done` : '');
+  const count = (x) => (x.total ? `${x.ready} of ${x.total} steps done${x.built ? `, ${x.built} more built` : ''}` : '');
   const now = p.now.map((x) => {
     const loc = x.card && typeof localRun === 'function' ? localRun(x.card.takenBy || x.card.for, data) : null;
     const waiting = Boolean(loc && loc.state === 'waiting');
@@ -66,7 +66,7 @@ function milestoneStars(data) {
   return [
     ...p.done.map((x) => star('done', x, `Done ${milestoneDay(x.m)}`.trim(), '')),
     ...(now.length ? now : [{ kind: 'now', id: '', title: 'No milestone is being built now.', when: 'Now', more: '' }]),
-    ...p.next.map((x, i) => star('next', x, `Next ${i + 1}`, x.ready ? `begun, ${count(x)}` : '')),
+    ...p.next.map((x, i) => star('next', x, `Next ${i + 1}`, x.ready || x.built ? `begun, ${count(x)}` : '')),
     ...p.later.map((x) => star('later', x, (MS_STATUS[x.m.status] || MS_STATUS.deferred).word, '')),
   ];
 }
