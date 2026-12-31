@@ -1,7 +1,8 @@
 // Marks: what the owner has read, shared by all their devices (the owner, 2026-12-13: "when I read them on phone, it
 // should also be read on desktop"). One closed issue in the repo, "state: read marks" with the label "read-marks",
 // holds the marks as one JSON line: the newest notification seen in the bell, and short fingerprints of the letters,
-// replies, For you items and hidden asks already seen. This browser keeps a copy; a change is written to the issue a
+// replies, For you items and hidden asks already seen; and for each mushroom's chat the time up to which it was read
+// (`chats`, note #642), which only moves forward. This browser keeps a copy; a change is written to the issue a
 // moment later (read first, then the union written back, so two devices never undo each other). The live check
 // (live.js) sees another device's change within about 10 seconds and redraws the counts, the bell and the toast.
 // No mushroom acts on this issue: its title does not start with "note" and it is closed (tools/notify.py and Honey
@@ -27,7 +28,7 @@ function markHash(s) {
 }
 
 function marksEmpty() {
-  return { notices: '', letters: [], replies: [], needs: [], asks: [] };
+  return { notices: '', letters: [], replies: [], needs: [], asks: [], chats: {} };
 }
 
 /** Reads a marks object from anything (the issue's body or this browser's copy); unknown parts are dropped. */
@@ -36,6 +37,11 @@ function marksClean(x) {
   if (!x || typeof x !== 'object') return m;
   if (typeof x.notices === 'string' && !Number.isNaN(Date.parse(x.notices))) m.notices = x.notices;
   for (const k of Object.keys(MARKS_KINDS)) if (Array.isArray(x[k])) m[k] = x[k].filter((v) => typeof v === 'string').slice(-MARKS_KINDS[k]);
+  if (x.chats && typeof x.chats === 'object') {
+    for (const [id, t] of Object.entries(x.chats)) {
+      if (/^[a-z][a-z0-9-]*$/.test(id) && typeof t === 'string' && !Number.isNaN(Date.parse(t))) m.chats[id] = t;
+    }
+  }
   return m;
 }
 
@@ -138,12 +144,30 @@ function marksSeeNotices(t) {
   return true;
 }
 
+/** Up to when a mushroom's chat was read, in ms (0: no place yet). */
+function marksChat(id) {
+  return Date.parse(marks().chats[id]) || 0;
+}
+
+/** Moves the read places of chats forward, never back: { agent: ms }. True if one moved. */
+function marksSeeChats(places) {
+  const m = marks();
+  const later = Object.entries(places).filter(([id, t]) => t > marksChat(id));
+  if (!later.length) return false;
+  for (const [id, t] of later) m.chats[id] = new Date(t).toISOString();
+  marksKeep();
+  marksSoon();
+  return true;
+}
+
 /** Takes in the shared marks, and keeps on top what was read here and is not in them yet; true if anything changed here. */
 function marksMerge(other) {
   if (!other) return false;
   const m = marks();
   let changed = false;
   if (other.notices && Date.parse(other.notices) > marksNotices()) { m.notices = other.notices; changed = true; }
+  // A page still open in an older version writes the issue without the places: ours stay, and marksAhead puts them back.
+  for (const [id, t] of Object.entries(other.chats)) if (Date.parse(t) > marksChat(id)) { m.chats[id] = t; changed = true; }
   for (const k of Object.keys(MARKS_KINDS)) {
     const have = new Set(m[k]);
     const there = new Set(other[k]);
@@ -162,6 +186,7 @@ function marksAhead(other) {
   const m = marks();
   if (!other) return true;
   if (marksNotices() > (Date.parse(other.notices) || 0)) return true;
+  if (Object.keys(m.chats).some((id) => marksChat(id) > (Date.parse(other.chats[id]) || 0))) return true;
   return Object.keys(MARKS_KINDS).some((k) => { const s = new Set(other[k]); return Object.keys(marksMine()[k]).some((h) => !s.has(h)); });
 }
 

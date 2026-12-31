@@ -1274,6 +1274,7 @@ function closeDialog(byBack) {
   const dlg = $('dlg');
   if (dlg.hidden) return;
   if (byBack !== true) backClose();
+  if (typeof chatSave === 'function') chatSave(); // how far its chat was read
   dlg.hidden = true;
   World.redraw = null;
   World.agentOpen = '';
@@ -1442,7 +1443,7 @@ function openTree() {
 
 function openAgent(id, opener) {
   World.opener = opener;
-  if (typeof chatForget === 'function') chatForget(id); // opened afresh: its chat starts at the newest line
+  if (typeof chatForget === 'function') chatForget(id); // opened afresh: its chat starts at what is new
   const portrait = el('canvas', { width: String(CHAR_W), height: String(CHAR_H), class: 'portrait', 'aria-hidden': 'true' });
   drawSprite(portrait, agentInfo(id).sprite);
   const title = `${agentLabel(id)} · ${agentInfo(id).role}`;
@@ -1452,7 +1453,6 @@ function openAgent(id, opener) {
     studioAbout();
     World.redraw = () => { redrawStudio(id); studioAbout(); };
     World.agentOpen = id;
-    markSeen('agent', id);
     return;
   }
   if (id === IDEA_AGENT) { // the whole screen, with its game ideas (ideas.js, D133)
@@ -1461,7 +1461,6 @@ function openAgent(id, opener) {
     ideasAbout();
     World.redraw = redrawIdeas;
     World.agentOpen = id;
-    markSeen('agent', id);
     return;
   }
   openDialog(title, portrait, agentPanel(id, World.data));
@@ -1475,8 +1474,7 @@ function openAgent(id, opener) {
     if (qs && qs.dataset.qs === questionsKey(id, World.data)) return;
     body.replaceChildren(agentPanel(id, World.data));
   };
-  World.agentOpen = id; // what comes while its window is open counts as read (live.js)
-  markSeen('agent', id);
+  World.agentOpen = id;
 }
 
 /** After a live refresh: a window drawn once from the data (a mushroom's, the Mac's) is drawn again with the news;

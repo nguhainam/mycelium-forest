@@ -6,7 +6,7 @@
 // and a message at the top with a button to read them.
 
 /* global CONFIG, World, collectNeeds, openPanel, run, refreshOpenWindow, $, el, agentLabel, Marks, marksAdd, marksHas,
-   marksFromIssue, marksIssue, marksSeeNotices, refreshToast, updateBell, MARKS_TITLE, LIVE_TITLE, feedFromIssue, refreshLive, cloudOnes */
+   marksFromIssue, marksIssue, marksSeeNotices, refreshToast, updateBell, MARKS_TITLE, LIVE_TITLE, feedFromIssue, refreshLive, cloudOnes, chatFirstPlaces, showChatCounts */
 
 const LIVE_EVERY = 10000;
 const Live = {
@@ -40,15 +40,16 @@ function unread(data) {
   };
 }
 
-/** Marks what a window shows as read: 'letters' (and the help replies in them), 'notes', or one agent's notes. */
-function markSeen(what, agent) {
+/** Marks what a window shows as read: 'letters' (and the help replies in them) or 'notes'. A mushroom's chat marks each
+ *  line as it is seen (chatSeen in chat.js). */
+function markSeen(what) {
   const data = World.data;
   if (!data) return;
   if (what === 'letters') {
     marksAdd('letters', collectNeeds(data).map((n) => n.question));
   }
   const replies = allReplies(data).filter((r) => what === 'notes' ||
-    (what === 'letters' && (r.note.fields.kind === 'help' || (r.note.fields.kind === 'reply' && r.note.fields.question))) || (what === 'agent' && (r.note.fields.agent || 'honey-fungus') === agent));
+    (what === 'letters' && (r.note.fields.kind === 'help' || (r.note.fields.kind === 'reply' && r.note.fields.question))));
   if (replies.length) marksAdd('replies', replies.map((r) => r.key));
   showUnread();
   refreshToast();
@@ -59,6 +60,7 @@ function showUnread() {
   const data = World.data;
   if (!data || !data.connected) return { letters: [], replies: [] };
   const u = unread(data);
+  showChatCounts(data);
   const bubble = (id, n, label) => {
     const box = $(id);
     if (!box) return;
@@ -85,10 +87,15 @@ function showUnread() {
 
 /** A message at the top for things that arrived while the page was open. */
 function tellNew(u) {
-  const fresh = [...u.letters.map((l) => ({ key: 'L' + l.question, kind: 'letter', item: l })),
+  let fresh = [...u.letters.map((l) => ({ key: 'L' + l.question, kind: 'letter', item: l })),
     ...u.replies.map((r) => ({ key: 'R' + r.key, kind: 'reply', item: r }))].filter((x) => !Live.told.has(x.key));
   for (const x of fresh) Live.told.add(x.key);
   if (!fresh.length) return;
+  // A reply to the chat in front of you shows right there.
+  if (World.agentOpen && document.visibilityState === 'visible') {
+    fresh = fresh.filter((x) => x.kind !== 'reply' || (x.item.note.fields.agent || 'honey-fungus') !== World.agentOpen);
+    if (!fresh.length) return;
+  }
   // This browser gets the sender's notifications: they tell about these already, so no second popup (the owner,
   // 2026-12-15: "i still got the popup notification 2 times").
   if (typeof pushedHere === 'function' && pushedHere()) return;
@@ -137,8 +144,7 @@ function liveAfterLoad(data, source, demo) {
   const shown = !$('dlg').hidden && $('dlg-body');
   if (shown && shown.contains($('needs-list'))) markSeen('letters');
   if (shown && shown.contains($('notes'))) markSeen('notes');
-  // An answer that comes while you look at that mushroom's chat is read too (the page in front, not a tab behind).
-  if (shown && World.agentOpen && document.visibilityState === 'visible') markSeen('agent', World.agentOpen);
+  chatFirstPlaces(data);
   const u = showUnread();
   if (Live.started) tellNew(u);
   else for (const x of [...u.letters.map((l) => 'L' + l.question), ...u.replies.map((r) => 'R' + r.key)]) Live.told.add(x);

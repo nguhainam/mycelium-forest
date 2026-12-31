@@ -9,7 +9,8 @@
 // wakes for it within about a minute.
 
 /* global World, CONFIG, el, $, agentLabel, agentInfo, lockTime, utc, ago, threads, threadState, cleanReply, replyAuthor,
-   localRun, noteBody, noteTitle, sendNote, run, handler, isArchived, rich */
+   localRun, noteBody, noteTitle, sendNote, run, handler, isArchived, rich, Marks, marks, marksHas, marksAdd, marksChat,
+   marksSeeChats, questionsOf, showUnread, refreshToast */
 
 const LIVE_TITLE = 'live: the Mac';
 const LIVE_LABEL = 'live';
@@ -256,7 +257,11 @@ function chatMessages(id, data) {
   return out;
 }
 
-function chatItems(id, data) {
+const CHAT_LINES = 80;
+const isAsk = (e) => e.kind === 'needs_me' || Boolean(e.needs_me);
+
+/** Everything the chat could show, oldest first; it shows the newest CHAT_LINES of them (chatItems). */
+function chatAll(id, data) {
   const a = feedOf(id, data);
   const items = (a ? a.steps : []).map((s) => ({ t: feedTime(s.t), step: s }));
   // The Mac tests for a cloud builder too (D146): the lines of those runs are in the Mac's feed (D148).
@@ -265,20 +270,185 @@ function chatItems(id, data) {
   for (const m of chatMessages(id, data)) items.push({ t: m.t, msg: m });
   // Its own reports (events) of the last day, so the chat holds what it told you too.
   const day = Date.now() - 24 * 3600000;
-  for (const e of (data.events || []).filter((x) => x.agent === id && x.date && +x.date > day).slice(-12)) {
-    items.push({ t: +e.date, event: e });
+  const mine = (data.events || []).filter((x) => x.agent === id && x.date);
+  const shown = new Set(mine.filter((x) => +x.date > day).slice(-12));
+  // An older question that still waits and was not seen here yet comes too, or its "1 new" could never go away.
+  const from = chatOpened.has(id) ? chatOpened.get(id).since : chatReadTo(id);
+  if (from && mine.some((e) => isAsk(e) && +e.date > from && !shown.has(e)) && questionsOf(id, data).length) {
+    for (const e of mine) if (isAsk(e) && +e.date > from) shown.add(e);
   }
-  items.sort((x, y) => (x.t || 0) - (y.t || 0));
-  return items.slice(-80);
+  for (const e of shown) items.push({ t: +e.date, event: e, agent: id });
+  return items.sort((x, y) => (x.t || 0) - (y.t || 0));
+}
+
+function chatItems(id, data) {
+  return chatAll(id, data).slice(-CHAT_LINES);
+}
+
+// ------------------------------------------------------------------ what is new in a chat (note #642)
+// Each chat has one time up to which it was read (marks.js, `chats`): it only moves forward and is the same on all the
+// owner's devices. Work steps and reports later than it are new. A reply and a question have a read mark of their own
+// (the replies' one is the Spores'), so one that reaches the page late, or was jumped over, stays new until it was seen.
+
+const CHAT_LOOK_AFTER = 150; // ms: a line counts as seen when it is still in sight this long after the chat moved
+const CHAT_SAVE_EVERY = 60000; // ms: an open chat saves its place at most this often; closing it saves at once
+const FEED_KEEPS = 40; // tools/feed.py, KEEP: older steps are gone from the feed
+
+/** Agent id -> what was new when its window was opened: { since, k, t, gone }. It stays while the window is open. */
+const chatOpened = new Map();
+const ChatRead = { places: {}, saved: 0, save: null, look: null };
+
+/** Up to when this chat was read, in ms, with what is not saved yet. 0: no place yet, so nothing in it is new. */
+function chatReadTo(id) {
+  return Math.max(marksChat(id), ChatRead.places[id] || 0);
+}
+
+/** The read mark of a reply or a question; '' for every other line. */
+function chatMark(it) {
+  if (it.msg) return it.msg.who === 'me' ? '' : `${it.msg.url}|${it.t}`; // the same key as in live.js, allReplies
+  return it.event && isAsk(it.event) ? `ask|${it.agent}|${it.t}` : '';
+}
+
+function chatIsNew(it, to) {
+  if (!to || (it.msg && it.msg.who === 'me')) return false;
+  const mark = chatMark(it);
+  return mark ? !marksHas('replies', mark) : it.t > to;
+}
+
+/** The first time (no place for this chat yet) everything counts as read. A mushroom that joins later starts now too,
+ *  but its replies and questions stay new until they were seen. */
+function chatFirstPlaces(data) {
+  if (!data || data.notesFailed || (Marks.source && !Marks.loaded)) return;
+  const ids = (World.rooms || []).filter((r) => r.character).map((r) => r.id);
+  const first = !Object.keys(marks().chats).length;
+  const missing = ids.filter((id) => !marksChat(id));
+  if (!missing.length) return;
+  if (first) marksAdd('replies', missing.flatMap((id) => chatAll(id, data).map(chatMark).filter(Boolean)));
+  marksSeeChats(Object.fromEntries(missing.map((id) => [id, Date.now()])));
+}
+
+/** What is new as the window opens: where the line stands and what it says. */
+function chatOpen(id, data) {
+  if (chatOpened.has(id)) return chatOpened.get(id);
+  const since = chatReadTo(id);
+  const all = chatAll(id, data);
+  const shown = all.slice(-CHAT_LINES);
+  const first = shown.find((it) => chatIsNew(it, since));
+  const cut = all.slice(0, -CHAT_LINES).some((it) => chatIsNew(it, since));
+  // The feed itself holds only its last steps: when even its first one is new, there were probably more.
+  const steps = (feedOf(id, data) || { steps: [] }).steps;
+  const lost = Boolean(since) && steps.length >= FEED_KEEPS && feedTime(steps[0].t) > since;
+  const at = cut ? shown[0] : first;
+  const line = { since, k: at ? chatKey(at) : '', t: at ? at.t : 0, gone: cut || lost };
+  chatOpened.set(id, line);
+  return line;
+}
+
+/** Puts the line above the first new one. When that one has left the chat, the line stands above what followed it. */
+function chatPutLine(log, id, items) {
+  const o = chatOpened.get(id);
+  if (!o || !o.k) return;
+  let at = items.findIndex((it) => chatKey(it) === o.k);
+  const left = at < 0;
+  if (left) at = items.findIndex((it) => it.t >= o.t);
+  if (at < 0) return;
+  const gone = o.gone || left;
+  log.insertBefore(el('li', { class: 'new-line', 'data-gone': gone ? 'yes' : 'no' },
+    el('span', { text: `New since ${lockTime(o.since)}${gone ? '. Older new messages are no longer shown here' : ''}` })), log.children[at]);
+}
+
+/** Is this chat in front of the owner: its window open, the page not behind another tab? */
+function chatInFront(log) {
+  return document.visibilityState === 'visible' && !$('dlg').hidden && log.isConnected && log.clientHeight > 0;
+}
+
+/** Looks a moment later which lines are in sight, and counts them as read. */
+function chatLook() {
+  if (ChatRead.look) return;
+  ChatRead.look = setTimeout(() => {
+    ChatRead.look = null;
+    for (const log of document.querySelectorAll('#dlg:not([hidden]) .chat[data-agent] .chat-log')) chatSeen(log);
+  }, CHAT_LOOK_AFTER);
+}
+
+/** The lines whose end is in sight were read (all: every line, after "↓ Newest"). */
+function chatSeen(log, all = false) {
+  if (!chatInFront(log)) return;
+  const id = log.closest('.chat').dataset.agent;
+  const box = log.getBoundingClientRect();
+  const dlg = $('dlg-body').getBoundingClientRect();
+  const top = Math.max(box.top, dlg.top, 0);
+  const bottom = Math.min(box.bottom, dlg.bottom, window.innerHeight);
+  let to = 0;
+  const seen = [];
+  for (const li of log.children) {
+    const end = li.getBoundingClientRect().bottom;
+    if (!all && (end <= top + 1 || end > bottom + 1)) continue;
+    if (li.dataset.gone === 'yes') {
+      // The words say that older ones are not shown: that is all there is to see of them.
+      seen.push(...chatAll(id, World.data).slice(0, -CHAT_LINES).map(chatMark).filter(Boolean));
+    }
+    if (Number(li.dataset.t) > to) to = Number(li.dataset.t);
+    if (li.dataset.mark) seen.push(li.dataset.mark);
+  }
+  to = Math.min(to, Date.now());
+  if (marksChat(id) && to > chatReadTo(id)) {
+    ChatRead.places[id] = to;
+    chatSaveSoon();
+  }
+  if (seen.length && marksAdd('replies', seen)) {
+    chatSave(); // one write for both
+    showUnread();
+    refreshToast();
+  }
+}
+
+function chatSaveSoon() {
+  if (!ChatRead.save) ChatRead.save = setTimeout(chatSave, Math.max(0, ChatRead.saved + CHAT_SAVE_EVERY - Date.now()));
+}
+
+/** Saves the places: seldom while a chat is open, and at once when its window closes or the page goes away. */
+function chatSave() {
+  clearTimeout(ChatRead.save);
+  ChatRead.save = null;
+  const places = ChatRead.places;
+  ChatRead.places = {};
+  if (marksSeeChats(places)) ChatRead.saved = Date.now();
+}
+
+document.addEventListener('visibilitychange', () => { if (document.hidden) chatSave(); else chatLook(); });
+window.addEventListener('pagehide', chatSave);
+
+/** How many replies and questions of a mushroom were not seen in its chat yet (never its work steps). */
+function chatCount(id, data) {
+  const to = chatReadTo(id);
+  if (!to) return 0;
+  const fresh = chatAll(id, data).filter((it) => chatMark(it) && chatIsNew(it, to));
+  const asks = fresh.filter((it) => it.event);
+  // A question answered elsewhere waits no more.
+  return fresh.length - (asks.length && !questionsOf(id, data).length ? asks.length : 0);
+}
+
+/** "2 new" on each mushroom. */
+function showChatCounts(data) {
+  for (const room of (World.rooms || []).filter((r) => r.character)) {
+    const n = chatCount(room.id, data);
+    let b = room.el.querySelector('.chat-count');
+    const label = room.el.getAttribute('aria-label').replace(/ · \d+ new in its chat$/, '');
+    room.el.setAttribute('aria-label', n ? `${label} · ${n} new in its chat` : label);
+    if (!n) { if (b) b.remove(); continue; }
+    if (!b) { b = el('span', { class: 'chat-count', 'aria-hidden': 'true' }); room.el.append(b); }
+    if (b.textContent !== `${n} new`) b.textContent = `${n} new`;
+  }
 }
 
 function chatItem(it, id) {
   if (it.step) return stepItem(it.step, false);
   if (it.event) {
     const e = it.event;
-    return el('li', { class: `ev${e.kind === 'needs_me' || e.needs_me ? ' ask' : ''}` },
+    return el('li', { class: `ev${isAsk(e) ? ' ask' : ''}` },
       el('span', { class: 'st-t', text: lockTime(+e.date).slice(-5) }),
-      el('span', { class: 'st-i', 'aria-hidden': 'true', text: e.kind === 'needs_me' || e.needs_me ? '!' : '📌' }),
+      el('span', { class: 'st-i', 'aria-hidden': 'true', text: isAsk(e) ? '!' : '📌' }),
       el('span', { class: 'st-x' }, rich(e.text)));
   }
   const m = it.msg;
@@ -323,16 +493,18 @@ function chatHead(id, data) {
 /** Where the owner left each chat (2026-12-16, the owner: "The chat keeps scrolling down to the newest message when
  *  new message arrive … I sometimes want to read old messages"): the window is drawn again with each news, and the
  *  chat went back to its newest line every time. Agent id -> { top, atEnd }; a window opened afresh starts at the
- *  newest line (chatForget). */
+ *  line above what is new, or at the newest line when nothing is (chatForget). */
 const chatPlace = new Map();
 const chatAtEnd = (log) => log.scrollHeight - log.scrollTop - log.clientHeight < 40;
-function chatForget(id) { chatPlace.delete(id); }
+function chatForget(id) { chatPlace.delete(id); chatOpened.delete(id); }
 
 /** "↓ Newest" shows while you read older lines; new lines then wait below instead of moving what you read. */
 function chatNewest(log, id) {
   const b = el('button', { type: 'button', class: 'pill chat-newest', text: '↓ Newest', hidden: true });
-  b.addEventListener('click', () => { log.scrollTop = log.scrollHeight; });
+  b.addEventListener('click', () => { log.scrollTop = log.scrollHeight; chatSeen(log, true); }); // what it jumps over is read
   const seen = () => {
+    if (!log.clientHeight) return; // not in sight (another tab of the window): its place stays
+    chatLook();
     const end = chatAtEnd(log);
     chatPlace.set(id, { top: log.scrollTop, atEnd: end, anchor: end ? null : chatAnchor(log) });
     b.hidden = end;
@@ -345,17 +517,28 @@ function chatNewest(log, id) {
 function chatPanel(id, data) {
   const box = el('section', { class: 'chat', 'data-agent': id, 'aria-label': `Chat with ${agentLabel(id)}` });
   const log = el('ol', { class: 'chat-log', 'aria-live': 'polite' });
+  chatOpen(id, data);
   fillLog(log, id, data);
   const newest = chatNewest(log, id);
   box.append(chatHead(id, data), checkSlot(id), log, newest.button);
   if (data.connected) box.append(chatSend(id, data));
-  // At the newest line, unless you had scrolled up to read: then where you were.
-  const place = chatPlace.get(id);
-  requestAnimationFrame(() => {
-    if (!place || place.atEnd) log.scrollTop = log.scrollHeight;
+  // Opened afresh: at the line above what is new, else at the newest. Drawn again: where you were, or still at the newest.
+  const settle = () => {
+    const place = chatPlace.get(id);
+    const line = place ? null : log.querySelector('.new-line');
+    if (line) log.scrollTop += line.getBoundingClientRect().top - log.getBoundingClientRect().top - 24; // a bit of what came before
+    else if (!place || place.atEnd) log.scrollTop = log.scrollHeight;
     else if (!chatHold(log, place.anchor)) log.scrollTop = place.top;
     newest.seen();
-  });
+  };
+  let height = 0;
+  requestAnimationFrame(() => { height = log.clientHeight; if (height) settle(); });
+  // A chat behind another tab of its window (Veiled lady, Liberty cap) finds its place when it comes in sight.
+  new ResizeObserver(() => {
+    const was = height;
+    height = log.clientHeight;
+    if (height && !was) settle(); else if (height) chatLook();
+  }).observe(log);
   return box;
 }
 
@@ -365,7 +548,8 @@ function fillLog(log, id, data) {
     log.replaceChildren(el('li', { class: 'empty', text: 'Nothing yet. What it does appears here as it happens.' }));
     return;
   }
-  log.replaceChildren(...items.map((it) => { const li = chatItem(it, id); li.dataset.k = chatKey(it); return li; }));
+  log.replaceChildren(...items.map((it) => { const li = chatItem(it, id); li.dataset.k = chatKey(it); li.dataset.t = String(it.t || 0); li.dataset.mark = chatMark(it); return li; }));
+  chatPutLine(log, id, items);
 }
 
 /** A line's name that stays the same when the chat is drawn again, so the line you read can be found again. */
@@ -510,6 +694,7 @@ function refreshLive() {
       else chatHold(log, anchor);
       const b = chat.querySelector('.chat-newest');
       if (b) b.hidden = chatAtEnd(log);
+      chatLook();
     }
     chat.querySelector('.chat-head').replaceWith(chatHead(id, data));
     const hint = chat.querySelector('.chat-hint');

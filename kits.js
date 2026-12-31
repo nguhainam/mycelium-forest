@@ -519,9 +519,6 @@ function studioTab(tab) {
   const box = document.querySelector(KIT_WINDOW);
   box.dataset.tab = tab;
   for (const b of box.querySelectorAll('.studio-tabs button')) b.setAttribute('aria-pressed', String(b.dataset.tab === tab));
-  // A chat drawn while hidden could not scroll to its newest line.
-  const log = tab === 'chat' && box.querySelector('.chat-log');
-  if (log) log.scrollTop = log.scrollHeight;
 }
 
 /** Draws the list and the pictures again; the chat side stays. `mine`: you changed something here; otherwise it is

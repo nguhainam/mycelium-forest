@@ -322,8 +322,6 @@ function ideasTab(tab) {
   const box = document.querySelector('.studio.ideas');
   box.dataset.tab = tab;
   for (const b of box.querySelectorAll('.studio-tabs button')) b.setAttribute('aria-pressed', String(b.dataset.tab === tab));
-  const log = tab === 'chat' && box.querySelector('.chat-log'); // a chat drawn while hidden could not scroll to its newest line
-  if (log) log.scrollTop = log.scrollHeight;
 }
 
 /** Draws the list and the idea again; the chat side stays. `mine`: you changed something here; otherwise it is news. */
