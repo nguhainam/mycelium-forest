@@ -1991,6 +1991,17 @@ function collectNeeds(data) {
   return items.filter((i) => !answered.has(i.question));
 }
 
+/** The card of another mushroom's job, when a line only says that this job waits for your Start (D161): the job
+ *  waits for you, not the mushroom that wrote it. A line with a question mark is a question of its own. The runner has
+ *  the same rule (`others_start` in tools/local.py). */
+function othersStart(e, data) {
+  const base = (a) => (a || '').replace(/-\d+$/, '');
+  const text = e.text || '';
+  if (!(e.kind === 'needs_me' || e.needs_me) || text.includes('?') || !/\bwaits? for your start\b/i.test(text)) return null;
+  const c = (data.cards || []).find((x) => x.id === e.task);
+  return c && base(c.for) !== base(e.agent) ? c : null;
+}
+
 /** Questions a mushroom asked you without a letter (D55): a needs_me event (or a line of Honey fungus's that needs
  *  you) with no later word from that mushroom and no note of yours after it. For you shows one only for a mushroom
  *  with no letter open (forYou(): a "needs me" that points at its letters is not shown twice), with "Answer in its
@@ -2004,6 +2015,7 @@ function sessionAsks(data) {
   const ev = data.events || [];
   ev.forEach((e, i) => {
     if (!(e.kind === 'needs_me' || (e.needs_me && e.kind !== 'report')) || now - e.date > 24 * 3600000) return;
+    if (othersStart(e, data)) return; // another mushroom's job: startJobs() shows it
     // Its question is in its print (a Needs me item): the Questions list shows it from there and hides it once you
     // answered, so it is not listed a second time here.
     if (inPrint(e, data)) return;
@@ -2060,13 +2072,15 @@ function chatButton(id) {
 /** Jobs that wait for the owner's Start (D59), the same rule as the "waits for your Start" notification
  *  (tools/notify.py): an open card with nothing to wait for (no Wait for line, no unfinished After card, and for Hat
  *  thrower no unfinished review or fix card), for a mushroom with no running session; a running Oyster takes review
- *  cards itself but never a Mac job. They stay in For you until the card is taken: no Hide, so none is forgotten. */
+ *  cards itself but never a Mac job. Also for a running mushroom when a line says that the job waits for your Start
+ *  (othersStart). They stay in For you until the card is taken: no Hide, so none is forgotten. */
 function startJobs(data) {
   const running = new Set(Object.keys(liveSessions(data)).map((a) => a.replace(/-\d+$/, '')));
   const base = (a) => a.replace(/-\d+$/, '');
+  const told = new Set((data.events || []).map((e) => othersStart(e, data)).filter(Boolean).map((c) => c.id));
   return (data.cards || []).filter((c) => c.state === 'open' && !c.parts['Wait for'] && !cardUnmet(c, data.cards).length
     && base(c.for) !== 'honey-fungus'
-    && (!running.has(base(c.for)) || (base(c.for) === 'oyster' && !/^(review|arch)-/.test(c.id))))
+    && (!running.has(base(c.for)) || told.has(c.id) || (base(c.for) === 'oyster' && !/^(review|arch)-/.test(c.id))))
     .sort(byRank(data.cards));
 }
 
