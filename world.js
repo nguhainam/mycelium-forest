@@ -774,7 +774,7 @@ function buildTree(data) {
 function buildFloor(data) {
   buildTree(data);
   const fy = forYou(data);
-  const needs = fy.items.length + fy.asks.length + fy.jobs.length;
+  const needs = fy.items.length + fy.asks.length + fy.merges.length + fy.jobs.length;
   const waiting = data.notes.filter((n) => n.state === 'open').length;
   const mac = macState(data);
   World.forYou = needs;
@@ -810,7 +810,7 @@ function buildFloor(data) {
 function needKeys(data) {
   const fy = forYou(data);
   return [...fy.items.map((n) => `q|${n.from || 'honey-fungus'}|${n.question}`), ...fy.asks.map((a) => a.key),
-    ...fy.jobs.map((c) => `start|${c.id}`)];
+    ...fy.merges.map((m) => `merge|${m.url}|${+m.date}`), ...fy.jobs.map((c) => `start|${c.id}`)];
 }
 
 function updateHudLetters(data) {
@@ -1332,7 +1332,7 @@ function sporesTab(which) {
 /** The tabs' counts: questions waiting for the owner, and notes not handled yet. */
 function sporesCounts(data) {
   const fy = forYou(data);
-  const asks = fy.items.length + fy.asks.length + fy.jobs.length;
+  const asks = fy.items.length + fy.asks.length + fy.merges.length + fy.jobs.length;
   const open = threads(data.notes || []).roots.filter((n) => !isArchived(n) && threadState(n, data.notes).cls !== 'st-done').length;
   $('tab-for').textContent = asks ? `For you · ${asks}` : 'For you';
   $('tab-from').textContent = open ? `From you · ${open} waiting` : 'From you';

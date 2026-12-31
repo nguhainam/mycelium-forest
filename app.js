@@ -2002,6 +2002,40 @@ function othersStart(e, data) {
   return c && base(c.for) !== base(e.agent) ? c : null;
 }
 
+/** The pull request whose merge waits for the owner, if this event says so (D164); else ''. The sender has the same rule
+ *  (`held_merge` in tools/check.py); tools/event.py marks a refused merge by itself. */
+function heldMerge(e) {
+  const m = /^https:\/\/github\.com\/nguhainam\/[\w.-]+\/pull\/\d+/.exec(e.link || '');
+  return m && e.needs_me && e.kind !== 'report' && /\bmerg(e|es|ing)\b/i.test(e.text || '') ? m[0] : '';
+}
+
+/** Merges that were refused, or cannot go through without the owner (D164): each stays until its pull request is merged
+ *  or closed, also when the mushroom goes on with other work. The sender (tools/notify.py) asks GitHub about them and
+ *  keeps the list in its issue; the events add what is newer than its last word. */
+function heldMerges(data) {
+  if (!DEMO && !Push.read) return []; // the sender's list comes a moment after the page: no merge shows that is done
+  const knows = Push.sender && Push.sender.f.merges != null ? Date.parse(Push.sender.f.last) || 0 : 0;
+  const out = new Map();
+  if (knows) for (const m of Push.merges) out.set(m.u, { url: m.u, agent: m.a, text: m.b, date: new Date(m.t) });
+  for (const e of data.events || []) {
+    const url = heldMerge(e);
+    if (e.kind === 'pr_merged') out.delete(e.link);
+    else if (url && +e.date > knows) out.set(url, { url, agent: e.agent, text: e.text, date: e.date });
+  }
+  return [...out.values()].sort((x, y) => y.date - x.date);
+}
+
+const mergeName = (url) => url.split('/').slice(-3).filter((x) => x !== 'pull').join('/'); // pixel/514, as in #merge=
+
+function mergeCard(m) {
+  return el('li', { class: 'ask-card', 'data-merge': mergeName(m.url) },
+    el('div', { class: 'ask-head' }, sprite(agentInfo(m.agent).sprite, 'small'),
+      el('strong', { text: `${agentLabel(m.agent)}: a merge waits for you` }), el('span', { class: 'when', text: ago(m.date) })),
+    el('p', { class: 'ask-text' }, rich(m.text)),
+    el('p', { class: 'fine', text: 'It stays here until the pull request is merged or closed.' }),
+    el('p', { class: 'pills' }, pill(m.url, '⇄', mergeName(m.url).replace('/', ' #')), chatButton(m.agent)));
+}
+
 /** Questions a mushroom asked you without a letter (D55): a needs_me event (or a line of Honey fungus's that needs
  *  you) with no later word from that mushroom and no note of yours after it. For you shows one only for a mushroom
  *  with no letter open (forYou(): a "needs me" that points at its letters is not shown twice), with "Answer in its
@@ -2016,6 +2050,7 @@ function sessionAsks(data) {
   ev.forEach((e, i) => {
     if (!(e.kind === 'needs_me' || (e.needs_me && e.kind !== 'report')) || now - e.date > 24 * 3600000) return;
     if (othersStart(e, data)) return; // another mushroom's job: startJobs() shows it
+    if (heldMerge(e)) return; // heldMerges() shows it, for as long as it waits
     // Its question is in its print (a Needs me item): the Questions list shows it from there and hides it once you
     // answered, so it is not listed a second time here.
     if (inPrint(e, data)) return;
@@ -2110,15 +2145,15 @@ function startCard(c, data) {
 function renderNeeds(data) {
   const list = $('needs-list');
   list.replaceChildren();
-  const { items, asks, jobs } = forYou(data);
-  if (!items.length && !asks.length && !jobs.length) {
+  const { items, asks, merges, jobs } = forYou(data);
+  if (!items.length && !asks.length && !merges.length && !jobs.length) {
     list.append(el('p', { class: 'empty', text: 'Nothing for you right now: no mushroom is asking anything.' }));
     return;
   }
   // One list of questions, first, so what the top of the page announces is right here (the owner, 2026-12-15: "i have
   // to scroll down to look at the letters", and "asked in their own sessions and letters not the same?"): the letters,
   // then a question a mushroom asked without a letter, answered in its chat; then the jobs waiting for your Start.
-  if ((items.length || asks.length) && jobs.length) list.append(el('h4', { class: 'asks-h', text: 'Questions' }));
+  if ((items.length || asks.length) && (merges.length || jobs.length)) list.append(el('h4', { class: 'asks-h', text: 'Questions' }));
   // One mushroom's question list (one spore print) stays together: explained together, answered together (D30).
   const groups = new Map();
   for (const it of items) {
@@ -2136,15 +2171,16 @@ function renderNeeds(data) {
     list.append(rememberFold(fold, `letters-${group.map((it) => it.question).join('\n')}`));
   }
   if (asks.length) list.append(el('ul', { class: 'asks' }, ...asks.map(askCard)));
+  if (merges.length) list.append(el('h4', { class: 'asks-h', text: 'Merges waiting for you' }), el('ul', { class: 'asks' }, ...merges.map(mergeCard)));
   if (jobs.length) list.append(el('h4', { class: 'asks-h', text: 'Waiting for your Start' }), el('ul', { class: 'asks' }, ...jobs.map((c) => startCard(c, data))));
 }
 
 /** What For you holds: the letters (questions), the asks of mushrooms that have no letter (one whose "needs me" points
- *  at its letters is not shown twice), and the jobs waiting for your Start. */
+ *  at its letters is not shown twice), the merges that wait for you, and the jobs waiting for your Start. */
 function forYou(data) {
   const items = collectNeeds(data);
   const lettered = new Set(items.map((it) => it.from || 'honey-fungus'));
-  return { items, asks: sessionAsks(data).filter((a) => !lettered.has(a.agent)), jobs: startJobs(data) };
+  return { items, asks: sessionAsks(data).filter((a) => !lettered.has(a.agent)), merges: heldMerges(data), jobs: startJobs(data) };
 }
 
 /** One mushroom's open questions (its letters), and a key that changes when one is answered or a new one comes. */

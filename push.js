@@ -30,7 +30,7 @@ const ALERT_KINDS = [
   ['handoff', 'A hand-off between mushrooms', false],
 ];
 
-const Push = { devices: null, sender: null, notices: [], loadedAt: 0, installPrompt: null, error: '' };
+const Push = { devices: null, sender: null, read: false, merges: [], notices: [], loadedAt: 0, installPrompt: null, error: '' };
 const RELOAD_SECONDS = 60; // how often the page reads the sender's list for the bell's count
 
 // ------------------------------------------------------------------ the device issues
@@ -60,6 +60,14 @@ async function loadDevices(source) {
   Push.sender = list.find((d) => d.f.kind === 'sender') || null;
   Push.devices = list.filter((d) => d.f.kind === 'device');
   Push.notices = noticesOf(Push.sender ? Push.sender.body : '');
+  const was = Push.read ? JSON.stringify(Push.merges) : '';
+  Push.merges = mergesOf(Push.sender ? Push.sender.body : '');
+  Push.read = true;
+  if (World.data && JSON.stringify(Push.merges) !== was) { // a merge waits for you, or no longer (D164)
+    renderNeeds(World.data);
+    sporesCounts(World.data);
+    buildFloor(World.data);
+  }
   Push.loadedAt = Date.now();
   if (Push.openedHref) { const href = Push.openedHref; Push.openedHref = ''; noticeOpened(href); }
 }
@@ -74,6 +82,16 @@ function noticesOf(body) {
       const date = new Date(n.t);
       if (!Number.isNaN(date.getTime())) out.push({ ...n, date });
     } catch { /* a broken line is skipped */ }
+  }
+  return out;
+}
+
+/** The merges that wait for the owner (D164), "merge: {json}" lines: the pull request, the mushroom, when, its words. */
+function mergesOf(body) {
+  const out = [];
+  for (const line of (body || '').split('\n')) {
+    if (!line.startsWith('merge: ')) continue;
+    try { const m = JSON.parse(line.slice(7)); if (m.u && m.a && m.t) out.push(m); } catch { /* a broken line is skipped */ }
   }
   return out;
 }
@@ -454,7 +472,7 @@ async function openAlerts() {
 /** Opens the window a notification points at, and unfolds the very thing it is about (the owner, 2026-12-12: "it
  *  should link to the right spot and toggle open the relevant message"): #note=<n> (the note's conversation, also
  *  inside Handled or Archived; a follow-up opens its first note), #card=<id> (the card on the Task board),
- *  #ask=<agent> (that mushroom's question in For you), #start=<agent>:<card>, #agent=<id>, #letters, #notes. */
+ *  #merge=<repo>/<n> (a merge that waits for you, D164), #ask=<agent> (that mushroom's question in For you), #start=<agent>:<card>, #agent=<id>, #letters, #notes. */
 function openTarget(href) {
   const hash = new URL(href, location.href).hash.slice(1);
   if (!hash || !World.data) return;
@@ -490,6 +508,9 @@ function openTarget(href) {
   } else if (what === 'card') {
     openPanel('tasks');
     reveal(document.querySelector(`#board .card[data-card="${CSS.escape(value)}"]`));
+  } else if (what === 'merge') {
+    openPanel('letters');
+    reveal(document.querySelector(`#spores-for [data-merge="${CSS.escape(value)}"]`));
   } else if (what === 'ask') {
     openPanel('letters');
     const all = [...document.querySelectorAll('#spores-for [data-ask]')];
