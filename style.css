@@ -822,6 +822,11 @@ p.a-q, p.a-a { margin: 0; }
 .step-body .step-what { color: var(--muted); font-size: 0.8rem; }
 .step-body .step-prs { font-size: 0.78rem; }
 .step-id { margin-right: 6px; font: 700 0.74rem/1 var(--pixel); color: var(--muted); }
+/* A pull request with its steps folded under it (D169). */
+.ms-pr-steps { margin: 2px 0 0; }
+.ms-pr-steps > summary { cursor: pointer; font-size: 0.8rem; color: var(--muted); }
+.ms-pr-steps .ms-step.step-doing { background: none; }
+@media (max-width: 600px) { .ms-pr-steps .ms-step { display: block; } } /* a step's state above its words: twice beside them leaves no room */
 .ms-part { padding: 10px 0 4px; font-weight: 700; font-size: 0.82rem; }
 .ms .pbar { margin: 6px 0 2px; }
 .spores .notes .note-head { padding: 8px 10px; gap: 8px; }

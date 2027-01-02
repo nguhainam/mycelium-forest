@@ -2827,23 +2827,65 @@ function stepLabel(s) {
 /** One milestone's steps, folded: each with its state, its description and its pull requests. */
 function milestoneStepList(x, open) {
   if (!x.steps.length) return el('p', { class: 'ms-meta', text: 'Its steps are not written yet.' });
+  const groups = stepGroups(x);
   const ol = el('ol', { class: 'ms-steps' });
-  for (const s of x.steps) {
-    if (s.status === 'part') { ol.append(el('li', { class: 'ms-part', text: s.name })); continue; }
-    const st = STEP_STATUS[s.status] || STEP_STATUS.open;
-    const label = s.id ? stepLabel(s) : '';
-    ol.append(el('li', { class: `ms-step step-${s.status}` },
-      el('span', { class: 'step-state', text: `${st.icon} ${st.word}` }),
-      el('div', { class: 'step-body' },
-        el('p', { class: 'step-name' }, label ? el('span', { class: 'step-id', text: label }) : null, s.name ? el('strong', { text: s.name }) : s.what),
-        s.name && s.what ? el('p', { class: 'step-what', text: s.what }) : null,
-        s.status === 'built' ? el('p', { class: 'step-what', text: 'Finished and tested; its pull request is not merged yet.' }) : null,
-        s.prs.length ? el('p', { class: 'step-prs' }, ...s.prs.flatMap((n, i) => [i ? ' ' : '', safeLink(`https://github.com/${CONFIG.owner}/pixel/pull/${n}`, `#${n}`)])) : null)));
-  }
+  const into = (list, steps) => { for (const s of steps) list.append(stepItemOf(s)); return list; };
+  if (!groups.length) into(ol, x.steps);
+  for (const g of groups) ol.append(pullRequestItem(g, x.m.id, into));
+  const rest = groups.length ? x.steps.filter((s) => s.status !== 'part' && !groups.some((g) => g.steps.includes(s))) : [];
+  if (rest.length) { ol.append(el('li', { class: 'ms-part', text: 'In none of these pull requests' })); into(ol, rest); }
+  const ready = groups.filter((g) => g.status === 'done').length;
+  const said = `${x.ready} of ${x.total} done${x.built ? `, ${x.built} more built, not merged yet` : ''}`;
   const details = el('details', { class: 'ms-more', 'data-key': `milestone-${x.m.id}` },
-    el('summary', { text: `Steps: ${x.ready} of ${x.total} done${x.built ? `, ${x.built} more built, not merged yet` : ''}` }), ol);
+    el('summary', { text: groups.length ? `Pull requests: ${ready} of ${groups.length} done · steps: ${said}` : `Steps: ${said}` }), ol);
   details.open = open;
   return details;
+}
+
+/** A milestone's pull requests with their steps (D169), when pixel's plan says which steps go together. One is done when all
+ *  its steps are, and doing as soon as one of them is begun. */
+function stepGroups(x) {
+  return (x.m.groups || []).map((g) => {
+    const steps = g.steps.map((id) => x.steps.find((s) => s.id === id)).filter(Boolean);
+    const all = (...states) => steps.every((s) => states.includes(s.status));
+    const status = all('skipped') ? 'skipped' : all('done', 'skipped') ? 'done' : all('done', 'built', 'skipped') ? 'built'
+      : steps.some((s) => s.status === 'blocked') ? 'blocked' : all('open', 'skipped') ? 'open' : 'doing';
+    return { id: g.id, steps, status, prs: [...new Set(steps.flatMap((s) => s.prs))] };
+  }).filter((g) => g.steps.length);
+}
+
+/** One pull request in the list: its state and the names of its steps; the steps themselves fold under it. */
+function pullRequestItem(g, milestone, into) {
+  const st = STEP_STATUS[g.status] || STEP_STATUS.open;
+  const ready = g.steps.filter((s) => ['done', 'skipped'].includes(s.status)).length;
+  const fold = el('details', { class: 'ms-pr-steps', 'data-key': `milestone-${milestone}-pr-${g.id}` },
+    el('summary', { text: g.steps.length === 1 ? `Step ${g.steps[0].id}` : `${g.steps.length} steps${ready ? `, ${ready} done` : ''}` }),
+    into(el('ol', { class: 'ms-steps' }), g.steps));
+  return el('li', { class: `ms-step ms-pr step-${g.status}` },
+    el('span', { class: 'step-state', text: `${st.icon} ${st.word}` }),
+    el('div', { class: 'step-body' },
+      el('p', { class: 'step-name' }, el('span', { class: 'step-id', text: `PR ${g.id}` }),
+        el('strong', { text: g.steps.map((s) => s.name || s.what).join(' · ') })),
+      pullRequestLinks(g.prs), fold));
+}
+
+function pullRequestLinks(prs) {
+  return prs.length ? el('p', { class: 'step-prs' }, ...prs.flatMap((n, i) => [i ? ' ' : '',
+    safeLink(`https://github.com/${CONFIG.owner}/pixel/pull/${n}`, `#${n}`)])) : null;
+}
+
+/** One step in the list: its state, its description and its pull requests. */
+function stepItemOf(s) {
+  if (s.status === 'part') return el('li', { class: 'ms-part', text: s.name });
+  const st = STEP_STATUS[s.status] || STEP_STATUS.open;
+  const label = s.id ? stepLabel(s) : '';
+  return el('li', { class: `ms-step step-${s.status}` },
+    el('span', { class: 'step-state', text: `${st.icon} ${st.word}` }),
+    el('div', { class: 'step-body' },
+      el('p', { class: 'step-name' }, label ? el('span', { class: 'step-id', text: label }) : null, s.name ? el('strong', { text: s.name }) : s.what),
+      s.name && s.what ? el('p', { class: 'step-what', text: s.what }) : null,
+      s.status === 'built' ? el('p', { class: 'step-what', text: 'Finished and tested; its pull request is not merged yet.' }) : null,
+      pullRequestLinks(s.prs)));
 }
 
 /** pixel's milestones, past and future, each with its summary and its steps (state/milestones.json, copied from pixel's
